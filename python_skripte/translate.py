@@ -9,7 +9,7 @@ import locale
 
 class Translate():
     translations: Dict[str, Dict[str, Dict[str, str]]] = {
-        'en': {
+        'ens': {
             'cluster': {
                 'ylabel': """mean suitability 
                 score of landscape""",
