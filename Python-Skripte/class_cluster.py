@@ -29,7 +29,7 @@ from class_data import Data
 class Cluster(Data):
        
     fontsizes_cluster: Dict[str, int] = {
-        'title': 20,
+        'title': 25,
         'suptitle': 22,
         'yticks': 15,
         'ylabel': 15,
