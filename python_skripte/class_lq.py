@@ -76,50 +76,66 @@ class LQ(Translate):
             print(f"LQ Dictionary for region {self.region}:\n{lq_dict}\n")
         return lq_dict
     
-    def create_ls(self) -> None:
+    def create_ls(self, overwrite: bool = False) -> None:
         if not os.path.exists(self.outpaths['ls']):
             os.makedirs(self.outpaths['ls'])
             
         for ls_dict in self.lq_dict.values():
             for ls, shape_dict in ls_dict.items():
-                gpd.pd.concat(
-                    [gpd.read_file(f).to_crs(self.crs) 
+                shape = gpd.pd.concat(
+                    [gpd.read_file(f).to_crs(self.crs)
                      for f in shape_dict.values()]
-                    ).to_file(f"{self.outpaths['ls']}{ls}.shp", driver='ESRI Shapefile', mode='w')
+                    )
+                fn = f"{self.outpaths['ls']}{ls}.shp"
+                if not overwrite and os.path.exists(fn):
+                    print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+                    continue
+                if overwrite or not os.path.exists(fn):
+                    shape.to_file(fn, driver='ESRI Shapefile', mode='w')
                 print(f"{ls} is done!")
         print('----------------------------')
                 
-    def create_lq(self) -> None:
+    def create_lq(self, overwrite: bool = False) -> None:
         if not os.path.exists(self.outpaths['lq']):
             os.makedirs(self.outpaths['lq'])
             
         for lq, ls_dict in self.lq_dict.items():
-            gpd.pd.concat(
-                [gpd.read_file(f).to_crs(self.crs) 
-                 for shape_dict in ls_dict.values() 
-                 for f in shape_dict.values()]
-                ).to_file(f"{self.outpaths['lq']}{lq}.shp", driver='ESRI Shapefile', mode='w')
+            shape = gpd.pd.concat(
+                    [gpd.read_file(f).to_crs(self.crs) 
+                     for shape_dict in ls_dict.values() 
+                     for f in shape_dict.values()]
+                    )
+            fn = f"{self.outpaths['lq']}{lq}.shp"
+            if not overwrite and os.path.exists(fn):
+                print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+                continue
+            if overwrite or not os.path.exists(fn):
+                shape.to_file(fn, driver='ESRI Shapefile', mode='w')
+            shape.to_file(fn, driver='ESRI Shapefile', mode='w')
             print(f"{lq} is done!")
         print('----------------------------')
             
-    def create_full(self) -> None:
+    def create_full(self, overwrite: bool = False) -> None:
         if not os.path.exists(self.outpaths['full']):
             os.makedirs(self.outpaths['full'])
             
-        lq = gpd.pd.concat([gpd.read_file(f).to_crs(self.crs) 
+        shape = gpd.pd.concat([gpd.read_file(f).to_crs(self.crs) 
                             for ls_dict in self.lq_dict.values() 
                             for shape_dict in ls_dict.values() 
                             for f in shape_dict.values() 
                             if 'EXC' not in f])
-        
-        lq.to_file(f"{self.outpaths['full']}LQ.shp", driver='ESRI Shapefile', mode='w')
+        fn = f"{self.outpaths['full']}LQ.shp"
+        if not overwrite and os.path.exists(fn):
+            print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+        if overwrite or not os.path.exists(fn):
+            shape.to_file(fn, driver='ESRI Shapefile', mode='w')
         print('LQ is done!')
         
-    def create_all(self) -> None:
+    def create_all(self, overwrite: bool = False) -> None:
         start_time = time.perf_counter()
-        self.create_ls()
-        self.create_lq()
-        self.create_full()
+        self.create_ls(overwrite)
+        self.create_lq(overwrite)
+        self.create_full(overwrite)
         end_time = time.perf_counter()
         print(f"{self.short} completed in: {end_time - start_time:0.2f}s")
 
@@ -157,5 +173,8 @@ ingo = LQ(
     outpaths = outpaths_ingo
     )
 
+<<<<<<< HEAD
 #lauspree.create_all()
 
+=======
+>>>>>>> gresshlu

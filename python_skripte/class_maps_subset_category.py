@@ -201,5 +201,3 @@ ingo = Maps_subset_category(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
-
-# lauspree.plot(category='Wirtschaft', energy='pv', language='de', save=True)

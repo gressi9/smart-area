@@ -107,7 +107,7 @@ class Raster(Cluster):
                     if not overwrite and os.path.exists(shape_fn) and os.path.exists(raster_fn):
                         print(f"Files '{shape_fn}' and '{raster_fn}' already exist and overwrite is set to False. Skipping...")
                         continue
-    
+                    
                     # Ensure the directories exist before saving files
                     for out_fn in [shape_fn, raster_fn]:
                         directory = os.path.dirname(out_fn)
@@ -350,7 +350,7 @@ filepaths_ingo = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_ingo.xlsx',
     'shapes': 'X:/SmartArea/Shapes/ingo/*.shp',
     'csv': 'X:/SmartArea/Tabellen/ingo_complete.csv',
-    'aoi': 'gis_source/ingo/aoi.shp'
+    'aoi': 'X:/SmartArea/python/gis_source/ingo/aoi.shp'
     }
 outpaths_ingo = {
     'lq': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/',
