@@ -425,10 +425,4 @@ ingo = Maps(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
-
-# lauspree.plot(energy='wind', language='de', save=False)
-# lauspree.plot(energy='pv', language='de', save=True)
-
-ingo.plot(energy='wind', language='de', save=False)
-# ingo.plot(energy='pv', language='de', save=True)
         
