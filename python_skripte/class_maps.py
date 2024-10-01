@@ -31,8 +31,8 @@ from class_raster import Raster
 class Maps(Raster):
     """class for plotting maps from raster files"""
     
-    fp_north_arrow= 'gis_source/north_arrow.png'
-    fp_shape_ger = 'gis_source/ger.shp'
+    fp_north_arrow= 'X:/SmartArea/python/gis_source/north_arrow.png'
+    fp_shape_ger = 'X:/SmartArea/python/gis_source/ger.shp'
     cmap = 'RdYlGn'
     
     fontsizes_map = {
