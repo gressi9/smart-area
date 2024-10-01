@@ -28,6 +28,7 @@ class LQ(Translate):
         # Load the Excel data once in the constructor and fill the columns
         self.lq_df = self.read_xlsx()
         self.fill_columns()
+        self.cc_dict = self.get_color_codes()
         
         # Initialize shape files list once
         self.shapes_list: List[str] = glob.glob(self.filepaths['shapes']) # change directory if necessary
@@ -53,6 +54,31 @@ class LQ(Translate):
         # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
         if mindex:
             self.lq_df = self.lq_df.set_index(columns_to_fill)
+            
+    def get_color_codes(self, printer: bool = False) -> Dict[str, Dict[str, Dict[int, str]]]:
+        lq_list = self.lq_df['LQ_TEXT'].unique().tolist()
+        ls_list = self.lq_df['LS_TEXT'].unique().tolist()
+        area_codes = self.lq_df['AREA_CODE'].unique().tolist()
+        colors = self.lq_df['COLOR_CODE'].astype(str).tolist()
+        
+        color_dict = {
+            lq: {
+                ls: {
+                    ac: cc for ac in area_codes 
+                    if ac in self.lq_df.loc[self.lq_df['LS_TEXT'] == ls, 'AREA_CODE'].unique().tolist() 
+                    for cc in colors
+                    if '#' in cc
+                    } 
+                for ls in ls_list
+                if ls in self.lq_df.loc[self.lq_df['LQ_TEXT'] == lq, 'LS_TEXT'].unique().tolist()
+                } 
+            for lq in lq_list
+        }
+        
+        if printer:
+            print(f"Extracted color codes from Table for region {self.region}: \n{color_dict}\n")
+            
+        return color_dict
     
     def create_lq_dict(self, printer: bool = False) -> Dict[str, Dict[str, Dict[int, str]]]:     
         lq_list = self.lq_df['LQ_TEXT'].unique().tolist()
