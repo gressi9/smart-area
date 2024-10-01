@@ -128,9 +128,9 @@ filepaths_lauspree = {
     'shapes': 'X:/SmartArea/Shapes/lauspree/*.shp'
     }
 outpaths_lauspree = {
-    'lq': 'gis_export/lauspree/lq/shapes_lq/',
-    'ls': 'gis_export/lauspree/lq/shapes_ls/',
-    'full': 'gis_export/lauspree/lq/'
+    'lq': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/lauspree/lq/'
     }
 lauspree = LQ(
     filepaths = filepaths_lauspree,
@@ -145,9 +145,9 @@ filepaths_ingo = {
     'shapes': 'X:/SmartArea/Shapes/ingo/*.shp'
     }
 outpaths_ingo = {
-    'lq': 'gis_export/ingo/lq/shapes_lq/',
-    'ls': 'gis_export/ingo/lq/shapes_ls/',
-    'full': 'gis_export/ingo/lq/'
+    'lq': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/ingo/lq/'
     }
 ingo = LQ(
     filepaths = filepaths_ingo,
@@ -157,8 +157,5 @@ ingo = LQ(
     outpaths = outpaths_ingo
     )
 
-# lauspree.create_all()
-
-ingo.create_lq_dict(printer=True)
-# lq_dict['ALQ']['RTL'].keys()
+lauspree.create_all()
 
