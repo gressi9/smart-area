@@ -46,22 +46,22 @@ filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
     'shapes': 'X:/SmartArea/Shapes/lauspree/*.shp',
     'csv': 'X:/SmartArea/Tabellen/lauspree_complete.csv',
-    'aoi': 'gis_source/lauspree/aoi.shp',
-    'aoi_county': 'gis_source/lauspree/aoi_county.shp',
-    'exc': 'gis_export/lauspree/lq/shapes_lq/EXC.shp',
-    'wind_zones': 'gis_source/lauspree/wind_suitability_zone.shp',
-    'wea': 'gis_source/lauspree/wea.shp',
-    'cities': 'gis_source/lauspree/cities.shp',
-    'raster_wind': 'gis_export/lauspree/survey/raster/raster_final/lauspree_landscapes_wind_mean.tif',
-    'raster_pv': 'gis_export/lauspree/survey/raster/raster_final/lauspree_landscapes_pv_mean.tif'
+    'aoi': 'X:/SmartArea/python/gis_source/lauspree/aoi.shp',
+    'aoi_county': 'X:/SmartArea/python/gis_source/lauspree/aoi_county.shp',
+    'exc': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/EXC.shp',
+    'wind_zones': 'X:/SmartArea/python/gis_source/lauspree/wind_suitability_zone.shp',
+    'wea': 'X:/SmartArea/python/gis_source/lauspree/wea.shp',
+    'cities': 'X:/SmartArea/python/gis_source/lauspree/cities.shp',
+    'raster_wind': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/raster_final/lauspree_landscapes_wind_mean.tif',
+    'raster_pv': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/raster_final/lauspree_landscapes_pv_mean.tif'
     }
 outpaths_lauspree = {
-    'lq': 'gis_export/lauspree/lq/shapes_lq/',
-    'ls': 'gis_export/lauspree/lq/shapes_ls/',
-    'full': 'gis_export/lauspree/lq/',
-    'excel': 'data_export/excel/',
-    'shape': 'gis_export/lauspree/survey/shapes/',
-    'raster': 'gis_export/lauspree/survey/raster/'
+    'lq': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/lauspree/lq/',
+    'excel': 'X:/SmartArea/python/data_export/excel/',
+    'shape': 'X:/SmartArea/python/gis_export/lauspree/survey/shapes/',
+    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/'
     }
 lauspree = Maps_potential(
     filepaths = filepaths_lauspree,
@@ -76,22 +76,22 @@ filepaths_ingo = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_ingo.xlsx',
     'shapes': 'X:/SmartArea/Shapes/ingo/*.shp',
     'csv': 'X:/SmartArea/Tabellen/ingo_complete.csv',
-    'aoi': 'gis_source/ingo/aoi.shp',
-    'aoi_county': 'gis_source/ingo/aoi_county.shp',
-    'exc': 'gis_export/ingo/lq/shapes_lq/EXC.shp',
+    'aoi': 'X:/SmartArea/python/gis_source/ingo/aoi.shp',
+    'aoi_county': 'X:/SmartArea/python/gis_source/ingo/aoi_county.shp',
+    'exc': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/EXC.shp',
     'wind_zones': '', # no designated wind areas in Ingolstadt
-    'wea': 'gis_source/ingo/wea.shp',
-    'cities': 'gis_source/ingo/cities.shp',
-    'raster_wind': 'gis_export/ingo/survey/raster/raster_final/ingo_landscapes_wind_mean.tif',
-    'raster_pv': 'gis_export/ingo/survey/raster/raster_final/ingo_landscapes_pv_mean.tif'
+    'wea': 'X:/SmartArea/python/gis_source/ingo/wea.shp',
+    'cities': 'X:/SmartArea/python/gis_source/ingo/cities.shp',
+    'raster_wind': 'X:/SmartArea/python/gis_export/ingo/survey/raster/raster_final/ingo_landscapes_wind_mean.tif',
+    'raster_pv': 'X:/SmartArea/python/gis_export/ingo/survey/raster/raster_final/ingo_landscapes_pv_mean.tif'
     }
 outpaths_ingo = {
-    'lq': 'gis_export/ingo/lq/shapes_lq/',
-    'ls': 'gis_export/ingo/lq/shapes_ls/',
-    'full': 'gis_export/ingo/lq/',
-    'excel': 'data_export/excel/',
-    'shape': 'gis_export/ingo/survey/shapes/',
-    'raster': 'gis_export/ingo/survey/raster/'
+    'lq': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/ingo/lq/',
+    'excel': 'X:/SmartArea/python/data_export/excel/',
+    'shape': 'X:/SmartArea/python/gis_export/ingo/survey/shapes/',
+    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/'
     }
 ingo = Maps_potential(
     filepaths = filepaths_ingo,

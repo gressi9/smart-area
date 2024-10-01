@@ -328,15 +328,15 @@ filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
     'shapes': 'X:/SmartArea/Shapes/lauspree/*.shp',
     'csv': 'X:/SmartArea/Tabellen/lauspree_complete.csv',
-    'aoi': 'gis_source/lauspree/aoi.shp'
+    'aoi': 'X:/SmartArea/python/gis_source/lauspree/aoi.shp'
     }
 outpaths_lauspree = {
-    'lq': 'gis_export/lauspree/lq/shapes_lq/',
-    'ls': 'gis_export/lauspree/lq/shapes_ls/',
-    'full': 'gis_export/lauspree/lq/',
-    'excel': 'data_export/excel/',
-    'shape': 'gis_export/lauspree/survey/shapes/',
-    'raster': 'gis_export/lauspree/survey/raster/'
+    'lq': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/lauspree/lq/',
+    'excel': 'X:/SmartArea/python/data_export/excel/',
+    'shape': 'X:/SmartArea/python/gis_export/lauspree/survey/shapes/',
+    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/'
     }
 lauspree = Raster(
     filepaths = filepaths_lauspree,
@@ -353,12 +353,12 @@ filepaths_ingo = {
     'aoi': 'gis_source/ingo/aoi.shp'
     }
 outpaths_ingo = {
-    'lq': 'gis_export/ingo/lq/shapes_lq/',
-    'ls': 'gis_export/ingo/lq/shapes_ls/',
-    'full': 'gis_export/ingo/lq/',
-    'excel': 'data_export/excel/',
-    'shape': 'gis_export/ingo/survey/shapes/',
-    'raster': 'gis_export/ingo/survey/raster/'
+    'lq': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/ingo/lq/',
+    'excel': 'X:/SmartArea/python/data_export/excel/',
+    'shape': 'X:/SmartArea/python/gis_export/ingo/survey/shapes/',
+    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/'
     }
 ingo = Raster(
     filepaths = filepaths_ingo,
