@@ -100,10 +100,4 @@ ingo = Maps_potential(
     crs = 'epsg:25832',
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
-<<<<<<< HEAD
-    )  
-    
-#lauspree.get_area_codes(printer=True)
-=======
     )
->>>>>>> gresshlu

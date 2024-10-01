@@ -172,9 +172,3 @@ ingo = LQ(
     crs = 'epsg:25832',
     outpaths = outpaths_ingo
     )
-
-<<<<<<< HEAD
-#lauspree.create_all()
-
-=======
->>>>>>> gresshlu
