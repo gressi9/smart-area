@@ -37,7 +37,7 @@ class LQ(Translate):
         
     def read_xlsx(self) -> Optional[pd.DataFrame]:
         try:
-            df = pd.read_excel(self.filepaths['lq_table'], header=0, usecols='A:O')
+            df = pd.read_excel(self.filepaths['lq_table'], header=0, usecols='A:P')
             return df
         except Exception as e:
             print(f"Error loading data: {e}")
@@ -157,5 +157,5 @@ ingo = LQ(
     outpaths = outpaths_ingo
     )
 
-lauspree.create_all()
+#lauspree.create_all()
 

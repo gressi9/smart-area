@@ -102,4 +102,4 @@ ingo = Maps_potential(
     outpaths = outpaths_ingo
     )  
     
-lauspree.get_area_codes(printer=True)
+#lauspree.get_area_codes(printer=True)

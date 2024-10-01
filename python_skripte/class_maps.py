@@ -429,6 +429,6 @@ ingo = Maps(
 # lauspree.plot(energy='wind', language='de', save=False)
 # lauspree.plot(energy='pv', language='de', save=True)
 
-ingo.plot(energy='wind', language='de', save=False)
+#ingo.plot(energy='wind', language='de', save=False)
 # ingo.plot(energy='pv', language='de', save=True)
         
