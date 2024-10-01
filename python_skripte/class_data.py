@@ -252,9 +252,9 @@ filepaths_lauspree = {
     'csv': 'X:/SmartArea/Tabellen/lauspree_complete.csv'
     }
 outpaths_lauspree = {
-    'lq': 'gis_export/lauspree/lq/shapes_lq/',
-    'ls': 'gis_export/lauspree/lq/shapes_ls/',
-    'full': 'gis_export/lauspree/lq/'
+    'lq': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/lauspree/lq/'
     }
 lauspree = Data(
     filepaths = filepaths_lauspree,
@@ -270,9 +270,9 @@ filepaths_ingo = {
     'csv': 'X:/SmartArea/Tabellen/ingo_complete.csv'
     }
 outpaths_ingo = {
-    'lq': 'gis_export/ingo/lq/shapes_lq/',
-    'ls': 'gis_export/ingo/lq/shapes_ls/',
-    'full': 'gis_export/ingo/lq/'
+    'lq': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/ingo/lq/'
     }
 ingo = Data(
     filepaths = filepaths_ingo,
