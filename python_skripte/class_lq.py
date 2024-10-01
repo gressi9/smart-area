@@ -28,7 +28,7 @@ class LQ(Translate):
         # Load the Excel data once in the constructor and fill the columns
         self.lq_df = self.read_xlsx()
         self.fill_columns()
-        self.color_codes = self.get_color_codes()
+        self.cc_dict = self.get_color_codes()
         
         # Initialize shape files list once
         self.shapes_list: List[str] = glob.glob(self.filepaths['shapes']) # change directory if necessary
