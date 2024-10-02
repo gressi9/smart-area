@@ -1,0 +1,200 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Aug 26 15:38:30 2024
+
+@author: gresshlu
+"""
+
+import geopandas as gpd # type: ignore
+import pandas as pd
+import time
+import glob
+import os
+from typing import Dict, List, Optional
+
+from translate import Translate
+
+class LQ(Translate):
+    
+    energy: List[str] = ['wind', 'pv']
+    
+    def __init__(self, filepaths: Dict[str, str], region: str, short: str, crs: str, outpaths: Dict[str, str]):
+        super().__init__(filepaths)
+        self.region = region
+        self.short = short
+        self.crs = crs
+        self.outpaths = outpaths
+        
+        # Load the Excel data once in the constructor and fill the columns
+        self.lq_df = self.read_xlsx()
+        self.fill_columns()
+        self.cc_dict = self.get_color_codes()
+        
+        # Initialize shape files list once
+        self.shapes_list: List[str] = glob.glob(self.filepaths['shapes']) # change directory if necessary
+        
+        # Create the LQ dictionary once
+        self.lq_dict = self.create_lq_dict()
+        
+    def read_xlsx(self) -> Optional[pd.DataFrame]:
+        try:
+            df = pd.read_excel(self.filepaths['lq_table'], header=0, usecols='A:P')
+            return df
+        except Exception as e:
+            print(f"Error loading data: {e}")
+            return None
+                
+    def fill_columns(self, mindex: bool = False, printer: bool = False) -> None:
+        columns_to_fill = ['Landschaftsqualitäten', 'LQ', 'LQ_TEXT', 'Landschaftsleistung', 'LS', 'LS_TEXT']
+        self.lq_df[columns_to_fill] = self.lq_df[columns_to_fill].ffill() # forward fill the columns, assign the filled columns back to original df
+        
+        if printer:
+            print(f"Filled Dataframe for region {self.region}:\n{self.lq_df}\n")
+        
+        # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
+        if mindex:
+            self.lq_df = self.lq_df.set_index(columns_to_fill)
+            
+    def get_color_codes(self, printer: bool = False) -> Dict[str, Dict[str, Dict[int, str]]]:
+        lq_list = self.lq_df['LQ_TEXT'].unique().tolist()
+        ls_list = self.lq_df['LS_TEXT'].unique().tolist()
+        area_codes = self.lq_df['AREA_CODE'].unique().tolist()
+        colors = self.lq_df['COLOR_CODE'].astype(str).tolist()
+        
+        color_dict = {
+            lq: {
+                ls: {
+                    ac: cc for ac in area_codes 
+                    if ac in self.lq_df.loc[self.lq_df['LS_TEXT'] == ls, 'AREA_CODE'].unique().tolist() 
+                    for cc in colors
+                    if '#' in cc
+                    } 
+                for ls in ls_list
+                if ls in self.lq_df.loc[self.lq_df['LQ_TEXT'] == lq, 'LS_TEXT'].unique().tolist()
+                } 
+            for lq in lq_list
+        }
+        
+        if printer:
+            print(f"Extracted color codes from Table for region {self.region}: \n{color_dict}\n")
+            
+        return color_dict
+    
+    def create_lq_dict(self, printer: bool = False) -> Dict[str, Dict[str, Dict[int, str]]]:     
+        lq_list = self.lq_df['LQ_TEXT'].unique().tolist()
+        ls_list = self.lq_df['LS_TEXT'].unique().tolist()
+        area_codes = self.lq_df['AREA_CODE'].unique().tolist()
+
+        lq_dict = {
+            lq: {
+                ls: {
+                    ac: shp for ac in area_codes 
+                    if ac in self.lq_df.loc[self.lq_df['LS_TEXT'] == ls, 'AREA_CODE'].unique().tolist() 
+                    for shp in self.shapes_list 
+                    if str(ac) in shp
+                    } 
+                for ls in ls_list
+                if ls in self.lq_df.loc[self.lq_df['LQ_TEXT'] == lq, 'LS_TEXT'].unique().tolist()
+                } 
+            for lq in lq_list
+        }
+        if printer:
+            print(f"LQ Dictionary for region {self.region}:\n{lq_dict}\n")
+        return lq_dict
+    
+    def create_ls(self, overwrite: bool = False) -> None:
+        if not os.path.exists(self.outpaths['ls']):
+            os.makedirs(self.outpaths['ls'])
+            
+        for ls_dict in self.lq_dict.values():
+            for ls, shape_dict in ls_dict.items():
+                shape = gpd.pd.concat(
+                    [gpd.read_file(f).to_crs(self.crs)
+                     for f in shape_dict.values()]
+                    )
+                fn = f"{self.outpaths['ls']}{ls}.shp"
+                if not overwrite and os.path.exists(fn):
+                    print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+                    continue
+                if overwrite or not os.path.exists(fn):
+                    shape.to_file(fn, driver='ESRI Shapefile', mode='w')
+                print(f"{ls} is done!")
+        print('----------------------------')
+                
+    def create_lq(self, overwrite: bool = False) -> None:
+        if not os.path.exists(self.outpaths['lq']):
+            os.makedirs(self.outpaths['lq'])
+            
+        for lq, ls_dict in self.lq_dict.items():
+            shape = gpd.pd.concat(
+                    [gpd.read_file(f).to_crs(self.crs) 
+                     for shape_dict in ls_dict.values() 
+                     for f in shape_dict.values()]
+                    )
+            fn = f"{self.outpaths['lq']}{lq}.shp"
+            if not overwrite and os.path.exists(fn):
+                print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+                continue
+            if overwrite or not os.path.exists(fn):
+                shape.to_file(fn, driver='ESRI Shapefile', mode='w')
+            shape.to_file(fn, driver='ESRI Shapefile', mode='w')
+            print(f"{lq} is done!")
+        print('----------------------------')
+            
+    def create_full(self, overwrite: bool = False) -> None:
+        if not os.path.exists(self.outpaths['full']):
+            os.makedirs(self.outpaths['full'])
+            
+        shape = gpd.pd.concat([gpd.read_file(f).to_crs(self.crs) 
+                            for ls_dict in self.lq_dict.values() 
+                            for shape_dict in ls_dict.values() 
+                            for f in shape_dict.values() 
+                            if 'EXC' not in f])
+        fn = f"{self.outpaths['full']}LQ.shp"
+        if not overwrite and os.path.exists(fn):
+            print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+        if overwrite or not os.path.exists(fn):
+            shape.to_file(fn, driver='ESRI Shapefile', mode='w')
+        print('LQ is done!')
+        
+    def create_all(self, overwrite: bool = False) -> None:
+        start_time = time.perf_counter()
+        self.create_ls(overwrite)
+        self.create_lq(overwrite)
+        self.create_full(overwrite)
+        end_time = time.perf_counter()
+        print(f"{self.short} completed in: {end_time - start_time:0.2f}s")
+
+filepaths_lauspree = {
+    'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
+    'shapes': 'X:/SmartArea/Shapes/lauspree/*.shp'
+    }
+outpaths_lauspree = {
+    'lq': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/lauspree/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/lauspree/lq/'
+    }
+lauspree = LQ(
+    filepaths = filepaths_lauspree,
+    region = 'Lausitz-Spreewald',
+    short = 'lauspree', 
+    crs = 'epsg:25833', 
+    outpaths = outpaths_lauspree
+    )
+
+filepaths_ingo = {
+    'lq_table': 'X:/SmartArea/Tabellen/LQ_ingo.xlsx',
+    'shapes': 'X:/SmartArea/Shapes/ingo/*.shp'
+    }
+outpaths_ingo = {
+    'lq': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/',
+    'ls': 'X:/SmartArea/python/gis_export/ingo/lq/shapes_ls/',
+    'full': 'X:/SmartArea/python/gis_export/ingo/lq/'
+    }
+ingo = LQ(
+    filepaths = filepaths_ingo,
+    region = 'Ingolstadt',
+    short = 'ingo',
+    crs = 'epsg:25832',
+    outpaths = outpaths_ingo
+    )
