@@ -41,6 +41,17 @@ class Maps_potential(Maps):
         
         return area_codes
     
+<<<<<<< HEAD
+=======
+    def plot_shp(self, LQ=None, LS=None):
+        if LQ is not None:
+            print(f'LQ is {LQ}')
+        if LS is not None:
+            print(f'LS is {LS}')
+        
+        
+    
+>>>>>>> augustan
     
 filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
@@ -100,4 +111,10 @@ ingo = Maps_potential(
     crs = 'epsg:25832',
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
+<<<<<<< HEAD
     )
+=======
+    )  
+    
+#lauspree.get_area_codes(printer=True)
+>>>>>>> augustan

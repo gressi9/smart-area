@@ -1,0 +1,1 @@
+class_maps und class_maps_potential haben beide die Funktion read_raster(?)
