@@ -41,6 +41,14 @@ class Maps_potential(Maps):
         
         return area_codes
     
+    def plot_shp(self, LQ=None, LS=None):
+        if LQ is not None:
+            print(f'LQ is {LQ}')
+        if LS is not None:
+            print(f'LS is {LS}')
+        
+        
+    
     
 filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
