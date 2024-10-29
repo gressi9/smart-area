@@ -35,7 +35,7 @@ class Maps_ID(Maps):
         if id_nr not in id_list:
             raise ValueError (f"Invalid value for id_nr: {id_nr}.\n\nExpected one of {id_list}")
           
-        with rio.open(f"gis_export/{self.short}/survey/raster/raster_id/{self.short}_ID{id_nr}_{energy}_mean.tif") as src:
+        with rio.open(f"{self.outppaths['raster']}raster_id/{self.short}_ID{id_nr}_{energy}_mean.tif") as src:
             self.raster = src.read(1)
 
         self.bounds = plotting_extent(src)
@@ -71,7 +71,7 @@ class Maps_ID(Maps):
                           size=self.fontsizes_map['title'], pad=30)
         
     def save_fig(self, id_nr: str, energy: str, save: bool = False):
-        save_fn = f"plots/maps_id/{self.short}_ID{id_nr}_{energy}_{self.language}.png"
+        save_fn = f"{self.outpaths['plots']}maps_id/{self.short}_ID{id_nr}_{energy}_{self.language}.png"
         directory = os.path.dirname(save_fn)
         if not os.path.exists(directory):
             os.makedirs(directory)
@@ -154,7 +154,8 @@ outpaths_lauspree = {
     'full': 'X:/SmartArea/python/gis_export/lauspree/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/lauspree/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/lauspree/'
     }
 lauspree = Maps_ID(
     filepaths = filepaths_lauspree,
@@ -184,7 +185,8 @@ outpaths_ingo = {
     'full': 'X:/SmartArea/python/gis_export/ingo/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/ingo/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/ingo/'
     }
 ingo = Maps_ID(
     filepaths = filepaths_ingo,

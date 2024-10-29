@@ -198,11 +198,3 @@ ingo = Maps_subset_field(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
-
-# lauspree.plot(field='Natur- und Artenschutz', energy='wind', language='de', save=True)
-# lauspree.plot(field='Natur- und Artenschutz', energy='pv', language='de', save=True)
-
-
-# ingo.plot(field='Natur- und Artenschutz', energy='wind', language='de', save=True)
-# ingo.plot(field='Natur- und Artenschutz', energy='pv', language='de', save=True)
-
