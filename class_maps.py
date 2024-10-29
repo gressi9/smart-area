@@ -283,7 +283,7 @@ class Maps(Raster):
                           size=self.fontsizes_map['title'], pad=30)
         
     def save_fig(self, energy: str, save: bool = False):
-        save_fn = f"plots/maps_all/{self.short}_{energy}_{self.language}.png"
+        save_fn = f"{self.outpaths['plots']}maps_all/{self.short}_{energy}_{self.language}.png"
         directory = os.path.dirname(save_fn)
         if not os.path.exists(directory):
             os.makedirs(directory)
@@ -385,7 +385,8 @@ outpaths_lauspree = {
     'full': 'X:/SmartArea/python/gis_export/lauspree/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/lauspree/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/lauspree/'
     }
 lauspree = Maps(
     filepaths = filepaths_lauspree,
@@ -415,7 +416,8 @@ outpaths_ingo = {
     'full': 'X:/SmartArea/python/gis_export/ingo/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/ingo/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/ingo/'
     }
 ingo = Maps(
     filepaths = filepaths_ingo,
@@ -425,4 +427,3 @@ ingo = Maps(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
-        
