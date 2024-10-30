@@ -31,7 +31,7 @@ class Maps_cluster(Maps):
         if cluster not in cluster_list:
             raise ValueError (f"Invalid value for cluster: {cluster}.\n\nExpected one of {cluster_list}")
           
-        with rio.open(f"gis_export/{self.short}/survey/raster/raster_cluster/{self.short}_cluster{cluster}_{energy}_mean.tif") as src:
+        with rio.open(f"{self.outpaths['raster']}raster_cluster/{self.short}_cluster{cluster}_{energy}_mean.tif") as src:
             self.raster = src.read(1)
 
         self.bounds = plotting_extent(src)
@@ -76,7 +76,7 @@ class Maps_cluster(Maps):
                           size=self.fontsizes_map['title'], pad=30)
         
     def save_fig(self, cluster: str, energy: str, save: bool = False):
-        save_fn = f"plots/maps_cluster/{self.short}_{cluster}_{energy}_{self.language}.png"
+        save_fn = f"{self.outpaths['plots']}maps_cluster/{self.short}_{cluster}_{energy}_{self.language}.png"
         directory = os.path.dirname(save_fn)
         if not os.path.exists(directory):
             os.makedirs(directory)
@@ -84,6 +84,7 @@ class Maps_cluster(Maps):
             plt.savefig(save_fn, dpi=self.dpi)
     
     def plot(self, cluster: str, energy: str, language: str = 'en', slice_name: str = 'landscapes', linkage: str = 'ward', save: bool = False):
+        self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
         self.set_language(language)
         start_time = time.perf_counter()
 
@@ -159,7 +160,8 @@ outpaths_lauspree = {
     'full': 'X:/SmartArea/python/gis_export/lauspree/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/lauspree/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/lauspree/'
     }
 lauspree = Maps_cluster(
     filepaths = filepaths_lauspree,
@@ -189,7 +191,8 @@ outpaths_ingo = {
     'full': 'X:/SmartArea/python/gis_export/ingo/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/ingo/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/ingo/'
     }
 ingo = Maps_cluster(
     filepaths = filepaths_ingo,
@@ -199,5 +202,3 @@ ingo = Maps_cluster(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
-
-# lauspree.plot(cluster='1', energy='pv', language='de')

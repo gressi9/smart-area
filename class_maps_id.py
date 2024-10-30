@@ -79,6 +79,7 @@ class Maps_ID(Maps):
             plt.savefig(save_fn, dpi=self.dpi)
 
     def plot(self, id_nr: str, energy: str, language: str = 'en', save: bool = False):
+        self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
         self.set_language(language)
         start_time = time.perf_counter()
 

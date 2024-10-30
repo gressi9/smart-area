@@ -31,7 +31,7 @@ class Maps_subset_field(Maps):
         if field not in field_list:
             raise ValueError (f"Invalid value for field: {field}.\n\nExpected one of {field_list}")
           
-        with rio.open(f"gis_export/{self.short}/survey/raster/raster_subset/field/{self.short}_{field}_{energy}_mean.tif") as src:
+        with rio.open(f"{self.outpaths['raster']}raster_subset/field/{self.short}_{field}_{energy}_mean.tif") as src:
             self.raster = src.read(1)
 
         self.bounds = plotting_extent(src)
@@ -75,7 +75,7 @@ class Maps_subset_field(Maps):
                           size=self.fontsizes_map['title'], pad=30)
         
     def save_fig(self, field: str, energy: str, save: bool = False):
-        save_fn = f"plots/maps_field/{self.short}_{field}_{energy}_{self.language}.png"
+        save_fn = f"{self.outpaths['plots']}maps_field/{self.short}_{field}_{energy}_{self.language}.png"
         directory = os.path.dirname(save_fn)
         if not os.path.exists(directory):
             os.makedirs(directory)
@@ -83,6 +83,7 @@ class Maps_subset_field(Maps):
             plt.savefig(save_fn, dpi=self.dpi)    
             
     def plot(self, field: str, energy: str, language: str = 'en', save: bool = False):
+        self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
         self.set_language(language)
         start_time = time.perf_counter()
 
@@ -158,7 +159,8 @@ outpaths_lauspree = {
     'full': 'X:/SmartArea/python/gis_export/lauspree/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/lauspree/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/lauspree/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/lauspree/'
     }
 lauspree = Maps_subset_field(
     filepaths = filepaths_lauspree,
@@ -188,7 +190,8 @@ outpaths_ingo = {
     'full': 'X:/SmartArea/python/gis_export/ingo/lq/',
     'excel': 'X:/SmartArea/python/data_export/excel/',
     'shape': 'X:/SmartArea/python/gis_export/ingo/survey/shapes/',
-    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/'
+    'raster': 'X:/SmartArea/python/gis_export/ingo/survey/raster/',
+    'plots': 'X:/SmartArea/python/plots/ingo/'
     }
 ingo = Maps_subset_field(
     filepaths = filepaths_ingo,
