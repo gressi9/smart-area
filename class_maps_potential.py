@@ -41,12 +41,40 @@ class Maps_potential(Maps):
         
         return area_codes
     
-    def plot_shp(self, LQ=None, LS=None):
-        if LQ is not None:
-            print(f'LQ is {LQ}')
-        if LS is not None:
-            print(f'LS is {LS}')
+    def plot_shp(self, LQ=None, LS=None, all=None):
         
+        if all != None:
+            if all != 'all':
+                raise ValueError (f"Invalid value for all: {all}.\n\nExpected one of {['all', None]}.")
+        
+        if LQ not in [*ingo.lq_df['LQ_TEXT'].unique()]:
+            if LQ != None:
+                if LQ != 'LQ':
+                    raise ValueError (f"Invalid value for LQ: {LQ}.\n\nExpected one of {[*ingo.lq_df['LQ_TEXT'].unique()]} or 'LQ' or 'None'")
+        
+        if LS not in [*ingo.lq_df['LS_TEXT'].unique()]:
+            if LS != None:
+                raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*ingo.lq_df['LS_TEXT'].unique()]} or 'LQ' or 'None'")
+        
+        if LQ is not None and LS is not None:
+            if LS not in self.lq_dict[LQ]:
+                raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_dict[LQ].keys()]} for {LQ}")
+        
+        
+        if LQ is not None:
+            if LQ == 'LQ':
+                print('Hier sollte das LQ-Shapefile geplottet werden.')
+            if all == 'all':
+                print('Hier sollten dann alle Shapefiles der ausgewählten LQ geplottet werden')
+                
+        if LS is not None and LQ is None:
+            print('Hier sollten alle LS, die eingegeben wurden, geplottet werden')
+            
+        # Fehlt: wenn nur all einen Wert hat, passiert nichts und es gibt eine Fehlermeldung
+        #        wenn LS und LQ einen Wert haben, soll einfach beides geplottet werden
+        #        wenn LS und LQ einen Wert haben, und all "all" ist, dann sollen folgende shp-files geplottet werden: gewählte LQ, alle LS der LQ, alle gewählte LS
+        #        wenn für LQ "LQ" gewählt wird und LS einen Input hat, das selbe wie drüber nur mit dem gesamten LQ anstatt nur einer LQ
+        #        wenn LQ "LQ" ist und "all" gewählt wird, dann werden alle Shapefiles geplottet
         
     
     

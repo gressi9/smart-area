@@ -428,6 +428,6 @@ ingo = Maps(
     outpaths = outpaths_ingo
     )
 
-ingo.plot(energy='wind', language='en', save=False)
-print(ingo.df_survey)
+#ingo.plot(energy='wind', language='en', save=False)
+#print(ingo.df_survey)
         
