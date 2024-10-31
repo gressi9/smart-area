@@ -41,9 +41,6 @@ class Maps_potential(Maps):
         
         return area_codes
     
-    def plotting(self, shp, energy:str, save: bool = False):
-            plt.shp()
-            plot_naked(self, energy, save)
             
     def plot_shp(self, shp: list[str], energy: str, language: str = 'en', save: bool = False):
         full = os.listdir(self.outpaths['full'])
