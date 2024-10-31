@@ -6,8 +6,9 @@ Created on Fri Sep 20 14:09:52 2024
 """
 from typing import Dict, Union
 import locale
+from helper import Helper
 
-class Translate():
+class Translate(Helper):
     translations: Dict[str, Dict[str, Dict[str, str]]] = {
         'en': {
             'cluster': {
@@ -167,7 +168,7 @@ class Translate():
     }
     
     def __init__(self, filepaths: Dict[str, str]):
-        self.filepaths = filepaths
+        super().__init__(filepaths)
 
     def translate(self, label_set: str, key: str, **kwargs: Union[str, int, float]) -> str:
         """
