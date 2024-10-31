@@ -41,7 +41,7 @@ class Maps_potential(Maps):
         
         return area_codes
     
-    def plot_shp(self, LQ=None, LS=None, all=None):
+    def plot_shp(self, LQ: list[str, str], LS: list[str, str], all: str):
         
         if all != None:
             if all != 'all':
@@ -59,13 +59,22 @@ class Maps_potential(Maps):
         if LQ is not None and LS is not None:
             if LS not in self.lq_dict[LQ]:
                 raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_dict[LQ].keys()]} for {LQ}")
+            
+        if LQ is None and LS is None:
+            raise ValueError (f"No input for LQ and LS.\n\nExpected one of {[*ingo.lq_df['LQ_TEXT'].unique()]} for LQ \nand/or one of {[*ingo.lq_df['LS_TEXT'].unique()]} for LS")
+        
         
         
         if LQ is not None:
-            if LQ == 'LQ':
-                print('Hier sollte das LQ-Shapefile geplottet werden.')
-            if all == 'all':
-                print('Hier sollten dann alle Shapefiles der ausgewählten LQ geplottet werden')
+            if all != "all":
+                if LQ == 'LQ':
+                    print('Hier sollte das LQ-Shapefile geplottet werden.')
+            else:
+                if LQ == 'LQ':
+                    print('Hier sollten dann alle Shapefiles geplottet werden')
+                else:
+                    print('Hier sollten dann alle Shapefiles der ausgewählten LQ geplottet werden')
+                    
                 
         if LS is not None and LQ is None:
             print('Hier sollten alle LS, die eingegeben wurden, geplottet werden')
