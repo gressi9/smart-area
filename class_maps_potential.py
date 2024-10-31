@@ -44,8 +44,29 @@ class Maps_potential(Maps):
     def plotting(self, shp, energy:str, save: bool = False):
             plt.shp()
             plot_naked(self, energy, save)
+            
+    def plot_shp(self, shp: list[str], energy: str, language: str = 'en', save: bool = False):
+        full = os.listdir(self.outpaths['full'])
+        lq = os.listdir(self.outpaths['lq'])  
+        ls = os.listdir(self.outpaths['ls'])
+        
+        for s in shp:
+            s_path = f"{s}.shp"
+            if s_path not in full: 
+                if s_path not in lq:
+                    if s_path not in ls:
+                        print(s)    
+                        print(False)
+                        print(f"Files not yet created.\n\n")
+                        self.query_yes_no(question='Do you want to create all the files now?')
+                
+ 
+        
+  
     
-    def plot_shp(self, LQ: str, LS: str, energy: str, save: bool = False, all: str = 'all'):
+    def selection(self, LQ: str = None, LS: str = None, all: str = 'all') -> List[str]:
+        
+        shp_to_plot = []
         
         if all != None:
             if all != 'all':
@@ -58,7 +79,8 @@ class Maps_potential(Maps):
         
         if LS not in [*ingo.lq_df['LS_TEXT'].unique()]:
             if LS != None:
-                raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*ingo.lq_df['LS_TEXT'].unique()]} or 'LQ' or 'None'")
+                if LS != 'all':
+                    raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*ingo.lq_df['LS_TEXT'].unique()]} or all")
         
         if LQ is not None and LS is not None:
             if LS not in self.lq_dict[LQ]:
@@ -72,26 +94,35 @@ class Maps_potential(Maps):
         if LQ is not None:
             if all != "all":
                 if LQ == 'LQ':
-                    print('Hier sollte das LQ-Shapefile geplottet werden.')
-                    print(f"plotting {LQ}")
+                    shp_to_plot.append(LQ)
                     
             else:
                 if LQ == 'LQ':
-                    print('Hier sollten dann alle Shapefiles geplottet werden')
-                    print(f"plotting {LQ}")
+                    shp_to_plot.append(LQ)
                     for q in [*ingo.lq_dict.keys()]:
-                            print(f"plotting {q}")
-                            for s in [*ingo.lq_dict[q].keys()]:
-                                print(f"plotting {s}")                   
+                        shp_to_plot.append(q)
+                        for s in [*ingo.lq_dict[q].keys()]:
+                            shp_to_plot.append(s)                   
                 else:
-                    print('Hier sollten dann alle Shapefiles der ausgewählten LQ geplottet werden')
-                    print(f"plotting {LQ}")
+                    shp_to_plot.append(LQ)
                     for s in [*ingo.lq_dict[LQ].keys()]:
-                        print(f"plotting {s}")
+                        shp_to_plot.append(s)
+                        
+        return shp_to_plot
+    
                     
                 
-        if LS is not None and LQ is None:
-            print('Hier sollten alle LS, die eingegeben wurden, geplottet werden')
+        if LS != None:
+            if LS != 'all':
+                if LS not in shp_to_plot:
+                    shp_to_plot.append
+                    print('Hier sollten alle LS, die eingegeben wurden, geplottet werden')
+            else: 
+                for q in [*self.lq_dict.keys()]:
+                    for s in [*self.lq_dict[q].keys()]:
+                        if s not in shp_to_plot:
+                            shp_to_plot.append(s)
+            
             
         # Fehlt: wenn nur all einen Wert hat, passiert nichts und es gibt eine Fehlermeldung
         #        wenn LS und LQ einen Wert haben, soll einfach beides geplottet werden
