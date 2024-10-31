@@ -4,25 +4,22 @@ from typing import Dict, Union
 class Helper():
     def __init__(self, filepaths: Dict[str, str]):
         self.filepaths = filepaths
+        #self.query_yes_no1(question="Hallo?")
             
-    def query_yes_no(question, default="yes"):
+    def query_yes_no1(self, question: str):
         valid = {"yes": True, "y": True, "ye": True, "no": False, "n": False}
-        if default is None:
-            prompt = " [y/n] "
-        elif default == "yes":
-            prompt = " [Y/n] "
-        elif default == "no":
-            prompt = " [y/N] "
-        else:
-            raise ValueError("invalid default answer: '%s'" % default)
+        prompt = " [y/n] "
 
         while True:
-            sys.stdout.write(question + prompt)
+            print(question + prompt)
             choice = input().lower()
-            if default is not None and choice == "":
-                return valid[default]
-            elif choice in valid:
+            if choice in valid:
                 return valid[choice]
             else:
-                sys.stdout.write("Please respond with 'yes' or 'no' " "(or 'y' or 'n').\n")
+                print("Please respond with 'yes' or 'no' " "(or 'y' or 'n').\n")
+                
+    def xy(self):
+        print("hallo")
             
+
+ 
