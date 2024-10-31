@@ -41,7 +41,11 @@ class Maps_potential(Maps):
         
         return area_codes
     
-    def plot_shp(self, LQ: list[str, str], LS: list[str, str], all: str):
+    def plotting(self, shp, energy:str, save: bool = False):
+            plt.shp()
+            plot_naked(self, energy, save)
+    
+    def plot_shp(self, LQ: str, LS: str, energy: str, save: bool = False, all: str = 'all'):
         
         if all != None:
             if all != 'all':
@@ -69,11 +73,21 @@ class Maps_potential(Maps):
             if all != "all":
                 if LQ == 'LQ':
                     print('Hier sollte das LQ-Shapefile geplottet werden.')
+                    print(f"plotting {LQ}")
+                    
             else:
                 if LQ == 'LQ':
                     print('Hier sollten dann alle Shapefiles geplottet werden')
+                    print(f"plotting {LQ}")
+                    for q in [*ingo.lq_dict.keys()]:
+                            print(f"plotting {q}")
+                            for s in [*ingo.lq_dict[q].keys()]:
+                                print(f"plotting {s}")                   
                 else:
                     print('Hier sollten dann alle Shapefiles der ausgewählten LQ geplottet werden')
+                    print(f"plotting {LQ}")
+                    for s in [*ingo.lq_dict[LQ].keys()]:
+                        print(f"plotting {s}")
                     
                 
         if LS is not None and LQ is None:
