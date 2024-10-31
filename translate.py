@@ -221,3 +221,6 @@ class Translate(Helper):
                 locale.setlocale(locale.LC_ALL, 'en_US')
         else:
             raise ValueError(f"Language '{language}' is not supported.")
+        
+ingo = Translate(filepaths=None)
+lauspree = Translate(filepaths = None)

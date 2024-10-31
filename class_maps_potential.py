@@ -55,9 +55,9 @@ class Maps_potential(Maps):
                         print(s)    
                         print(False)
                         print(f"Files not yet created.\n\n")
-                        self.query_yes_no(question='Do you want to create all the files now?')
+                        self.query_yes_no1(question='Do you want to create all the files now?')
                 
- 
+    # Einfügen der restlichen Plotfunktion und die query abfrage noch besser lösen (true false wird noch nicht wirklich zurückgegeben, dann neue Variable und abfragen ob true oder false)
         
   
     
