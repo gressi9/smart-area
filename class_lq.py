@@ -46,10 +46,7 @@ class LQ(Translate):
         except Exception as e:
             print(f"Error loading data: {e}")
             return None
-        
-
-                
-                
+                   
     def fill_columns(self, mindex: bool = False, printer: bool = False) -> None:
         columns_to_fill = ['Landschaftsqualitäten', 'LQ', 'LQ_TEXT', 'Landschaftsleistung', 'LS', 'LS_TEXT']
         self.lq_df[columns_to_fill] = self.lq_df[columns_to_fill].ffill() # forward fill the columns, assign the filled columns back to original df
@@ -60,6 +57,18 @@ class LQ(Translate):
         # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
         if mindex:
             self.lq_df = self.lq_df.set_index(columns_to_fill)
+            
+    def get_area_codes(self, printer: bool = False) -> Dict[str, Dict[str, List[int]]]:
+        area_code_columns = [x for x in self.lq_df.columns if x.startswith(tuple(self.energy))]
+                
+        area_codes = {
+            col: self.lq_df[self.lq_df[col].notnull()]['AREA_CODE'].unique().tolist() 
+            for col in area_code_columns 
+            }        
+        if printer:
+            print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
+        
+        return area_codes
     
     def create_lq_names_dict(self, printer: bool = False) -> Dict[str,str]:
         lq_names_dict = {}
