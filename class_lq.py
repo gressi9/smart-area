@@ -62,11 +62,16 @@ class LQ(Translate):
         area_code_columns = [x for x in self.lq_df.columns if x.startswith(tuple(self.energy))]
                 
         area_codes = {
-            col: self.lq_df[self.lq_df[col].notnull()]['AREA_CODE'].unique().tolist() 
-            for col in area_code_columns 
-            }        
+            e: {
+                col.split('_')[-1]: self.lq_df[self.lq_df[col].notnull()]['AREA_CODE'].unique().tolist() 
+                for col in area_code_columns 
+                if e in col
+                } 
+            for e in self.energy
+        }
+     
         if printer:
-            print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
+            print(f"Area codes TEST TEST for region {self.region}:\n\n{area_codes}\n")
         
         return area_codes
     
