@@ -50,6 +50,8 @@ class Maps(Raster):
     def __init__(self, filepaths: Dict[str, str], region: str, short: str, crs: str, crs_name: str, outpaths: Dict[str, str], slices=None):
         super().__init__(filepaths, region, short, crs, outpaths, slices=None)
         self.crs_name = crs_name
+        self.minval = None
+        self.maxval = None
             
     def read_raster(self, energy: str) -> Union[np.ndarray, Tuple[float, float, float, float], float, float]:
         if energy not in self.energy:
