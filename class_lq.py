@@ -29,6 +29,9 @@ class LQ(Translate):
         self.lq_df = self.read_xlsx()
         self.fill_columns()
         self.cc_dict = self.get_color_codes()
+        self.lq_names_dict = self.create_lq_names_dict()
+        self.ls_names_dict = self.create_ls_names_dict()
+        self.ac_names_dict = self.create_ac_names_dict()
         
         # Initialize shape files list once
         self.shapes_list: List[str] = glob.glob(self.filepaths['shapes']) # change directory if necessary
@@ -43,6 +46,9 @@ class LQ(Translate):
         except Exception as e:
             print(f"Error loading data: {e}")
             return None
+        
+
+                
                 
     def fill_columns(self, mindex: bool = False, printer: bool = False) -> None:
         columns_to_fill = ['Landschaftsqualitäten', 'LQ', 'LQ_TEXT', 'Landschaftsleistung', 'LS', 'LS_TEXT']
@@ -54,6 +60,40 @@ class LQ(Translate):
         # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
         if mindex:
             self.lq_df = self.lq_df.set_index(columns_to_fill)
+    
+    def create_lq_names_dict(self, printer: bool = False) -> Dict[str,str]:
+        lq_names_dict = {}
+        for lq in [*self.lq_df['LQ_TEXT'].unique()]:
+            name = self.lq_df.loc[self.lq_df['LQ_TEXT'] == lq, 'Landschaftsqualitäten'].iloc[0]
+            lq_names_dict[lq] = name
+        
+        if printer:
+            print(f"Names for LQ from Table for region {self.region}: \n{lq_names_dict}\n")
+        
+        return lq_names_dict
+    
+    def create_ls_names_dict(self, printer: bool = False) -> Dict[str,str]:
+        ls_names_dict = {}
+        for ls in [*self.lq_df['LS_TEXT'].unique()]:
+            name = self.lq_df.loc[self.lq_df['LS_TEXT'] == ls, 'Landschaftsleistung'].iloc[0]
+            ls_names_dict[ls] = name
+        
+        if printer:
+            print(f"Names for LQ from Table for region {self.region}: \n{ls_names_dict}\n")
+        
+        return ls_names_dict
+    
+    def create_ac_names_dict(self, printer: bool = False) -> Dict[str,str]:
+        ac_names_dict = {}
+        for ac in [*self.lq_df['AREA_CODE'].unique()]:
+            name = self.lq_df.loc[self.lq_df['AREA_CODE'] == ac, 'AREA_TEXT'].iloc[0]
+            ac_names_dict[ac] = name
+        
+        if printer:
+            print(f"Names for LQ from Table for region {self.region}: \n{ac_names_dict}\n")
+        
+        return ac_names_dict
+    
             
     def get_color_codes(self, printer: bool = False) -> Dict[str, Dict[str, Dict[int, str]]]:
         lq_list = self.lq_df['LQ_TEXT'].unique().tolist()

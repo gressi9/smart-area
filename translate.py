@@ -32,7 +32,7 @@ class Translate(Helper):
                 'exc': 'Excluded areas',
                 'wind zones': 'Wind energy suitability zones',
                 'wea': 'Wind turbines',
-                'colorbar': 'mean suitability score of landscape',
+                'colorbar': 'mean suitability score of landscape'
             },
             'map_all': {
                 'title': """Stakeholder perspectives (n={samplesize}) on the suitability 
@@ -111,6 +111,9 @@ class Translate(Helper):
                 'title': """Perspektive des Cluster {cluster_name} (n={n_cluster}) zur Eignung von
                 Landschaften für {energy_name} in der Region {region}"""
                 + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+            },
+            'map_lq': {
+                'title': """Landschaftsleistungen der Region {region}"""
             }
         }
     }

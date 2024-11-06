@@ -13,6 +13,8 @@ import matplotlib.pyplot as plt
 import time
 import os
 from typing import Dict, Union, Tuple, List
+import geopandas as gpd
+import matplotlib as mpl
 
 from class_maps import Maps
 
@@ -42,22 +44,15 @@ class Maps_potential(Maps):
         return area_codes
     
             
-    def plot_shp(self, shp: list[str], energy: str, language: str = 'en', save: bool = False):
+    def start_plotting(self, shp: list[str], energy: str, language: str = 'en', save: bool = False):
         full = os.listdir(self.outpaths['full'])
-        lq = os.listdir(self.outpaths['lq'])  
-        ls = os.listdir(self.outpaths['ls'])
         
         print(f"Check if shapefiles for {shp} already exists.")
         not_created = 0     	# Variable to count the shapefiles that have not yet been created
-        for s in shp:
-            s_path = f"{s}.shp"
-            if s_path not in full: 
-                if s_path not in lq:
-                    if s_path not in ls:
-                        print(s)    
-                        print(False)
-                        print(f"{s} not yet created.\n\n")
-                        not_created = not_created + 1
+        if "LQ.shp" not in full:
+            print(s)    
+            print(False)
+            print(f"LQ.shp doesn't exist.\n\n")
                         
         if not_created != 0:
             answer = self.query_yes_no1(question='Do you want to create all the files now?')
@@ -69,8 +64,81 @@ class Maps_potential(Maps):
             else:
                 print("Can't start plotting without creating the needed shapefiles.")
                 
-    
+        print("Check complete \nStart plotting")
         
+    def plot_shp(self, shp):
+        self.minval = None
+        self.maxval = None
+        language = "de"                  
+        self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
+        self.set_language(language)
+        start_time = time.perf_counter()
+
+        #self.read_raster(energy)
+        self.subplot()
+        
+        # plot raster as image
+        self.plot_lq(shp=shp)
+
+                
+        # plot excluded areas and aoi shapefile
+        self.plot_aoi()
+        
+        # plot county boundaries (Landkreisgrenzen) if necessary
+        # self.plot_aoi_county()
+        
+        # plot the wind energy suitability zones for wind energy in Lausitz-Spreewald
+        #if energy == 'wind' and self.short == 'lauspree':
+            #self.plot_wind_zones()
+        
+        # plot the excluded areas (built up areas, water bodies, relief)
+        self.plot_exc()
+        # plot capital cities of counties
+        self.plot_cities()
+        
+        # if energy == 'wind':
+        #     self.plot_wea()
+        
+        # remove ticks and labels of map
+        self.xy_labels_ticks()
+        # add north arrow as image
+        self.north_arrow()
+        # add inset map with germany overview
+        self.inset_map()
+
+        # add scalebar
+        self.scalebar()
+        # add crs annotation as text
+        self.annotate_crs()
+        
+        # set title for plot
+        #self.set_title(energy="wind")
+        # add legend
+        self.add_legend()
+                       
+        # remove spines from map layout                            
+        self.ax.spines[:].set_visible(False)
+                
+        plt.tight_layout()
+        
+        #self.save_fig()
+        
+        plt.show()
+        
+        end_time = time.perf_counter()
+        print(f"plot completed in {end_time - start_time:0.2f} seconds")
+                
+    
+    def plot_lq(self, shp) -> None:
+        lq = gpd.read_file(shp)
+        lq = lq.to_crs(self.crs)
+        color = 'blue'
+        lw = 0
+        alpha = 1
+        lq.plot(color=color, lw=lw, alpha=alpha, ax=self.ax, zorder=4)
+        handle = mpl.patches.Patch(color=color, lw=lw, fill=True, alpha=alpha, 
+                                   label=self.translations[self.language]['map']['exc'])
+        self.handles.append(handle)       
   
     
     def selection(self, LQ: str = None, LS: str = None, all: str = 'all') -> List[str]:
@@ -118,14 +186,6 @@ class Maps_potential(Maps):
                         shp_to_plot.append(s)
                         
         return shp_to_plot
-            
-            
-        # Fehlt: wenn nur all einen Wert hat, passiert nichts und es gibt eine Fehlermeldung
-        #        wenn LS und LQ einen Wert haben, soll einfach beides geplottet werden
-        #        wenn LS und LQ einen Wert haben, und all "all" ist, dann sollen folgende shp-files geplottet werden: gewählte LQ, alle LS der LQ, alle gewählte LS
-        #        wenn für LQ "LQ" gewählt wird und LS einen Input hat, das selbe wie drüber nur mit dem gesamten LQ anstatt nur einer LQ
-        #        wenn LQ "LQ" ist und "all" gewählt wird, dann werden alle Shapefiles geplottet
-        
     
     
 filepaths_lauspree = {
