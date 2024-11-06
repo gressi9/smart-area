@@ -12,7 +12,6 @@ class Helper():
             print(question + prompt)
             choice = input().lower()
             if choice in valid:
-                print(valid[choice])
                 return valid[choice]
             else:
                 print("Please respond with 'yes' or 'no' " "(or 'y' or 'n').\n")

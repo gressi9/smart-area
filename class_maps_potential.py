@@ -47,6 +47,8 @@ class Maps_potential(Maps):
         lq = os.listdir(self.outpaths['lq'])  
         ls = os.listdir(self.outpaths['ls'])
         
+        print(f"Check if shapefiles for {shp} already exists.")
+        not_created = 0     	# Variable to count the shapefiles that have not yet been created
         for s in shp:
             s_path = f"{s}.shp"
             if s_path not in full: 
@@ -54,10 +56,20 @@ class Maps_potential(Maps):
                     if s_path not in ls:
                         print(s)    
                         print(False)
-                        print(f"Files not yet created.\n\n")
-                        self.query_yes_no1(question='Do you want to create all the files now?')
+                        print(f"{s} not yet created.\n\n")
+                        not_created = not_created + 1
+                        
+        if not_created != 0:
+            answer = self.query_yes_no1(question='Do you want to create all the files now?')
+            #print(answer)
+            
+            if answer == True:
+                print("self.create_all()")
                 
-    # Einfügen der restlichen Plotfunktion und die query abfrage noch besser lösen (true false wird noch nicht wirklich zurückgegeben, dann neue Variable und abfragen ob true oder false)
+            else:
+                print("Can't start plotting without creating the needed shapefiles.")
+                
+    
         
   
     
@@ -106,19 +118,6 @@ class Maps_potential(Maps):
                         shp_to_plot.append(s)
                         
         return shp_to_plot
-    
-                    
-                
-        if LS != None:
-            if LS != 'all':
-                if LS not in shp_to_plot:
-                    shp_to_plot.append
-                    print('Hier sollten alle LS, die eingegeben wurden, geplottet werden')
-            else: 
-                for q in [*self.lq_dict.keys()]:
-                    for s in [*self.lq_dict[q].keys()]:
-                        if s not in shp_to_plot:
-                            shp_to_plot.append(s)
             
             
         # Fehlt: wenn nur all einen Wert hat, passiert nichts und es gibt eine Fehlermeldung
