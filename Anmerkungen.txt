@@ -1,1 +1,4 @@
 Issues
+class_maps und class_maps_potential haben beide die Funktion read_raster(?)
+
+- Exception für fehlende Shapefiles in class_lq einbauen, die ausgibt, wenn eine Shapefile in der Excel-Tabelle gelistet ist, die zugehörige Datei aber nicht existiert und umgekehrt
