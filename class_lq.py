@@ -58,7 +58,7 @@ class LQ(Translate):
         if mindex:
             self.lq_df = self.lq_df.set_index(columns_to_fill)
             
-    def get_area_codes(self, printer: bool = False) -> Dict[str, Dict[str, List[int]]]:
+    def get_area_codes(self, printer: bool = False) -> Dict[str, List[int]]:
         area_code_columns = [x for x in self.lq_df.columns if x.startswith(tuple(self.energy))]
                 
         area_codes = {
