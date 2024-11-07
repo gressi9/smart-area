@@ -108,7 +108,7 @@ class Maps_potential(Maps):
                     shp_to_plot.append(i)
         
         if LS is not None:
-            for i in ls:
+            for i in LS:
                 if all == 'all':
                     shp_to_plot.append(i)
                     for ac in [*self.lq_df.loc[self.lq_df['LS_TEXT'] == i, 'AREA_CODE']]:
@@ -125,7 +125,7 @@ class Maps_potential(Maps):
         
         full = os.listdir(self.outpaths['full'])
         
-        print(f"Check if shapefiles for {shp} already exists.")
+        print(f"Check if shapefiles for {shp_list} already exists.")
         
         if "LQ.shp" not in full:   
             print(False)
