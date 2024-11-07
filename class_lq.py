@@ -60,6 +60,26 @@ class LQ(Translate):
         # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
         if mindex:
             self.lq_df = self.lq_df.set_index(columns_to_fill)
+<<<<<<< HEAD
+=======
+            
+    def get_area_codes_restriction(self, printer: bool = False) -> Dict[str, Dict[str, List[int]]]:
+        area_code_columns = [x for x in self.lq_df.columns if x.startswith(tuple(self.energy))]
+                
+        area_codes = {
+            e: {
+                col.split('_')[-1]: self.lq_df[self.lq_df[col].notnull()]['AREA_CODE'].unique().tolist() 
+                for col in area_code_columns 
+                if e in col
+                } 
+            for e in self.energy
+        }
+     
+        if printer:
+            print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
+        
+        return area_codes
+>>>>>>> cf672b9 (fixed get_color_codes)
     
     def create_lq_names_dict(self, printer: bool = False) -> Dict[str,str]:
         lq_names_dict = {}
@@ -99,15 +119,15 @@ class LQ(Translate):
         lq_list = self.lq_df['LQ_TEXT'].unique().tolist()
         ls_list = self.lq_df['LS_TEXT'].unique().tolist()
         area_codes = self.lq_df['AREA_CODE'].unique().tolist()
-        colors = self.lq_df['COLOR_CODE'].astype(str).tolist()
+        color_codes_list = self.lq_df['COLOR_CODE'].astype(str).tolist()
         
         color_dict = {
             lq: {
                 ls: {
                     ac: cc for ac in area_codes 
                     if ac in self.lq_df.loc[self.lq_df['LS_TEXT'] == ls, 'AREA_CODE'].unique().tolist() 
-                    for cc in colors
-                    if '#' in cc
+                    for cc in color_codes_list
+                    if cc in self.lq_df.loc[self.lq_df['AREA_CODE'] == ac, 'COLOR_CODE'].tolist()
                     } 
                 for ls in ls_list
                 if ls in self.lq_df.loc[self.lq_df['LQ_TEXT'] == lq, 'LS_TEXT'].unique().tolist()
