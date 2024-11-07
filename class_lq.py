@@ -60,8 +60,6 @@ class LQ(Translate):
         # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
         if mindex:
             self.lq_df = self.lq_df.set_index(columns_to_fill)
-<<<<<<< HEAD
-=======
             
     def get_area_codes_restriction(self, printer: bool = False) -> Dict[str, Dict[str, List[int]]]:
         area_code_columns = [x for x in self.lq_df.columns if x.startswith(tuple(self.energy))]
@@ -79,7 +77,6 @@ class LQ(Translate):
             print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
         
         return area_codes
->>>>>>> cf672b9 (fixed get_color_codes)
     
     def create_lq_names_dict(self, printer: bool = False) -> Dict[str,str]:
         lq_names_dict = {}
@@ -135,7 +132,7 @@ class LQ(Translate):
             for lq in lq_list
         }
         
-        if printer:
+        if printer == True:
             print(f"Extracted color codes from Table for region {self.region}: \n{color_dict}\n")
             
         return color_dict
