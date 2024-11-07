@@ -58,7 +58,7 @@ class LQ(Translate):
         if mindex:
             self.lq_df = self.lq_df.set_index(columns_to_fill)
             
-    def get_area_codes(self, printer: bool = False) -> Dict[str, List[int]]:
+    def get_area_codes_restriction(self, printer: bool = False) -> Dict[str, Dict[str, List[int]]]:
         area_code_columns = [x for x in self.lq_df.columns if x.startswith(tuple(self.energy))]
                 
         area_codes = {
@@ -71,7 +71,7 @@ class LQ(Translate):
         }
      
         if printer:
-            print(f"Area codes TEST TEST for region {self.region}:\n\n{area_codes}\n")
+            print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
         
         return area_codes
     
@@ -113,15 +113,15 @@ class LQ(Translate):
         lq_list = self.lq_df['LQ_TEXT'].unique().tolist()
         ls_list = self.lq_df['LS_TEXT'].unique().tolist()
         area_codes = self.lq_df['AREA_CODE'].unique().tolist()
-        colors = self.lq_df['COLOR_CODE'].astype(str).tolist()
+        color_codes_list = self.lq_df['COLOR_CODE'].astype(str).tolist()
         
         color_dict = {
             lq: {
                 ls: {
                     ac: cc for ac in area_codes 
                     if ac in self.lq_df.loc[self.lq_df['LS_TEXT'] == ls, 'AREA_CODE'].unique().tolist() 
-                    for cc in colors
-                    if '#' in cc
+                    for cc in color_codes_list
+                    if cc in self.lq_df.loc[self.lq_df['AREA_CODE'] == ac, 'COLOR_CODE'].tolist()
                     } 
                 for ls in ls_list
                 if ls in self.lq_df.loc[self.lq_df['LQ_TEXT'] == lq, 'LS_TEXT'].unique().tolist()
