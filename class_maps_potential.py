@@ -43,62 +43,86 @@ class Maps_potential(Maps):
         
         return area_codes
     
-    def selection(self, LQ: str = None, LS: str = None, AC: str = None, all: str = 'all') -> List[str]:
+    def selection(self, LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all') -> List[str]:
         
         shp_to_plot = []
+        all_LQ = self.lq_df['LQ_TEXT'].unique().tolist()
+        LQ_acceptable = [i for i in all_LQ if i != 'EXC']
+        all_LS = self.lq_df['LS_TEXT'].unique().tolist()
+        LS_acceptable = [i for i in all_LS if i != 'TEX' or i != 'MIL']
+        all_AC = self.lq_df['AREA_CODE'].unique().tolist()
+        AC_acceptable = [i for i in all_AC if i < 9000]
+        
+        # Man braucht hier gar nicht 3 Listen, es würde auch eine reichen, die dann durch die drei durchiteriert wird
         
         if all != None:
             if all != 'all':
                 raise ValueError (f"Invalid value for all: {all}.\n\nExpected one of {['all', None]}.")
         
-        if LQ not in [*self.lq_df['LQ_TEXT'].unique()]:
-            if LQ != None:
-                if LQ != 'LQ':
-                    raise ValueError (f"Invalid value for LQ: {LQ}.\n\nExpected one of {[*self.lq_df['LQ_TEXT'].unique()]} or 'LQ' or 'None'")
+        if LQ != None:
+            for i in LQ:           
+                if i not in LQ_acceptable:
+                    if i != 'LQ':
+                        if i == 'EXC':
+                            raise ValueError (f"Invalid value for LQ: {LQ}.\n\nExpected one of {LQ_acceptable} or ['LQ'] or 'None'")
         
-        if LS not in [*self.lq_df['LS_TEXT'].unique()]:
-            if LS != None:
-                if LS != 'all':
-                    raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_df['LS_TEXT'].unique()]} or 'all'")
-        
-        if AC not in [*self.lq_df['AREA_CODE'].unique()]:
-            if AC != None:
-                if AC != 'all':
-                    raise ValueError (f"Invalid value for AC: {AC}. \n\nExpected one of {[*self.lq_df['AREA_CODE'].unique()]} or 'all")
+        if LS != None:
+            for i in LS:    
+                if i not in LS_acceptable:
+                    if i != 'all':
+                            raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_df['LS_TEXT'].unique()]} or ['all'] without")
+                
+        if AC != None:
+            for i in AC:
+                if i not in AC_acceptable:
+                    if i != 'all':
+                        if i >= 9000:
+                            raise ValueError (f"Invalid value for AC: {AC}. \n\nExpected one of {AC_acceptable} or ['all']")
              
         if LQ is None and LS is None and AC is None:
             if all != all:
-                raise ValueError (f"No selection made.\n\nExpected one of {[*self.lq_df['LQ_TEXT'].unique()]} for LQ \nand/or one of {[*self.lq_df['LS_TEXT'].unique()]} for LS\nand/or one of {[self.lq_df['AREA_CODE'].unique()]} \nTo select all: all = 'all'")
+                raise ValueError (f"No selection made.\n\nExpected one of {LQ_acceptable} for LQ \nand/or one of {LS_acceptable} for LS\nand/or one of {AC_acceptable} \nTo select all: all = 'all'")
         
         
         
         if LQ is not None:
-            shp_to_plot.append(LQ)
             if all == "all":
-                if LQ == 'LQ':
-                    for q in [*self.lq_dict.keys()]:
-                        shp_to_plot.append(q)
-                        for s in [*self.lq_dict[q].keys()]:
-                            shp_to_plot.append(s)    
-                            for a in [*self.lq_dict[q][s].keys()]:
-                                shp_to_plot.append(a)               
+                for i in LQ:
+                    if i == 'LQ':
+                        for q in [*self.lq_dict.keys()]:
+                            if q != 'EXC':
+                                shp_to_plot.append(q)
+                                for s in [*self.lq_dict[q].keys()]:
+                                    shp_to_plot.append(s)    
+                                    for a in [*self.lq_dict[q][s].keys()]:
+                                        shp_to_plot.append(a)               
                 else:
-                    shp_to_plot.append(LQ)
-                    for s in [*self.lq_dict[LQ].keys()]:
-                        shp_to_plot.append(s)
-                        for a in [*self.lq_dict[LQ][s].keys()]:
-                            shp_to_plot.append(a)
+                    for i in LQ:
+                        shp_to_plot.append(i)
+                        for s in [*self.lq_dict[i].keys()]:
+                            shp_to_plot.append(s)
+                            for a in [*self.lq_dict[i][s].keys()]:
+                                    shp_to_plot.append(a)
+            else:
+                for i in LQ:
+                    shp_to_plot.append(i)
         
         if LS is not None:
-            shp_to_plot.append(LS)
-            if all == 'all':
-                for ac in [*self.lq_df.loc[self.lq_df['LS_TEXT'] == LS, 'AREA_CODE']]:
-                    shp_to_plot.append(ac)
+            for i in ls:
+                if all == 'all':
+                    shp_to_plot.append(i)
+                    for ac in [*self.lq_df.loc[self.lq_df['LS_TEXT'] == i, 'AREA_CODE']]:
+                        shp_to_plot.append(ac)
+                else:
+                    shp_to_plot.append(i)
                         
         return shp_to_plot
     
             
-    def start_plotting(self, shp, save: bool = False):
+    def start_plotting(self, LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all', save: bool = False):
+        print('Check if selection is OK.')
+        shp_list = self.selection(LQ,LS,AC,all)
+        
         full = os.listdir(self.outpaths['full'])
         
         print(f"Check if shapefiles for {shp} already exists.")
@@ -121,42 +145,33 @@ class Maps_potential(Maps):
         print("Check complete \nStart plotting")
 
         #list_ac = list(str, [*self.lq_df['AREA_CODE']])
-        for i in shp:
+        for i in shp_list:
             if i == 'LQ':
-                print(i)
-                print(lq_shp)
+                print('Plotting entire LQ')
+                self.plotting(lq_shp)
             if i in self.lq_df['LQ_TEXT'].to_list():
                 temp_shp = lq_shp.loc[lq_shp['LQ_TEXT'] == i]
-                print(i)
-                print(temp_shp)
-                print('self.plot_shp(temp_shp)')
+                print(f"Plotting LQ {i}")
+                self.plotting(temp_shp)
             if i in self.lq_df['LS_TEXT'].to_list():               
                 temp_shp = lq_shp.loc[lq_shp['LS_TEXT'] == i]
-                print(i)
-                print(temp_shp)
-                print('self.plot_shp(temp_shp)')
+                print(f"Plotting LS {i}")
+                self.plotting(temp_shp)
             if i in self.lq_df['AREA_CODE'].to_list():
                 temp_shp = lq_shp.loc[lq_shp['AREA_CODE'] == i]
-                print(i)
-                print(temp_shp)
-                print('self.plot_shp(temp_shp)')
+                print(f"Plotting AREA_CODE {i}")
+                self.plotting(temp_shp)
             
     def plot_shp(self, shp: gpd.GeoDataFrame) -> None:
-        lw = 0
+        lw = 1
         row_color = 'pink'
         shp_ac = [*shp['AREA_CODE']]
         for acs in shp_ac:
-            print(f"acs is {acs}")
             for lq in self.cc_dict:
-                #print(f"lq is {lq}")
                 for ls in self.cc_dict[lq]:
-                    #print(f"ls is {ls}")
                     for ac in self.cc_dict[lq][ls]:
-                        #print(f"ac is {ac}")
                         if ac == acs:
                             row_color = self.cc_dict[lq][ls][ac]
-                            #print(row_color)
-                            #print('next')
                             row_shp = shp.loc[shp['AREA_CODE'] == acs] 
                             row_at = [*row_shp['AREA_TEXT']]
 
