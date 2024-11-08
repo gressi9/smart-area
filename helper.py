@@ -1,3 +1,4 @@
+import os
 from typing import Dict
 
 class Helper():
@@ -15,8 +16,8 @@ class Helper():
                 return valid[choice]
             else:
                 print("Please respond with 'yes' or 'no' " "(or 'y' or 'n').\n")
-        
-
-            
-
- 
+    
+    def check_for_existing_directory(self, filepath: str) -> None:
+        directory = os.path.dirname(filepath)
+        if not os.path.exists(directory):
+            os.makedirs(directory)   
