@@ -136,7 +136,7 @@ class Maps(Raster):
         ms = 10
         cities.plot(color=color, ax=self.ax, markersize=ms,
                     path_effects=[path_effects.Stroke(linewidth=lw, foreground='white'), path_effects.Normal()],
-                    zorder=7)
+                    zorder=7, label = 'Cities')
         # get list of names and geometry for each point
         names = cities['name'].copy()
         geometries = cities['geometry'].copy()
