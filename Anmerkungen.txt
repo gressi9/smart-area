@@ -1,3 +1,6 @@
 Issues
 
+- Exception für fehlende Shapefiles in class_lq einbauen, die ausgibt, wenn eine Shapefile in der Excel-Tabelle gelistet ist, die zugehörige Datei aber nicht existiert und umgekehrt
+
 - Class_maps: Labelset-Funktion für unterschiedliche Anwendungen der Maps (vor allem in Bezug auf Title und Legend)
+
