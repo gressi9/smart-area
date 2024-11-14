@@ -1,6 +1,9 @@
 import os
 from typing import Dict
 
+from matplotlib import pyplot as plt
+import geopandas as gpd
+
 class Helper():
     def __init__(self, filepaths: Dict[str, str]):
         self.filepaths = filepaths
@@ -17,7 +20,36 @@ class Helper():
             else:
                 print("Please respond with 'yes' or 'no' " "(or 'y' or 'n').\n")
     
-    def check_for_existing_directory(self, filepath: str) -> None:
+    def check_existing_directory(self, filepath: str) -> None:
         directory = os.path.dirname(filepath)
         if not os.path.exists(directory):
-            os.makedirs(directory)   
+            os.makedirs(directory)
+    
+    def overwrite_check(self, filepath: str, silent: bool, overwrite: bool) -> bool:
+        if not overwrite and os.path.isfile(filepath):
+            if silent:
+                print(f"Loading existing file {filepath.split('/')[-1]}...")
+                return False
+            print(f"File {filepath.split('/')[-1]} already exists")
+            user_input = input(f"Do you want to overwrite the existing file {filepath.split('/')[-1]}? [y/n]").lower()
+            if user_input == 'n':
+                print(f"Loading existing file {filepath.split('/')[-1]}...")
+                return False
+            if user_input != 'y':
+                print("Invalid input. Please enter 'y' or 'n'. Aborting operation.")
+                return None
+        return True
+    
+    def quick_plot_shape(self, shape, title: str, color_map: bool = False, ax=None, exc: bool = False):
+        fig, ax = plt.subplots(figsize=(12, 8))if ax is None else (None, ax)
+        if exc:
+            exc_shape = gpd.read_file(self.filepaths['exc'])
+            exc_shape.plot(ax=ax, color='grey', lw=0)
+        if color_map:
+            color_map = {'excluded': 'red', 'restricted': 'orange', 'potentially free': 'green'}
+            colors = shape['status'].map(color_map)
+            shape.plot(color=colors, lw=0, ax=ax)
+        else:
+            shape.plot(ax=ax, lw=0)
+        ax.set_title(title)
+        plt.show() if fig else None
