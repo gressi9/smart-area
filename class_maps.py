@@ -247,13 +247,27 @@ class Maps(Raster):
                      fontsize=self.fontsizes_map['crs_annotate'],
                      transform=self.ax.transAxes)
         
-    def add_legend(self) -> None:
+    def add_legend(self, LQ: bool = False) -> None:
         # Add the legend to the plot for the shapefiles, handles created above in function
-        if self.short == 'lauspree':
-            self.ax.legend(handles=self.handles, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
-        if self.short == 'ingo':
-            self.ax.legend(handles=self.handles, loc='lower left', frameon=False, fontsize=self.fontsizes_map['legend'])
+        if len(self.handles) < 4:
+            if self.short == 'lauspree':
+                self.ax.legend(handles=self.handles, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+            if self.short == 'ingo':
+                self.ax.legend(handles=self.handles, bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
         
+        if len(self.handles) >= 4:
+            if self.short == 'lauspree':
+                self.ax.legend(handles=self.handles, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'], ncol=2)
+            if self.short == 'ingo':
+                self.ax.legend(handles=self.handles, bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
+        
+        if LQ:
+            if len(self.handles) <= 30:
+                self.fig.legend(handles=self.handles, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+            if len(self.handles) > 30 and len(self.handles < 60):
+                self.fig.legend(handles=self.handles, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
+  
+                          
     def plot_raster(self):
         # plot the raster file as an image                
         self.ax.imshow(self.raster, extent=self.bounds, # use the bounds as extent for image plot
