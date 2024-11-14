@@ -41,7 +41,7 @@ class Maps_potential(Maps):
         if printer:
             print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
         
-        return area_codes
+        return area_codes        
     
     def selection(self, LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all') -> List[str]:
         
@@ -148,11 +148,11 @@ class Maps_potential(Maps):
         for i in shp_list:
             if i == 'LQ':
                 print('Plotting entire LQ')
-                self.plotting(lq_shp)
+                self.plotting(lq_shp, LQ = True)
             if i in self.lq_df['LQ_TEXT'].to_list():
                 temp_shp = lq_shp.loc[lq_shp['LQ_TEXT'] == i]
                 print(f"Plotting LQ {i}")
-                self.plotting(temp_shp)
+                self.plotting(temp_shp, LQ = True)
             if i in self.lq_df['LS_TEXT'].to_list():               
                 temp_shp = lq_shp.loc[lq_shp['LS_TEXT'] == i]
                 print(f"Plotting LS {i}")
@@ -182,7 +182,7 @@ class Maps_potential(Maps):
 
           
         
-    def plotting(self, shp: gpd.GeoDataFrame, language: str = "de"):
+    def plotting(self, shp: gpd.GeoDataFrame, LQ: bool = False, language: str = "de"):
         self.minval = None
         self.maxval = None              
         self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
@@ -229,7 +229,7 @@ class Maps_potential(Maps):
         # set title for plot
         #self.set_title(energy="wind")
         # add legend
-        self.add_legend()
+        self.add_legend(LQ=LQ)
                        
         # remove spines from map layout                            
         self.ax.spines[:].set_visible(False)
