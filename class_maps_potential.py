@@ -41,7 +41,8 @@ class Maps_potential(Maps):
         if printer:
             print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
         
-        return area_codes        
+        return area_codes 
+           
     
     def selection(self, LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all') -> List[str]:
         

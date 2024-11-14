@@ -44,8 +44,9 @@ class Maps(Raster):
         'crs_annotate': 6,
         'city_labels': 14
     }
-       
-    label_set = 'map_all'
+    
+    #Muss noch geändert werden!   
+    label_set = 'map'
           
     def __init__(self, filepaths: Dict[str, str], region: str, short: str, crs: str, crs_name: str, outpaths: Dict[str, str], slices=None):
         super().__init__(filepaths, region, short, crs, outpaths, slices=None)
@@ -251,9 +252,9 @@ class Maps(Raster):
         # Add the legend to the plot for the shapefiles, handles created above in function
         if len(self.handles) < 4:
             if self.short == 'lauspree':
-                self.ax.legend(handles=self.handles, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+                self.ax.legend(handles=self.handles, title='legendtitle', loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
             if self.short == 'ingo':
-                self.ax.legend(handles=self.handles, bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                self.ax.legend(handles=self.handles, title='legend', alignment='left',bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
         
         if len(self.handles) >= 4:
             if self.short == 'lauspree':
