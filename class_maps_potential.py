@@ -187,6 +187,7 @@ class Maps_potential(Maps):
         self.minval = None
         self.maxval = None              
         self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
+        self.handles_aoi = []
         self.set_language(language)
         start_time = time.perf_counter()
 

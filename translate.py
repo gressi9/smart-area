@@ -34,7 +34,8 @@ class Translate(Helper):
                 'wea': 'Wind turbines',
                 'colorbar': 'mean suitability score of landscape',
                 'legend': 'Legend',
-                'aoi': 'Area of interest'
+                'aoi': 'Area of interest',
+                'cities': 'Cities'
             },
             'map_all': {
                 'title': """Stakeholder perspectives (n={samplesize}) on the suitability 
@@ -86,7 +87,8 @@ class Translate(Helper):
                 'wea': 'Windenergieanlagen',
                 'colorbar': 'mittlerer Eignungswert der Landschaft',
                 'legend': 'Legende',
-                'aoi': 'Untersuchungsgebiet'
+                'aoi': 'Untersuchungsgebiet',
+                'cities': 'Kreisstädte'
             },
             'map_all': {
                 'title': """Akteursperspektiven (n={samplesize}) zur Eignung von 

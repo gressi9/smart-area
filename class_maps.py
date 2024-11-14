@@ -9,6 +9,7 @@ import rasterio as rio
 from rasterio.plot import plotting_extent
 import geopandas as gpd
 import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
 import matplotlib as mpl
 import seaborn as sns
 import numpy as np
@@ -53,6 +54,7 @@ class Maps(Raster):
         self.crs_name = crs_name
         self.minval = None
         self.maxval = None
+        self.language = 'en'
             
     def read_raster(self, energy: str) -> Union[np.ndarray, Tuple[float, float, float, float], float, float]:
         if energy not in self.energy:
@@ -82,7 +84,7 @@ class Maps(Raster):
         aoi.plot(color='none', lw=lw, edgecolor=color, ax=self.ax, zorder=5)
         handle = mpl.patches.Patch(color=color, lw=lw, fill=False, 
                                    label=f"{self.region}")
-        self.handles.append(handle)
+        self.handles_aoi.append(handle)
         
     def plot_aoi_county(self) -> None:
         aoi = gpd.read_file(self.filepaths['aoi_county'])
@@ -91,7 +93,7 @@ class Maps(Raster):
         aoi.plot(color='none', lw=lw, edgecolor=color, ax=self.ax, zorder=5)
         handle = mpl.patches.Patch(color=color, lw=lw, fill=False, 
                                    label=self.translations[self.language]['map']['county'])
-        self.handles.append(handle)
+        self.handles_aoi.append(handle)
   
     def plot_exc(self) -> None:
         exc = gpd.read_file(self.filepaths['exc'])
@@ -102,7 +104,7 @@ class Maps(Raster):
         exc.plot(color=color, lw=lw, alpha=alpha, ax=self.ax, zorder=4)
         handle = mpl.patches.Patch(color=color, lw=lw, fill=True, alpha=alpha, 
                                    label=self.translations[self.language]['map']['exc'])
-        self.handles.append(handle)
+        self.handles_aoi.append(handle)
         
     def plot_wind_zones(self) -> None:
         wind = gpd.read_file(self.filepaths['wind_zones'])
@@ -144,6 +146,8 @@ class Maps(Raster):
                         
         y_offset = 1000
         alpha = .8
+        
+
         
         # plot labels for each point using their geometry
         for n, g in zip(names, geometries):
@@ -250,24 +254,41 @@ class Maps(Raster):
         
     def add_legend(self, LQ: bool = False) -> None:
         # Add the legend to the plot for the shapefiles, handles created above in function
-        if len(self.handles) < 4:
-            if self.short == 'lauspree':
-                self.ax.legend(handles=self.handles, title='legendtitle', loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
-            if self.short == 'ingo':
-                self.ax.legend(handles=self.handles, title='legend', alignment='left',bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+        legend_handles = self.handles
+        legend_title = self.translations[self.language]['map']['legend']
         
-        if len(self.handles) >= 4:
-            if self.short == 'lauspree':
-                self.ax.legend(handles=self.handles, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'], ncol=2)
-            if self.short == 'ingo':
-                self.ax.legend(handles=self.handles, bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
         
+        
+
+        
+        if len(legend_handles) < 4:
+            if self.short == 'lauspree':
+                plt.legend(handles=legend_handles, title=legend_title, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+            if self.short == 'ingo':
+                self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+
+            legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.83, 0.1098), alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+            self.fig.gca().add_artist(legend_aoi)
+            
+            
+        else:
+            if self.short == 'lauspree':
+                plt.legend(handles=legend_handles, title=legend_title, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'], ncol=2)
+            if self.short == 'ingo':
+                plt.legend(handles=legend_handles, title=legend_title, bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
+
+            legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.82, 0.99), alignment='left',loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+            self.fig.gca().add_artist(legend_aoi)
+            
         if LQ:
-            if len(self.handles) <= 30:
-                self.fig.legend(handles=self.handles, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
-            if len(self.handles) > 30 and len(self.handles < 60):
-                self.fig.legend(handles=self.handles, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
-  
+            if len(legend_handles) <= 30:
+                self.fig.legend(handles=legend_handles, title=legend_title, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+            else:
+                self.fig.legend(handles=legend_handles, title=legend_title, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
+            
+            legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.83, 0.1098), alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+            self.fig.gca().add_artist(legend_aoi)    
+
                           
     def plot_raster(self):
         # plot the raster file as an image                
@@ -309,6 +330,7 @@ class Maps(Raster):
         
     def plot(self, energy: str, language: str = 'en', save: bool = False):
         self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
+        self.handles_aoi = []
         self.set_language(language)
         start_time = time.perf_counter()
 
