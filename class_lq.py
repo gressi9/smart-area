@@ -156,66 +156,89 @@ class LQ(Translate):
             print(f"LQ Dictionary for region {self.region}:\n{lq_dict}\n")
         return lq_dict
     
-    def create_ls(self, overwrite: bool = False) -> None:
-        if not os.path.exists(self.outpaths['ls']):
-            os.makedirs(self.outpaths['ls'])
+    def create_ls(self, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+        self.check_existing_directory(self.outpaths['ls'])
             
         for ls_dict in self.lq_dict.values():
             for ls, shape_dict in ls_dict.items():
-                shape = gpd.pd.concat(
-                    [gpd.read_file(f).to_crs(self.crs)
-                     for f in shape_dict.values()]
-                    )
-                fn = f"{self.outpaths['ls']}{ls}.shp"
-                if not overwrite and os.path.exists(fn):
-                    print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+                save_fn = f"{self.outpaths['ls']}{ls}.shp"
+                title = f"{ls} in {self.region}"
+                if not self.overwrite_check(save_fn, silent, overwrite):
+                    shp = gpd.read_file(save_fn)
+                    if plotter:
+                        self.quick_plot_shape(shp, title)
+                    print(shp)
                     continue
-                if overwrite or not os.path.exists(fn):
-                    shape.to_file(fn, driver='ESRI Shapefile', mode='w')
-                print(f"{ls} is done!")
-        print('----------------------------')
                 
-    def create_lq(self, overwrite: bool = False) -> None:
-        if not os.path.exists(self.outpaths['lq']):
-            os.makedirs(self.outpaths['lq'])
+                print(f"Creating file {save_fn.split('/')[-1]}...")
+                start_time = time.perf_counter()
+                shp = gpd.pd.concat(
+                    [gpd.read_file(filepath).to_crs(self.crs)
+                    for filepath in shape_dict.values()]
+                    )
+                if plotter:
+                    self.quick_plot_shape(shp, title)
+                if save:
+                    shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
+                print(f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds")
+                print(shp)
+                    
+    def create_lq(self, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+        self.check_existing_directory(self.outpaths['lq'])
             
         for lq, ls_dict in self.lq_dict.items():
-            shape = gpd.pd.concat(
-                    [gpd.read_file(f).to_crs(self.crs) 
-                     for shape_dict in ls_dict.values() 
-                     for f in shape_dict.values()]
-                    )
-            fn = f"{self.outpaths['lq']}{lq}.shp"
-            if not overwrite and os.path.exists(fn):
-                print(f"File {fn} already exists and overwrite is set to False. Skipping...")
+            save_fn = f"{self.outpaths['lq']}{lq}.shp"
+            title = f"{lq} in {self.region}"
+            if not self.overwrite_check(save_fn, silent, overwrite):
+                shp = gpd.read_file(save_fn)
+                if plotter:
+                    self.quick_plot_shape(shp, title)
+                print(shp)
                 continue
-            if overwrite or not os.path.exists(fn):
-                shape.to_file(fn, driver='ESRI Shapefile', mode='w')
-            shape.to_file(fn, driver='ESRI Shapefile', mode='w')
-            print(f"{lq} is done!")
-        print('----------------------------')
             
-    def create_full(self, overwrite: bool = False) -> None:
-        if not os.path.exists(self.outpaths['full']):
-            os.makedirs(self.outpaths['full'])
+            print(f"Creating file {save_fn.split('/')[-1]}...")
+            start_time = time.perf_counter()
+            shp = gpd.pd.concat(
+                    [gpd.read_file(filepath).to_crs(self.crs) 
+                     for shape_dict in ls_dict.values() 
+                     for filepath in shape_dict.values()]
+                    )
+            if plotter:
+                self.quick_plot_shape(shp, title)            
+            if save:
+                shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
+            print(f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds")
+            print(shp)
             
-        shape = gpd.pd.concat([gpd.read_file(f).to_crs(self.crs) 
+    def create_full_lq(self, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+        self.check_existing_directory(self.outpaths['full'])
+        save_fn = f"{self.outpaths['full']}LQ.shp"
+        title = f"LQ for {self.region}"
+        if not self.overwrite_check(save_fn, silent, overwrite):
+            shp = gpd.read_file(save_fn)
+            if plotter:
+                self.quick_plot_shape(shp, title)
+            return shp
+        
+        print(f"Creating file {save_fn.split('/')[-1]}...")
+        start_time = time.perf_counter()
+        shp = gpd.pd.concat([gpd.read_file(filepath).to_crs(self.crs) 
                             for ls_dict in self.lq_dict.values() 
                             for shape_dict in ls_dict.values() 
-                            for f in shape_dict.values() 
-                            if 'EXC' not in f])
-        fn = f"{self.outpaths['full']}LQ.shp"
-        if not overwrite and os.path.exists(fn):
-            print(f"File {fn} already exists and overwrite is set to False. Skipping...")
-        if overwrite or not os.path.exists(fn):
-            shape.to_file(fn, driver='ESRI Shapefile', mode='w')
-        print('LQ is done!')
+                            for filepath in shape_dict.values() 
+                            if 'EXC' not in filepath])
+        if plotter:
+            self.quick_plot_shape(shp, title)
+        if save:
+            shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
+        print(f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds")
+        return shp
         
-    def create_all(self, overwrite: bool = False) -> None:
+    def create_all(self, save: bool = True, plotter: bool = False, silent: bool = True, overwrite: bool = False) -> None:
         start_time = time.perf_counter()
-        self.create_ls(overwrite)
-        self.create_lq(overwrite)
-        self.create_full(overwrite)
+        self.create_ls(save, plotter, silent, overwrite)
+        self.create_lq(save, plotter, silent, overwrite)
+        self.create_full_lq(save, plotter, silent, overwrite)
         end_time = time.perf_counter()
         print(f"{self.short} completed in: {end_time - start_time:0.2f}s")
 
