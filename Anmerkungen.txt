@@ -1,1 +1,3 @@
 Issues
+
+- Class_maps: Labelset-Funktion für unterschiedliche Anwendungen der Maps (vor allem in Bezug auf Title und Legend)
