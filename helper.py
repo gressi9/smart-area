@@ -1,4 +1,5 @@
 import os
+import sys
 from typing import Dict
 
 from matplotlib import pyplot as plt
@@ -31,13 +32,30 @@ class Helper():
                 print(f"Loading existing file {filepath.split('/')[-1]}...")
                 return False
             print(f"File {filepath.split('/')[-1]} already exists")
-            user_input = input(f"Do you want to overwrite the existing file {filepath.split('/')[-1]}? [y/n]").lower()
-            if user_input == 'n':
-                print(f"Loading existing file {filepath.split('/')[-1]}...")
-                return False
-            if user_input != 'y':
-                print("Invalid input. Please enter 'y' or 'n'. Aborting operation.")
-                return None
+            try:
+                # Attempt to get valid user input
+                user_input = input(f"Do you want to overwrite the existing file {filepath.split('/')[-1]}? [y/n]").lower()
+                # If user presses ESC or doesn't provide input, it will be an empty string
+                if user_input == "":
+                    print("\nOperation aborted by user.")
+                    sys.exit() # Exits the program
+                if user_input == 'n':
+                    print(f"Loading existing file {filepath.split('/')[-1]}...")
+                    return False
+                elif user_input == 'y':
+                    return True
+                else:
+                    # If input is invalid
+                    print("Invalid input. Please enter 'y' or 'n'.")
+                    sys.exit()
+            except KeyboardInterrupt:
+                # Handle the case when the user presses ESC or interrupts input
+                print("\nOperation aborted by user.")
+                sys.exit() # Exits the program
+            except EOFError:
+                # Handle the case of an empty input (in case ESC or similar key is pressed)
+                print("\nOperation aborted by user.")
+                sys.exit()  # Exits the program
         return True
     
     def quick_plot_shape(self, shape, title: str, color_map: bool = False, ax=None, exc: bool = False):
