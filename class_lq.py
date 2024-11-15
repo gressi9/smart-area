@@ -164,10 +164,9 @@ class LQ(Translate):
         return lq_dict
     
     def create_ls(self, shapes_to_create: List[str] = None, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
-        valid_shapes = list(self.ls_names_dict.keys())
-        if shapes_to_create and not set(shapes_to_create).issubset(valid_shapes):
-            invalid_shapes = [shape for shape in shapes_to_create if shape not in valid_shapes]
-            raise ValueError(f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(valid_shapes)}.")
+        if shapes_to_create and not set(shapes_to_create).issubset(self.valid_ls):
+            invalid_shapes = [shape for shape in shapes_to_create if shape not in self.valid_ls]
+            raise ValueError(f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(self.valid_ls)}.")
         
         for ls_dict in self.lq_dict.values():
             # If `shapes_to_create` is None, process all shapes
@@ -197,10 +196,9 @@ class LQ(Translate):
                 print(f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds")
                     
     def create_lq(self, shapes_to_create: List[str] = None, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
-        valid_shapes = list(self.lq_names_dict.keys())
-        if shapes_to_create and not set(shapes_to_create).issubset(valid_shapes):
-            invalid_shapes = [shape for shape in shapes_to_create if shape not in valid_shapes]
-            raise ValueError(f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(valid_shapes)}.")
+        if shapes_to_create and not set(shapes_to_create).issubset(self.valid_lq):
+            invalid_shapes = [shape for shape in shapes_to_create if shape not in self.valid_lq]
+            raise ValueError(f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(self.valid_lq)}.")
                  
         for lq, ls_dict in self.lq_dict.items():
             # If `shapes_to_create` is None, process all shapes
@@ -255,8 +253,8 @@ class LQ(Translate):
         
     def create_all(self, save: bool = True, plotter: bool = False, silent: bool = True, overwrite: bool = False) -> None:
         start_time = time.perf_counter()
-        self.create_ls(save, plotter, silent, overwrite)
-        self.create_lq(save, plotter, silent, overwrite)
+        self.create_ls(shapes_to_create=None, save=save, plotter=plotter, silent=silent, overwrite=overwrite)
+        self.create_lq(shapes_to_create=None, save=save, plotter=plotter, silent=silent, overwrite=overwrite)
         self.create_full_lq(save, plotter, silent, overwrite)
         end_time = time.perf_counter()
         print(f"{self.short} completed in: {end_time - start_time:0.2f}s")
