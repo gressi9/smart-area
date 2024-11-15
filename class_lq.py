@@ -28,6 +28,13 @@ class LQ(Translate):
         # Load the Excel data once in the constructor and fill the columns
         self.lq_df = self.read_xlsx()
         self.fill_columns()
+        
+        # Initialize lists for valid inputs once
+        self.valid_ls = [*self.lq_df['LS_TEXT'].unique()]
+        self.valid_lq = [*self.lq_df['LQ_TEXT'].unique()]
+        self.valid_ac = [*self.lq_df['AREA_CODE'].unique()]
+        
+        # Initialize dicts once
         self.cc_dict = self.get_color_codes()
         self.lq_names_dict = self.create_lq_names_dict()
         self.ls_names_dict = self.create_ls_names_dict()
@@ -77,7 +84,7 @@ class LQ(Translate):
     
     def create_lq_names_dict(self, printer: bool = False) -> Dict[str,str]:
         lq_names_dict = {}
-        for lq in [*self.lq_df['LQ_TEXT'].unique()]:
+        for lq in self.valid_lq:
             name = self.lq_df.loc[self.lq_df['LQ_TEXT'] == lq, 'Landschaftsqualitäten'].iloc[0]
             lq_names_dict[lq] = name
         
@@ -88,7 +95,7 @@ class LQ(Translate):
     
     def create_ls_names_dict(self, printer: bool = False) -> Dict[str,str]:
         ls_names_dict = {}
-        for ls in [*self.lq_df['LS_TEXT'].unique()]:
+        for ls in self.valid_ls:
             name = self.lq_df.loc[self.lq_df['LS_TEXT'] == ls, 'Landschaftsleistung'].iloc[0]
             ls_names_dict[ls] = name
         
@@ -99,7 +106,7 @@ class LQ(Translate):
     
     def create_ac_names_dict(self, printer: bool = False) -> Dict[str,str]:
         ac_names_dict = {}
-        for ac in [*self.lq_df['AREA_CODE'].unique()]:
+        for ac in self.valid_ac:
             name = self.lq_df.loc[self.lq_df['AREA_CODE'] == ac, 'AREA_TEXT'].iloc[0]
             ac_names_dict[ac] = name
         
@@ -287,5 +294,3 @@ ingo = LQ(
     crs = 'epsg:25832',
     outpaths = outpaths_ingo
     )
-
-ingo.create_lq(shapes_to_create=['ALQ'])
