@@ -156,18 +156,24 @@ class LQ(Translate):
             print(f"LQ Dictionary for region {self.region}:\n{lq_dict}\n")
         return lq_dict
     
-    def create_ls(self, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
-        self.check_existing_directory(self.outpaths['ls'])
-            
+    def create_ls(self, shapes_to_create: List[str] = None, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+        valid_shapes = list(self.ls_names_dict.keys())
+        if shapes_to_create and not set(shapes_to_create).issubset(valid_shapes):
+            invalid_shapes = [shape for shape in shapes_to_create if shape not in valid_shapes]
+            raise ValueError(f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(valid_shapes)}.")
+        
         for ls_dict in self.lq_dict.values():
+            # If `shapes_to_create` is None, process all shapes
+            # Otherwise, process only the shapes in `shapes_to_create`
             for ls, shape_dict in ls_dict.items():
+                if shapes_to_create and ls not in shapes_to_create:
+                    continue
                 save_fn = f"{self.outpaths['ls']}{ls}.shp"
                 title = f"{ls} in {self.region}"
                 if not self.overwrite_check(save_fn, silent, overwrite):
                     shp = gpd.read_file(save_fn)
                     if plotter:
                         self.quick_plot_shape(shp, title)
-                    print(shp)
                     continue
                 
                 print(f"Creating file {save_fn.split('/')[-1]}...")
@@ -179,21 +185,27 @@ class LQ(Translate):
                 if plotter:
                     self.quick_plot_shape(shp, title)
                 if save:
+                    self.check_existing_directory(self.outpaths['ls'])
                     shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
                 print(f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds")
-                print(shp)
                     
-    def create_lq(self, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
-        self.check_existing_directory(self.outpaths['lq'])
-            
+    def create_lq(self, shapes_to_create: List[str] = None, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+        valid_shapes = list(self.lq_names_dict.keys())
+        if shapes_to_create and not set(shapes_to_create).issubset(valid_shapes):
+            invalid_shapes = [shape for shape in shapes_to_create if shape not in valid_shapes]
+            raise ValueError(f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(valid_shapes)}.")
+                 
         for lq, ls_dict in self.lq_dict.items():
+            # If `shapes_to_create` is None, process all shapes
+            # Otherwise, process only the shapes in `shapes_to_create`
+            if shapes_to_create and lq not in shapes_to_create:
+                continue
             save_fn = f"{self.outpaths['lq']}{lq}.shp"
             title = f"{lq} in {self.region}"
             if not self.overwrite_check(save_fn, silent, overwrite):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot_shape(shp, title)
-                print(shp)
                 continue
             
             print(f"Creating file {save_fn.split('/')[-1]}...")
@@ -206,12 +218,11 @@ class LQ(Translate):
             if plotter:
                 self.quick_plot_shape(shp, title)            
             if save:
+                self.check_existing_directory(self.outpaths['lq'])
                 shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
             print(f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds")
-            print(shp)
             
     def create_full_lq(self, save: bool = True, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
-        self.check_existing_directory(self.outpaths['full'])
         save_fn = f"{self.outpaths['full']}LQ.shp"
         title = f"LQ for {self.region}"
         if not self.overwrite_check(save_fn, silent, overwrite):
@@ -222,7 +233,7 @@ class LQ(Translate):
         
         print(f"Creating file {save_fn.split('/')[-1]}...")
         start_time = time.perf_counter()
-        shp = gpd.pd.concat([gpd.read_file(filepath).to_crs(self.crs) 
+        shp = gpd.pd.concat([gpd.read_file(filepath).to_crs(self.crs)
                             for ls_dict in self.lq_dict.values() 
                             for shape_dict in ls_dict.values() 
                             for filepath in shape_dict.values() 
@@ -230,6 +241,7 @@ class LQ(Translate):
         if plotter:
             self.quick_plot_shape(shp, title)
         if save:
+            self.check_existing_directory(self.outpaths['full'])
             shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
         print(f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds")
         return shp
@@ -275,3 +287,5 @@ ingo = LQ(
     crs = 'epsg:25832',
     outpaths = outpaths_ingo
     )
+
+ingo.create_lq(shapes_to_create=['ALQ'])
