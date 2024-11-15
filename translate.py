@@ -119,7 +119,10 @@ class Translate(Helper):
                 + "\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             'map_lq': {
-                'title': """Landschaftsleistungen der Region {region}"""
+                'title_generic': """Region {region}""",
+                'title_lq': """{LQ_Text} in der Region {region}""",
+                'title_ls': """{LS_Text} in der Region {region}""",
+                'title_shp': """{Area_Text} in der Region {region}"""
             }
         }
     }
