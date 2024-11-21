@@ -1,6 +1,6 @@
 import os
 import sys
-from typing import Dict, Any
+from typing import Dict, Any, List
 
 from matplotlib import pyplot as plt
 import geopandas as gpd
@@ -64,6 +64,44 @@ class Helper():
                 sys.exit()  # Exits the program
         return True
     
+    def check_substring_list(self, codes: List[str] , paths: List[str], verbose: bool = True):
+        # handle empty codes list
+        if not codes:
+            if verbose:
+                print("List check: Warning: 'codes' list is empty. Nothing to check.")
+            return True, []
+        # handle empty paths list
+        if not paths:
+            if verbose:
+                print("List check: Warning: 'paths' list is empty. All codes are considered missing. Creating needed files...")
+            return False, codes
+        
+        # Track occurrences of each code in paths
+        occurrences = {code: [path for path in paths if code in path] for code in codes}
+        
+        # Find missing codes (no occurrences)
+        missing_codes = [code for code, files in occurrences.items() if not files]
+        
+        # Find duplicate paths (codes with more than one occurrence)
+        duplicate_paths = [files for files in occurrences.values() if len(files) > 1]
+
+        # Exit early if duplicates exist
+        if duplicate_paths:
+            if verbose:
+                print(f"List check: Error: Duplicate paths detected: {duplicate_paths}.\nExiting.")
+                sys.exit()
+        
+        # Check if there are missing codes
+        if missing_codes:
+            if verbose:
+                print(f"List check: Warning: Missing codes: {missing_codes}. Creating needed files...")
+            return False, missing_codes
+        
+        # If no duplicates and no missing codes, all are exactly once
+        if verbose:
+            print(f"List check: All elements of 'codes' are present exactly once in 'paths'. Continuing...")
+        return True, []
+    
     def quick_plot(self, type: str, file: Any, title: str, cmap: str = None, color_shape: bool = False, ax=None, exc: bool = False):
         if type == 'shape':
             fig, ax = plt.subplots(figsize=(12, 8))if ax is None else (None, ax)
@@ -83,3 +121,14 @@ class Helper():
             plt.title(title + f"\nmin={np.nanmin(file).astype(float).round(2)}, max={np.nanmax(file).astype(float).round(2)}")
             show(file, cmap=cmap)
             # print(f"min={np.nanmin(file).round(2)}, max={np.nanmax(file).round(2)}")
+
+codes = ['RTL', 'LAS', 'AGR', 'WOOD']
+paths = [
+    'path_to_RTL_file',
+    'path_to_LAS_file',
+    'path_to_WOOD_file',
+]
+
+ingo = Helper("Test")
+
+ingo.check_substring_list(codes, paths)
