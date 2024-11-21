@@ -28,11 +28,7 @@ class Helper():
         if not os.path.exists(directory):
             os.makedirs(directory)
     
-    def overwrite_check(self, filepath: str, silent: bool, overwrite: bool, check_only: bool = False) -> bool:
-         # If only checking the file existence, return the result and skip all other logic
-        if check_only:
-            return os.path.isfile(filepath)
-         
+    def overwrite_check(self, filepath: str, silent: bool, overwrite: bool) -> bool:       
         if not overwrite and os.path.isfile(filepath):
             if silent:
                 print(f"Loading existing file {filepath.split('/')[-1]}...")
