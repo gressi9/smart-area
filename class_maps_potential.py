@@ -15,6 +15,7 @@ import os
 from typing import Dict, Union, Tuple, List
 import geopandas as gpd
 import matplotlib as mpl
+import textwrap
 
 from class_maps import Maps
 
@@ -43,10 +44,14 @@ class Maps_potential(Maps):
         
         return area_codes 
            
+   
     
-    def selection(self, LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all') -> List[str]:
+    
+    def selection(self, direction: str = ['up', 'down'], LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all') -> List[str]:
         
-        shp_to_plot = []
+        ls_selection = []
+        lq_selection = []
+        ac_selection = []
         all_LQ = self.lq_df['LQ_TEXT'].unique().tolist()
         LQ_acceptable = [i for i in all_LQ if i != 'EXC']
         all_LS = self.lq_df['LS_TEXT'].unique().tolist()
@@ -70,14 +75,14 @@ class Maps_potential(Maps):
         if LS != None:
             for i in LS:    
                 if i not in LS_acceptable:
-                    if i != 'all':
-                            raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_df['LS_TEXT'].unique()]} or ['all'] without")
+                    if i != 'LS':
+                            raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_df['LS_TEXT'].unique()]} or ['all']")
                 
         if AC != None:
             for i in AC:
                 if i not in AC_acceptable:
                     if i != 'all':
-                        if i >= 9000:
+                        if int(i) >= 9000:
                             raise ValueError (f"Invalid value for AC: {AC}. \n\nExpected one of {AC_acceptable} or ['all']")
              
         if LQ is None and LS is None and AC is None:
@@ -86,47 +91,102 @@ class Maps_potential(Maps):
         
         
         
-        if LQ is not None:
-            if all == "all":
-                for i in LQ:
-                    if i == 'LQ':
-                        for q in [*self.lq_dict.keys()]:
-                            if q != 'EXC':
-                                shp_to_plot.append(q)
-                                for s in [*self.lq_dict[q].keys()]:
-                                    shp_to_plot.append(s)    
-                                    for a in [*self.lq_dict[q][s].keys()]:
-                                        shp_to_plot.append(a)               
+        
+        if direction == 'down':
+            if LQ is not None:
+                if all == "all":
+                    for i in LQ:
+                        if i == 'LQ':
+                            lq_selection.append(i)
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    lq_selection.append(q)
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)    
+                                        for a in [*self.lq_dict[q][s].keys()]:
+                                            ac_selection.append(a)               
+                        else:
+                            for i in LQ:
+                                lq_selection.append(i)
+                                for s in [*self.lq_dict[i].keys()]:
+                                    ls_selection.append(s)
+                                    for a in [*self.lq_dict[i][s].keys()]:
+                                        ac_selection.append(a)
                 else:
                     for i in LQ:
-                        shp_to_plot.append(i)
-                        for s in [*self.lq_dict[i].keys()]:
-                            shp_to_plot.append(s)
-                            for a in [*self.lq_dict[i][s].keys()]:
-                                    shp_to_plot.append(a)
-            else:
-                for i in LQ:
-                    shp_to_plot.append(i)
-        
-        if LS is not None:
-            for i in LS:
-                if all == 'all':
-                    shp_to_plot.append(i)
-                    for ac in [*self.lq_df.loc[self.lq_df['LS_TEXT'] == i, 'AREA_CODE']]:
-                        shp_to_plot.append(ac)
-                else:
-                    shp_to_plot.append(i)
+                        lq_selection.append(i)
+            
+            if LS is not None:
+                for i in LS:
+                    if i == 'LS':
+                        if all == 'all':
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)    
+                                        for a in [*self.lq_dict[q][s].keys()]:
+                                            ac_selection.append(a) 
+                        else:
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)
+                    else:
+                        if all == 'all':
+                            ls_selection.append(i)
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    if i in [*self.lq_dict[q]]:                                    
+                                        for a in [*self.lq_dict[q][i].keys()]:
+                                            ac_selection.append(a) 
+                        else:
+                            ls_selection.append(i)
                         
-        return shp_to_plot
+            if AC is not None:
+                for a in AC:
+                    ac_selection.append(a)
+                    
+        if direction == 'up':
+            if LQ is not None:
+                if all == "all":
+                    for i in LQ:
+                        if i == 'LQ':
+                            lq_selection.append(i)
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    lq_selection.append(q)
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)              
+                        else:
+                            for i in LQ:
+                                lq_selection.append(i)
+            
+            if LS is not None:
+                for i in LS:
+                    if i == 'LS':
+                        for q in [*self.lq_dict.keys()]:
+                            if q != 'EXC':
+                                lq_selection.append(q)
+                                for s in [*self.lq_dict[q].keys()]:
+                                    ls_selection.append(s)
+                    else:
+                        ls_selection.append(i)
+                        for q in [*self.lq_dict.keys()]:
+                            if i in [*self.lq_dict[q]]:
+                                lq_selection.append(q)
+                                
+            lq_selection.append('LQ')
+                        
+        return lq_selection, ls_selection, ac_selection
     
             
     def start_plotting(self, LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all', save: bool = False):
-        print('Check if selection is OK.')
-        shp_list = self.selection(LQ,LS,AC,all)
+        print('Checking selection.')
+        lq_list, ls_list, ac_list = self.selection(LQ,LS,AC,all)
         
         full = os.listdir(self.outpaths['full'])
         
-        print(f"Check if shapefiles for {shp_list} already exists.")
+        print(f"Check if shapefile LQ.shp already exists.")
         
         if "LQ.shp" not in full:   
             print(False)
@@ -143,47 +203,52 @@ class Maps_potential(Maps):
         else: 
             lq_shp = gpd.read_file(self.outpaths['full']+'LQ.shp')
                 
-        print("Check complete \nStart plotting")
+        print("""Check complete 
+              ------------------------------
+              
+              Start plotting""")
 
         #list_ac = list(str, [*self.lq_df['AREA_CODE']])
-        for i in shp_list:
+        for i in lq_list:
             if i == 'LQ':
-                print('Plotting entire LQ')
-                self.plotting(lq_shp, LQ = True)
-            if i in self.lq_df['LQ_TEXT'].to_list():
-                temp_shp = lq_shp.loc[lq_shp['LQ_TEXT'] == i]
+                print('Plotting LQ')
+                self.plotting(lq_shp, LQ_check = True)
+            else:
                 print(f"Plotting LQ {i}")
-                self.plotting(temp_shp, LQ = True)
-            if i in self.lq_df['LS_TEXT'].to_list():               
+                temp_shp = lq_shp.loc[lq_shp['LQ_TEXT'] == i]
+                self.plotting(temp_shp, LQ = i, LQ_check = True)
+        for i in ls_list:
+                print(f"Plotting LS {i}")               
                 temp_shp = lq_shp.loc[lq_shp['LS_TEXT'] == i]
-                print(f"Plotting LS {i}")
-                self.plotting(temp_shp)
-            if i in self.lq_df['AREA_CODE'].to_list():
-                temp_shp = lq_shp.loc[lq_shp['AREA_CODE'] == i]
+                self.plotting(temp_shp, LS = i)
+        for i in ac_list:
                 print(f"Plotting AREA_CODE {i}")
-                self.plotting(temp_shp)
+                temp_shp = lq_shp.loc[lq_shp['AREA_CODE'] == i]    
+                self.plotting(temp_shp, AC=i)
+                
+        print('\n\nPlotting completed')
             
     def plot_shp(self, shp: gpd.GeoDataFrame) -> None:
-        lw = 1
+        print('plotting')
+        lw = 0
         row_color = 'pink'
         shp_ac = [*shp['AREA_CODE']]
         for acs in shp_ac:
+            
             for lq in self.cc_dict:
                 for ls in self.cc_dict[lq]:
                     for ac in self.cc_dict[lq][ls]:
                         if ac == acs:
                             row_color = self.cc_dict[lq][ls][ac]
                             row_shp = shp.loc[shp['AREA_CODE'] == acs] 
-                            row_at = [*row_shp['AREA_TEXT']]
-
-            
-                            row_shp.plot(color=row_color, ax = self.ax, lw=lw, zorder=5)
-                            handle = mpl.patches.Patch(color=row_color, lw=1, fill=True, label=row_at[0])
-                            self.handles.append(handle)                
+                            row_shp.plot(color=row_color, ax = self.ax, lw=lw, zorder=1)
+                            handle = mpl.patches.Patch(color=row_color, lw=1, fill=True, label=textwrap.fill(self.ac_names_dict[int(ac)],width=25))
+                            self.handles.append(handle)              
 
           
         
-    def plotting(self, shp: gpd.GeoDataFrame, LQ: bool = False, language: str = "de"):
+    def plotting(self, shp: gpd.GeoDataFrame, LQ: str = None, LS: str = None, AC: str = None
+                 , LQ_check: bool = False, language: str = "de"):
         self.minval = None
         self.maxval = None              
         self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
@@ -193,13 +258,16 @@ class Maps_potential(Maps):
 
         #self.read_raster(energy)
         self.subplot()
-        
-        # plot raster as image
         self.plot_shp(shp=shp)
+        self.plot_aoi()
+        self.plot_exc()
+        self.add_legend(LQ=LQ_check)
+        # plot raster as image
+        
 
                 
         # plot excluded areas and aoi shapefile
-        self.plot_aoi()
+        
         
         # plot county boundaries (Landkreisgrenzen) if necessary
         # self.plot_aoi_county()
@@ -209,7 +277,7 @@ class Maps_potential(Maps):
             #self.plot_wind_zones()
         
         # plot the excluded areas (built up areas, water bodies, relief)
-        self.plot_exc()
+        
         # plot capital cities of counties
         self.plot_cities()
         
@@ -229,14 +297,14 @@ class Maps_potential(Maps):
         self.annotate_crs()
         
         # set title for plot
-        #self.set_title(energy="wind")
+        self.set_title(LQ = LQ, LS = LS, AC = AC)
         # add legend
-        self.add_legend(LQ=LQ)
+        
                        
         # remove spines from map layout                            
         self.ax.spines[:].set_visible(False)
                 
-        plt.tight_layout()
+        #plt.tight_layout()
         
         #self.save_fig()
         
