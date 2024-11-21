@@ -1,9 +1,11 @@
 import os
 import sys
-from typing import Dict
+from typing import Dict, Any
 
 from matplotlib import pyplot as plt
 import geopandas as gpd
+from rasterio.plot import show
+import numpy as np
 
 class Helper():
     def __init__(self, filepaths: Dict[str, str]):
@@ -26,7 +28,11 @@ class Helper():
         if not os.path.exists(directory):
             os.makedirs(directory)
     
-    def overwrite_check(self, filepath: str, silent: bool, overwrite: bool) -> bool:
+    def overwrite_check(self, filepath: str, silent: bool, overwrite: bool, check_only: bool = False) -> bool:
+         # If only checking the file existence, return the result and skip all other logic
+        if check_only:
+            return os.path.isfile(filepath)
+         
         if not overwrite and os.path.isfile(filepath):
             if silent:
                 print(f"Loading existing file {filepath.split('/')[-1]}...")
@@ -58,16 +64,22 @@ class Helper():
                 sys.exit()  # Exits the program
         return True
     
-    def quick_plot_shape(self, shape, title: str, color_map: bool = False, ax=None, exc: bool = False):
-        fig, ax = plt.subplots(figsize=(12, 8))if ax is None else (None, ax)
-        if exc:
-            exc_shape = gpd.read_file(self.filepaths['exc'])
-            exc_shape.plot(ax=ax, color='grey', lw=0)
-        if color_map:
-            color_map = {'excluded': 'red', 'restricted': 'orange', 'potentially free': 'green'}
-            colors = shape['status'].map(color_map)
-            shape.plot(color=colors, lw=0, ax=ax)
-        else:
-            shape.plot(ax=ax, lw=0)
-        ax.set_title(title)
-        plt.show() if fig else None
+    def quick_plot(self, type: str, file: Any, title: str, cmap: str = None, color_shape: bool = False, ax=None, exc: bool = False):
+        if type == 'shape':
+            fig, ax = plt.subplots(figsize=(12, 8))if ax is None else (None, ax)
+            if exc:
+                exc_shape = gpd.read_file(self.filepaths['exc'])
+                exc_shape.plot(ax=ax, color='grey', lw=0)
+            if color_shape:
+                color_map = {'excluded': 'red', 'restricted': 'orange', 'potentially free': 'green'}
+                colors = file['status'].map(color_map)
+                file.plot(color=colors, lw=0, ax=ax)
+            else:
+                file.plot(ax=ax, lw=0)
+            ax.set_title(title)
+            plt.show() if fig else None
+        if type == 'raster':
+            plt.figure(figsize=(12, 8))
+            plt.title(title + f"\nmin={np.nanmin(file).astype(float).round(2)}, max={np.nanmax(file).astype(float).round(2)}")
+            show(file, cmap=cmap)
+            # print(f"min={np.nanmin(file).round(2)}, max={np.nanmax(file).round(2)}")
