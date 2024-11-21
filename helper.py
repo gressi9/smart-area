@@ -45,6 +45,7 @@ class Helper():
                     print(f"Loading existing file {filepath.split('/')[-1]}...")
                     return False
                 elif user_input == 'y':
+                    print(f"Creating file {filepath.split('/')[-1]}...")
                     return True
                 else:
                     # If input is invalid
@@ -116,15 +117,3 @@ class Helper():
             plt.figure(figsize=(12, 8))
             plt.title(title + f"\nmin={np.nanmin(file).astype(float).round(2)}, max={np.nanmax(file).astype(float).round(2)}")
             show(file, cmap=cmap)
-            # print(f"min={np.nanmin(file).round(2)}, max={np.nanmax(file).round(2)}")
-
-codes = ['RTL', 'LAS', 'AGR', 'WOOD']
-paths = [
-    'path_to_RTL_file',
-    'path_to_LAS_file',
-    'path_to_WOOD_file',
-]
-
-ingo = Helper("Test")
-
-ingo.check_substring_list(codes, paths)
