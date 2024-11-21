@@ -257,22 +257,24 @@ class Maps(Raster):
         # Add the legend to the plot for the shapefiles, handles created above in function
         legend_handles = self.handles
         legend_title = self.translations[self.language]['map']['legend']
-        
-        
-        
 
         if LQ != True:
             if len(legend_handles) < 4:
-                if self.short == 'lauspree':
-                    legend1 = self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
-                if self.short == 'ingo':
-                    legend1 = self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',bbox_to_anchor=(0, 0), loc='lower left', frameon=False, fontsize=self.fontsizes_map['legend'])
-
-                legend_aoi = plt.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], loc='lower right', alignment='left', frameon=False, fontsize=self.fontsizes_map['legend'])
-                self.ax.add_artist(legend1)
-                
-                
-                
+                if len(legend_handles) < 2:
+                    if self.short == 'lauspree':
+                        legend1 = plt.legend(handles=legend_handles, title=legend_title, alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+                    if self.short == 'ingo':
+                        legend1 = plt.legend(handles=legend_handles, title=legend_title, alignment='left',bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                    legend_aoi = self.ax.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(1,0), loc='upper right', alignment='left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                    self.ax.add_artist(legend1)
+                else:
+                    legend_aoi = self.ax.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(1,0), loc='upper right', alignment='left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                    if self.short == 'lauspree':
+                        legend1 = plt.legend(handles=legend_handles, title=legend_title, alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+                    if self.short == 'ingo':
+                        legend1 = plt.legend(handles=legend_handles, title=legend_title, alignment='left',bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                    self.ax.add_artist(legend_aoi)
+          
             else:
                 if self.short == 'lauspree':
                     self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'], ncol=2)
