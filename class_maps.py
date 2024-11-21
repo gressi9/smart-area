@@ -22,6 +22,7 @@ import scienceplots
 import matplotlib.patheffects as path_effects
 import matplotlib.lines as mlines
 from typing import Dict, Union, Tuple
+import textwrap
 
 sns.set(font_scale=1.5, style="white")
 
@@ -260,65 +261,117 @@ class Maps(Raster):
         
         
 
-        
-        if len(legend_handles) < 4:
-            if self.short == 'lauspree':
-                plt.legend(handles=legend_handles, title=legend_title, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
-            if self.short == 'ingo':
-                self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+        if LQ != True:
+            if len(legend_handles) < 4:
+                if self.short == 'lauspree':
+                    legend1 = self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+                if self.short == 'ingo':
+                    legend1 = self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',bbox_to_anchor=(0, 0), loc='lower left', frameon=False, fontsize=self.fontsizes_map['legend'])
 
-            legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.83, 0.1098), alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
-            self.fig.gca().add_artist(legend_aoi)
-            
+                legend_aoi = plt.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], loc='lower right', alignment='left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                self.ax.add_artist(legend1)
+                
+                
+                
+            else:
+                if self.short == 'lauspree':
+                    self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'], ncol=2)
+                if self.short == 'ingo':
+                    self.ax.legend(handles=legend_handles, title=legend_title, alignment='left',bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
+
+                legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.82, 0.99), alignment='left',loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                self.fig.gca().add_artist(legend_aoi)
             
         else:
-            if self.short == 'lauspree':
-                plt.legend(handles=legend_handles, title=legend_title, loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'], ncol=2)
-            if self.short == 'ingo':
-                plt.legend(handles=legend_handles, title=legend_title, bbox_to_anchor=(0, 0), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
-
-            legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.82, 0.99), alignment='left',loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
-            self.fig.gca().add_artist(legend_aoi)
-            
-        if LQ:
             if len(legend_handles) <= 30:
-                self.fig.legend(handles=legend_handles, title=legend_title, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
+                self.fig.legend(handles=legend_handles, title=legend_title, alignment='left', bbox_to_anchor=(0.88, 0.88), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
             else:
-                self.fig.legend(handles=legend_handles, title=legend_title, bbox_to_anchor=(1, 1), loc='outside upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
+                self.fig.legend(handles=legend_handles, title=legend_title, alignment='left', bbox_to_anchor=(0.88, 0.88), loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'], ncol = 2)
             
-            legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.83, 0.1098), alignment='left',loc='upper right', frameon=False, fontsize=self.fontsizes_map['legend'])
+            legend_aoi = self.fig.legend(handles=self.handles_aoi, title=self.translations[self.language]['map']['aoi'], bbox_to_anchor=(0.88, 1), alignment='left',loc='upper left', frameon=False, fontsize=self.fontsizes_map['legend'])
             self.fig.gca().add_artist(legend_aoi)    
-
+# 0.83, 0.1098
                           
     def plot_raster(self):
         # plot the raster file as an image                
         self.ax.imshow(self.raster, extent=self.bounds, # use the bounds as extent for image plot
                        cmap=self.cmap, vmin=0, vmax=100) # apply colormap and range to raster
         
-    def set_title(self, energy: str):
+    def set_title(self, energy: str = None, LQ: str = None, LS: str = None, AC: str = None):
         language = self.language
-        if energy not in self.energy:
-            raise ValueError (f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}")
-        if energy == 'wind' and language == 'en':
-            energy_name = 'wind energy'
-        if energy == 'wind' and language == 'de':
-            energy_name = 'Windenergie'
-        if energy == 'pv' and language == 'en':
-            energy_name = 'photovoltaic energy'
-        if energy == 'pv' and language == 'de':
-            energy_name = 'Freiflächenphotovoltaik'
+        if energy != None:
+            self.label_set = 'map_all'
+            if energy not in self.energy:
+                raise ValueError (f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}")
+            if energy == 'wind' and language == 'en':
+                energy_name = 'wind energy'
+            if energy == 'wind' and language == 'de':
+                energy_name = 'Windenergie'
+            if energy == 'pv' and language == 'en':
+                energy_name = 'photovoltaic energy'
+            if energy == 'pv' and language == 'de':
+                energy_name = 'Freiflächenphotovoltaik'
+                
+            translation_vars = {
+                'samplesize': self.samplesize,
+                'energy_name': energy_name,
+                'region': self.region,
+                'minval': self.minval,
+                'maxval': self.maxval
+            }
+                
+            self.ax.set_title(self.translate(self.label_set, 'title', **translation_vars),
+                            weight='bold', loc='center', 
+                            size=self.fontsizes_map['title'], pad=30)
+        
+        if LQ != None:
+            label_title = 'map_lq'
+            if LQ == 'LQ':
+                translation_vars = {
+                    'region': self.region
+                }
+                self.ax.set_title(self.translate(label_title, 'title_generic', **translation_vars),
+                                  weight='bold', loc='center',
+                                  size=self.fontsizes_map['title'], pad=30)
+            else:                   
+                LQ_Text = self.lq_names_dict[LQ]
+                    
+                translation_vars = {
+                    'region': self.region,
+                    'LQ_Text': LQ_Text
+                }
+                
+                title = textwrap.fill(self.translate(label_title, 'title_lq', **translation_vars), width=50)   
+                self.ax.set_title(title,
+                                weight='bold', loc='center', 
+                                size=self.fontsizes_map['title'], pad=30)
             
-        translation_vars = {
-            'samplesize': self.samplesize,
-            'energy_name': energy_name,
-            'region': self.region,
-            'minval': self.minval,
-            'maxval': self.maxval
-        }
+        if LS != None:
+            label_title = 'map_lq'
+            LS_Text = self.ls_names_dict[LS]
             
-        self.ax.set_title(self.translate(self.label_set, 'title', **translation_vars),
-                          weight='bold', loc='center', 
-                          size=self.fontsizes_map['title'], pad=30)
+            translation_vars = {
+                'region': self.region,
+                'LS_Text': LS_Text
+            }
+            title = textwrap.fill(self.translate(label_title, 'title_ls', **translation_vars), width=50)   
+            self.ax.set_title(title,
+                            weight='bold', loc='center', 
+                            size=self.fontsizes_map['title'], pad=30, wrap=True)
+            
+        if AC != None:
+            label_title = 'map_lq'
+            AC_Text = self.ac_names_dict[int(AC)]
+            
+            translation_vars = {
+                'region': self.region,
+                'Area_Text': AC_Text
+            }
+            
+            title = textwrap.fill(self.translate(label_title, 'title_shp', **translation_vars), width=50)   
+            self.ax.set_title(title,
+                            weight='bold', loc='center', 
+                            size=self.fontsizes_map['title'], pad=30)
         
     def save_fig(self, energy: str, save: bool = False):
         save_fn = f"{self.outpaths['plots']}maps_all/{self.short}_{energy}_{self.language}.png"
