@@ -45,7 +45,7 @@ class Maps_restriction(Maps):
                 self.quick_plot('shape', shp, plot_title)
             return shp
         
-        print(f"Creating file {save_fn.split('/')[-1]}...")
+        # actually creating file from here
         start_time = time.perf_counter()
         shp = self.select_restrictions_shape(energy, restriction)
         if shp.empty:
@@ -71,7 +71,7 @@ class Maps_restriction(Maps):
                 self.quick_plot('shape', shp, plot_title)
             return shp
         
-        print(f"Creating file {save_fn.split('/')[-1]}...")
+        # actually creating file from here
         start_time = time.perf_counter()   
         # load shapefiles for overlay operations
         shp_exc = self.dissolve_shp(energy, 'exc', save=True, plotter=False, silent=True, overwrite=overwrite)
@@ -108,7 +108,7 @@ class Maps_restriction(Maps):
                 self.quick_plot('shape', shp, plot_title, color_shape=True, exc=True)
             return shp
         
-        print(f"Creating file {save_fn.split('/')[-1]}...")
+        # actually creating file from here
         start_time = time.perf_counter()
         restrictions = {'exc': 'excluded', 'res': 'restricted', 'free': 'potentially free'}
         shp_list = []
@@ -142,8 +142,8 @@ class Maps_restriction(Maps):
                 self.quick_plot('shape', centroids, f"{energy} {restriction} centroids")
                 self.quick_plot('shape', filtered, f"{energy} {restriction} filtered")
             return centroids, filtered
-                    
-        print(f"Creating file {save_fn_filtered.split('/')[-1]}...")
+        
+        # actually creating file from here            
         start_time = time.perf_counter()
         # load shapefile           
         shp = self.overlay_shapes_restriction(energy=energy, restriction=restriction, save=True, plotter=False, silent=True, overwrite=overwrite)
