@@ -283,9 +283,7 @@ class Maps(Raster):
         
     def save_fig(self, energy: str, save: bool = False):
         save_fn = f"{self.outpaths['plots']}maps_all/{self.short}_{energy}_{self.language}.png"
-        directory = os.path.dirname(save_fn)
-        if not os.path.exists(directory):
-            os.makedirs(directory)
+        self.check_existing_directory(save_fn)
         if save:
             plt.savefig(save_fn, dpi=self.dpi)
         

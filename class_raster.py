@@ -30,7 +30,7 @@ class Raster(Cluster):
     def gis_means (self, group: str, slice_name: str = 'landscapes', save: bool = False, printer: bool = False) -> pd.DataFrame:
         valid_groups = ['landscapes', 'id']
         if group not in valid_groups:
-            raise ValueError(f"Invalid value for energy: {group}.\n\nExpected one of {valid_groups}")        
+            raise ValueError(f"Invalid value for group: {group}.\n\nExpected one of {valid_groups}")        
 
         # melt the data and remap columns
         df_melted = self.melt_data(slice_name)                  
