@@ -58,6 +58,9 @@ class Translate(Helper):
                 'title': """Perspective of cluster {cluster_name} (n={n_cluster}) on the suitability 
                 of landscapes for {energy_name} in the {region} region"""
                 + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+            },
+            'map_restriction': {
+                'title': """Restrictions for {energy_name} in the {region} region"""
             }
         },
         'de': {
@@ -114,6 +117,9 @@ class Translate(Helper):
             },
             'map_lq': {
                 'title': """Landschaftsleistungen der Region {region}"""
+            },
+            'map_restriction': {
+                'title': """Restriktionen für {energy_name} in der Region {region}"""
             }
         }
     }

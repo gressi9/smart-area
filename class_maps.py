@@ -17,14 +17,11 @@ import os
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 from matplotlib_scalebar.scalebar import ScaleBar
 import matplotlib.image as img
-import scienceplots
 import matplotlib.patheffects as path_effects
 import matplotlib.lines as mlines
 from typing import Dict, Union, Tuple
 
-sns.set(font_scale=1.5, style="white")
-
-# plt.style.use('science')
+sns.set_theme(font_scale=1.5, style="white")
 
 from class_raster import Raster
 
@@ -286,9 +283,7 @@ class Maps(Raster):
         
     def save_fig(self, energy: str, save: bool = False):
         save_fn = f"{self.outpaths['plots']}maps_all/{self.short}_{energy}_{self.language}.png"
-        directory = os.path.dirname(save_fn)
-        if not os.path.exists(directory):
-            os.makedirs(directory)
+        self.check_existing_directory(save_fn)
         if save:
             plt.savefig(save_fn, dpi=self.dpi)
         
@@ -366,7 +361,7 @@ class Maps(Raster):
             # remove ticks and labels of map
             self.xy_labels_ticks()
             
-            self.save_fig(save)
+            self.save_fig(save=save)
             
 filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
@@ -429,7 +424,3 @@ ingo = Maps(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
-
-#ingo.plot(energy='wind', language='en', save=False)
-#print(ingo.df_survey)
-        
