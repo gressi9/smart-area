@@ -157,11 +157,11 @@ class Cluster(Data):
             print(f"Updated dataframe with Cluster IDs for region {self.region}:\n{df_sliced_cluster}\n")
         return df_sliced_cluster
     
-    def get_cluster_ids(self, slice_name: str = 'landscapes', linkage: str = 'ward', printer: bool = False) -> Dict[int, int]:
+    def get_cluster_ids(self, slice_name: str = 'landscapes', linkage: str = 'ward', printer: bool = False) -> Dict[int, str]:
         df_sliced_cluster = self.clustering(slice_name, linkage)
         grouped_cluster = df_sliced_cluster.groupby(level=1)
         cluster_id_dict = {
-            cluster_label: df.index.get_level_values(0).astype(str).tolist()
+            str(cluster_label): df.index.get_level_values(0).astype(str).tolist()
             for cluster_label, df in grouped_cluster}
         if printer:
             print(f"Cluster ID dictionary for region {self.region}:\n\n{cluster_id_dict}")
