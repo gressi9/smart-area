@@ -32,7 +32,10 @@ class Translate(Helper):
                 'exc': 'Excluded areas',
                 'wind zones': 'Wind energy suitability zones',
                 'wea': 'Wind turbines',
-                'colorbar': 'mean suitability score of landscape'
+                'colorbar': 'mean suitability score of landscape',
+                'legend': 'Legend',
+                'aoi': 'Area of interest',
+                'cities': 'Cities'
             },
             'map_all': {
                 'title': """Stakeholder perspectives (n={samplesize}) on the suitability 
@@ -83,6 +86,9 @@ class Translate(Helper):
                 'wind zones': 'Windenergieeignungsgebiete',
                 'wea': 'Windenergieanlagen',
                 'colorbar': 'mittlerer Eignungswert der Landschaft',
+                'legend': 'Legende',
+                'aoi': 'Untersuchungsgebiet',
+                'cities': 'Kreisstädte'
             },
             'map_all': {
                 'title': """Akteursperspektiven (n={samplesize}) zur Eignung von 
@@ -113,7 +119,10 @@ class Translate(Helper):
                 + "\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             'map_lq': {
-                'title': """Landschaftsleistungen der Region {region}"""
+                'title_generic': """Region {region}""",
+                'title_lq': """{LQ_Text} in der Region {region}""",
+                'title_ls': """{LS_Text} in der Region {region}""",
+                'title_shp': """{Area_Text} in der Region {region}"""
             }
         }
     }

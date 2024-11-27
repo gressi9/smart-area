@@ -15,6 +15,7 @@ import os
 from typing import Dict, Union, Tuple, List
 import geopandas as gpd
 import matplotlib as mpl
+import textwrap
 
 from class_maps import Maps
 
@@ -41,48 +42,229 @@ class Maps_potential(Maps):
         if printer:
             print(f"Area codes for region {self.region}:\n\n{area_codes}\n")
         
-        return area_codes
+        return area_codes 
+           
+   
+    
+    
+    def selection(self, direction: str = ['up', 'down'], LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all') -> List[str]:
+        
+        ls_selection = []
+        lq_selection = []
+        ac_selection = []
+        all_LQ = self.lq_df['LQ_TEXT'].unique().tolist()
+        LQ_acceptable = [i for i in all_LQ if i != 'EXC']
+        all_LS = self.lq_df['LS_TEXT'].unique().tolist()
+        LS_acceptable = [i for i in all_LS if i != 'TEX' or i != 'MIL']
+        all_AC = self.lq_df['AREA_CODE'].unique().tolist()
+        AC_acceptable = [i for i in all_AC if i < 9000]
+        
+        # Man braucht hier gar nicht 3 Listen, es würde auch eine reichen, die dann durch die drei durchiteriert wird
+        
+        if all != None:
+            if all != 'all':
+                raise ValueError (f"Invalid value for all: {all}.\n\nExpected one of {['all', None]}.")
+        
+        if LQ != None:
+            for i in LQ:           
+                if i not in LQ_acceptable:
+                    if i != 'LQ':
+                        if i == 'EXC':
+                            raise ValueError (f"Invalid value for LQ: {LQ}.\n\nExpected one of {LQ_acceptable} or ['LQ'] or 'None'")
+        
+        if LS != None:
+            for i in LS:    
+                if i not in LS_acceptable:
+                    if i != 'LS':
+                            raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_df['LS_TEXT'].unique()]} or ['all']")
+                
+        if AC != None:
+            for i in AC:
+                if i not in AC_acceptable:
+                    if i != 'all':
+                        if int(i) >= 9000:
+                            raise ValueError (f"Invalid value for AC: {AC}. \n\nExpected one of {AC_acceptable} or ['all']")
+             
+        if any(LQ, LS, AC) == None and all != 'all':
+            raise ValueError (f"No selection made.\n\nExpected one of {LQ_acceptable} for LQ \nand/or one of {LS_acceptable} for LS\nand/or one of {AC_acceptable} \nTo select all: all = 'all'")
+        
+        
+        if direction == 'down':
+            if LQ is not None:
+                if all == 'all':
+                    for i in LQ:
+                        if i == 'LQ':
+                            lq_selection.append(i)
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    lq_selection.append(q)
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)    
+                                        for a in [*self.lq_dict[q][s].keys()]:
+                                            ac_selection.append(a)               
+                        else:
+                            for i in LQ:
+                                lq_selection.append(i)
+                                for s in [*self.lq_dict[i].keys()]:
+                                    ls_selection.append(s)
+                                    for a in [*self.lq_dict[i][s].keys()]:
+                                        ac_selection.append(a)
+                else:
+                    for i in LQ:
+                        lq_selection.append(i)
+            
+            if LS is not None:
+                for i in LS:
+                    if i == 'LS':
+                        if all == 'all':
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)    
+                                        for a in [*self.lq_dict[q][s].keys()]:
+                                            ac_selection.append(a) 
+                        else:
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)
+                    else:
+                        if all == 'all':
+                            ls_selection.append(i)
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    if i in [*self.lq_dict[q]]:                                    
+                                        for a in [*self.lq_dict[q][i].keys()]:
+                                            ac_selection.append(a) 
+                        else:
+                            ls_selection.append(i)
+                        
+            if AC is not None:
+                for a in AC:
+                    ac_selection.append(a)
+                    
+        if direction == 'up':
+            if LQ is not None:
+                if all == "all":
+                    for i in LQ:
+                        if i == 'LQ':
+                            lq_selection.append(i)
+                            for q in [*self.lq_dict.keys()]:
+                                if q != 'EXC':
+                                    lq_selection.append(q)
+                                    for s in [*self.lq_dict[q].keys()]:
+                                        ls_selection.append(s)              
+                        else:
+                            for i in LQ:
+                                lq_selection.append(i)
+            
+            if LS is not None:
+                for i in LS:
+                    if i == 'LS':
+                        for q in [*self.lq_dict.keys()]:
+                            if q != 'EXC':
+                                lq_selection.append(q)
+                                for s in [*self.lq_dict[q].keys()]:
+                                    ls_selection.append(s)
+                    else:
+                        ls_selection.append(i)
+                        for q in [*self.lq_dict.keys()]:
+                            if i in [*self.lq_dict[q]]:
+                                lq_selection.append(q)
+                                
+            lq_selection.append('LQ')
+                        
+        return lq_selection, ls_selection, ac_selection
     
             
-    def start_plotting(self, shp: list[str], energy: str, language: str = 'en', save: bool = False):
+    def start_plotting(self, LQ: list[str] = None, LS: list[str] = None, AC: list[str] = None, all: str = 'all', save: bool = False):
+        print('Checking selection.')
+        lq_list, ls_list, ac_list = self.selection(LQ,LS,AC,all)
+        
         full = os.listdir(self.outpaths['full'])
         
-        print(f"Check if shapefiles for {shp} already exists.")
-        not_created = 0     	# Variable to count the shapefiles that have not yet been created
-        if "LQ.shp" not in full:
-            print(s)    
+        print(f"Check if shapefile LQ.shp already exists.")
+        
+        if "LQ.shp" not in full:   
             print(False)
             print(f"LQ.shp doesn't exist.\n\n")
-                        
-        if not_created != 0:
-            answer = self.query_yes_no1(question='Do you want to create all the files now?')
-            #print(answer)
+            
+            answer = self.query_yes_no1(question='Do you want to create the files now?')
             
             if answer == True:
                 print("self.create_all()")
                 
             else:
-                print("Can't start plotting without creating the needed shapefiles.")
+                raise FileNotFoundError (f"Can't plot if shapefile for LQ doesn't exist.")
+            
+        else: 
+            lq_shp = gpd.read_file(self.outpaths['full']+'LQ.shp')
                 
-        print("Check complete \nStart plotting")
+        print("""Check complete 
+              ------------------------------
+              
+              Start plotting""")
+
+        #list_ac = list(str, [*self.lq_df['AREA_CODE']])
+        for i in lq_list:
+            if i == 'LQ':
+                print('Plotting LQ')
+                self.plotting(lq_shp, LQ_check = True)
+            else:
+                print(f"Plotting LQ {i}")
+                temp_shp = lq_shp.loc[lq_shp['LQ_TEXT'] == i]
+                self.plotting(temp_shp, LQ = i, LQ_check = True)
+        for i in ls_list:
+                print(f"Plotting LS {i}")               
+                temp_shp = lq_shp.loc[lq_shp['LS_TEXT'] == i]
+                self.plotting(temp_shp, LS = i)
+        for i in ac_list:
+                print(f"Plotting AREA_CODE {i}")
+                temp_shp = lq_shp.loc[lq_shp['AREA_CODE'] == i]    
+                self.plotting(temp_shp, AC=i)
+                
+        print('\n\nPlotting completed')
+            
+    def plot_shp(self, shp: gpd.GeoDataFrame) -> None:
+        print('plotting')
+        lw = 0
+        row_color = 'pink'
+        shp_ac = [*shp['AREA_CODE']]
+        for acs in shp_ac:
+            
+            for lq in self.cc_dict:
+                for ls in self.cc_dict[lq]:
+                    for ac in self.cc_dict[lq][ls]:
+                        if ac == acs:
+                            row_color = self.cc_dict[lq][ls][ac]
+                            row_shp = shp.loc[shp['AREA_CODE'] == acs] 
+                            row_shp.plot(color=row_color, ax = self.ax, lw=lw, zorder=1)
+                            handle = mpl.patches.Patch(color=row_color, lw=1, fill=True, label=textwrap.fill(self.ac_names_dict[int(ac)],width=25))
+                            self.handles.append(handle)              
+
+          
         
-    def plot_shp(self, shp):
+    def plotting(self, shp: gpd.GeoDataFrame, LQ: str = None, LS: str = None, AC: str = None
+                 , LQ_check: bool = False, language: str = "de"):
         self.minval = None
-        self.maxval = None
-        language = "de"                  
+        self.maxval = None              
         self.handles = []  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
+        self.handles_aoi = []
         self.set_language(language)
         start_time = time.perf_counter()
 
         #self.read_raster(energy)
         self.subplot()
-        
+        self.plot_shp(shp=shp)
+        self.plot_aoi()
+        self.plot_exc()
+        self.add_legend(LQ=LQ_check)
         # plot raster as image
-        self.plot_lq(shp=shp)
+        
 
                 
         # plot excluded areas and aoi shapefile
-        self.plot_aoi()
+        
         
         # plot county boundaries (Landkreisgrenzen) if necessary
         # self.plot_aoi_county()
@@ -92,7 +274,7 @@ class Maps_potential(Maps):
             #self.plot_wind_zones()
         
         # plot the excluded areas (built up areas, water bodies, relief)
-        self.plot_exc()
+        
         # plot capital cities of counties
         self.plot_cities()
         
@@ -112,14 +294,14 @@ class Maps_potential(Maps):
         self.annotate_crs()
         
         # set title for plot
-        #self.set_title(energy="wind")
+        self.set_title(LQ = LQ, LS = LS, AC = AC)
         # add legend
-        self.add_legend()
+        
                        
         # remove spines from map layout                            
         self.ax.spines[:].set_visible(False)
                 
-        plt.tight_layout()
+        #plt.tight_layout()
         
         #self.save_fig()
         
@@ -127,65 +309,8 @@ class Maps_potential(Maps):
         
         end_time = time.perf_counter()
         print(f"plot completed in {end_time - start_time:0.2f} seconds")
-                
     
-    def plot_lq(self, shp) -> None:
-        lq = gpd.read_file(shp)
-        lq = lq.to_crs(self.crs)
-        color = 'blue'
-        lw = 0
-        alpha = 1
-        lq.plot(color=color, lw=lw, alpha=alpha, ax=self.ax, zorder=4)
-        handle = mpl.patches.Patch(color=color, lw=lw, fill=True, alpha=alpha, 
-                                   label=self.translations[self.language]['map']['exc'])
-        self.handles.append(handle)       
-  
-    
-    def selection(self, LQ: str = None, LS: str = None, all: str = 'all') -> List[str]:
-        
-        shp_to_plot = []
-        
-        if all != None:
-            if all != 'all':
-                raise ValueError (f"Invalid value for all: {all}.\n\nExpected one of {['all', None]}.")
-        
-        if LQ not in [*ingo.lq_df['LQ_TEXT'].unique()]:
-            if LQ != None:
-                if LQ != 'LQ':
-                    raise ValueError (f"Invalid value for LQ: {LQ}.\n\nExpected one of {[*ingo.lq_df['LQ_TEXT'].unique()]} or 'LQ' or 'None'")
-        
-        if LS not in [*ingo.lq_df['LS_TEXT'].unique()]:
-            if LS != None:
-                if LS != 'all':
-                    raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*ingo.lq_df['LS_TEXT'].unique()]} or all")
-        
-        if LQ is not None and LS is not None:
-            if LS not in self.lq_dict[LQ]:
-                raise ValueError (f"Invalid value for LS: {LS}.\n\nExpected one of {[*self.lq_dict[LQ].keys()]} for {LQ}")
-            
-        if LQ is None and LS is None:
-            raise ValueError (f"No input for LQ and LS.\n\nExpected one of {[*ingo.lq_df['LQ_TEXT'].unique()]} for LQ \nand/or one of {[*ingo.lq_df['LS_TEXT'].unique()]} for LS")
-        
-        
-        
-        if LQ is not None:
-            if all != "all":
-                if LQ == 'LQ':
-                    shp_to_plot.append(LQ)
-                    
-            else:
-                if LQ == 'LQ':
-                    shp_to_plot.append(LQ)
-                    for q in [*ingo.lq_dict.keys()]:
-                        shp_to_plot.append(q)
-                        for s in [*ingo.lq_dict[q].keys()]:
-                            shp_to_plot.append(s)                   
-                else:
-                    shp_to_plot.append(LQ)
-                    for s in [*ingo.lq_dict[LQ].keys()]:
-                        shp_to_plot.append(s)
-                        
-        return shp_to_plot
+
     
     
 filepaths_lauspree = {
