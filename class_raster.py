@@ -395,8 +395,3 @@ ingo = Raster(
     crs = 'epsg:25832',
     outpaths = outpaths_ingo
     )
-
-# ingo.raster_mean(group='id', id_to_create='5', energy_to_create='wind')
-ingo.raster_mean_subset_by_id(data='columns', column='field')
-# ingo.raster_mean_cluster()
-
