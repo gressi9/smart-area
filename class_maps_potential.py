@@ -85,16 +85,13 @@ class Maps_potential(Maps):
                         if int(i) >= 9000:
                             raise ValueError (f"Invalid value for AC: {AC}. \n\nExpected one of {AC_acceptable} or ['all']")
              
-        if LQ is None and LS is None and AC is None:
-            if all != all:
-                raise ValueError (f"No selection made.\n\nExpected one of {LQ_acceptable} for LQ \nand/or one of {LS_acceptable} for LS\nand/or one of {AC_acceptable} \nTo select all: all = 'all'")
-        
-        
+        if any(LQ, LS, AC) == None and all != 'all':
+            raise ValueError (f"No selection made.\n\nExpected one of {LQ_acceptable} for LQ \nand/or one of {LS_acceptable} for LS\nand/or one of {AC_acceptable} \nTo select all: all = 'all'")
         
         
         if direction == 'down':
             if LQ is not None:
-                if all == "all":
+                if all == 'all':
                     for i in LQ:
                         if i == 'LQ':
                             lq_selection.append(i)
