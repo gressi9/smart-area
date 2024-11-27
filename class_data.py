@@ -5,8 +5,11 @@ Created on Tue Apr  2 11:18:40 2024
 @author: gresshlu
 """
 
+from matplotlib import pyplot as plt
+import seaborn as sns
 import pandas as pd
 import numpy as np
+from scipy.stats import mannwhitneyu, wilcoxon, friedmanchisquare
 from typing import Dict, Optional, List, Union
 
 from class_lq import LQ
@@ -99,6 +102,31 @@ class Data(LQ):
         'PV8_SQ002': 'provision of habitats\nfor animal and plant species',
         'PV8_SQ003': 'regulation of\nthe water cycle'
     }
+    
+    statistics_dict: Dict[str, str] = {
+        'W3_SQ001': 'rtl_wind',
+        'W3_SQ002': 'las_wind',
+        'W4_SQ001': 'agr_wind',
+        'W4_SQ002': 'wood_wind',
+        'W4_SQ003': 'raw_wind',
+        'W4_SQ004': 'tif_wind',
+        'W4_SQ005': 'his_wind',
+        'W5_SQ001': 'res_wind',
+        'W8_SQ001': 'eco_wind',
+        'W8_SQ002': 'pro_wind',
+        'W8_SQ003': 'wat_wind',
+        'PV3_SQ001': 'rtl_pv',
+        'PV3_SQ002': 'las_pv',
+        'PV4_SQ001': 'agr_pv',
+        'PV4_SQ002': 'wood_pv',
+        'PV4_SQ003': 'raw_pv',
+        'PV4_SQ004': 'tif_pv',
+        'PV4_SQ005': 'his_pv',
+        'PV5_SQ001': 'res_pv',
+        'PV8_SQ001': 'eco_pv',
+        'PV8_SQ002': 'pro_pv',
+        'PV8_SQ003': 'wat_pv'
+    } 
     
     gis_dict: Dict[str, str] = {
         'provision of space for recreation,\ntourism, and leisure': 'RTL',
@@ -194,6 +222,9 @@ class Data(LQ):
             print(f"Sliced dataframe for slice '{slice_name}' in region {self.region}:\n{df_sliced}\n")
         return df_sliced
     
+    def get_respondent_level_data_landscapes(self):
+        return self.slice_data("landscapes").drop(columns=[k for k in list(self.attributes_dict.values()) if 'ID' not in k])
+    
     def melt_data(self, slice_name: str, printer: bool = False) -> pd.DataFrame:
         """Melts the data for the specified slice name."""
         df_survey_sliced = self.slice_data(slice_name)
@@ -244,8 +275,122 @@ class Data(LQ):
             print(f"Dataframe for {subset_value} in column '{column}' for region {self.region}:\n{df_subset}\n")
             print(f"ID list for {subset_value} in column '{column}': {subset_id_list}\n")
         return df_subset, subset_id_list
+    
+    def run_mann_whitney_u(self, series1: pd.Series, series2: pd.Series) -> Dict[str, float]:
+        stat, p_value = mannwhitneyu(series1, series2, alternative="two-sided")
+        return {"U-statistic": stat, "p_value": p_value}
+    
+    def mann_whitney_u_test(self, other_region, landscapes: List[str] = None, compare_means: bool = True) -> pd.DataFrame:      
+        # Slice and validate data
+        self_df = self.get_respondent_level_data_landscapes()
+        other_df = other_region.get_respondent_level_data_landscapes()
+        self_df.rename(columns=self.statistics_dict, inplace=True)
+        other_df.rename(columns=self.statistics_dict, inplace=True)
+        valid_columns = self_df.columns.tolist()
+        
+        # Handle column validation
+        if landscapes is None:
+            landscapes = valid_columns
+        else:
+            invalid_columns = [col for col in landscapes if col not in valid_columns]
+            if invalid_columns:
+                raise ValueError(f"Invalid landscape(s): {', '.join(invalid_columns)}. Expected columns: {valid_columns}")
+        
+        results = []
 
+        # Compare means if required
+        if compare_means:
+            for label, col_slice in {
+                "Overall suitability": slice(None),
+                "Wind suitability": slice(0, 11),
+                "PV suitability": slice(11, None),
+            }.items():
+                self_means = self_df.iloc[:, col_slice].mean(axis=1, skipna=True)
+                other_means = other_df.iloc[:, col_slice].mean(axis=1, skipna=True)
+                result = self.run_mann_whitney_u(self_means, other_means)
+                results.append({
+                    "comparison": label,
+                    "region_1": self.short,
+                    "region_2": other_region.short,
+                    **result
+                })
+        
+        # Compare specific landscapes
+        for landscape in landscapes:
+            self_values = self_df[landscape].dropna()
+            other_values = other_df[landscape].dropna()
+            result = self.run_mann_whitney_u(self_values, other_values)
+            results.append({
+                "comparison": f"Landscape: {landscape}",
+                "region_1": self.region,
+                "region_2": other_region.region,
+                **result
+            })
 
+        return pd.DataFrame(results)
+    
+    def pairwise_comparison(self, energy: str = None, landscapes: List[str] = None) -> pd.DataFrame:
+        # Validate landscape columns
+        self_df = self.get_respondent_level_data_landscapes()
+        self_df.rename(columns=self.statistics_dict, inplace=True)
+        valid_columns = self_df.columns.tolist()
+        
+        # Handle column validation
+        if landscapes is None:
+            landscapes = valid_columns
+        else:
+            invalid_columns = [col for col in landscapes if col not in valid_columns]
+            if invalid_columns:
+                raise ValueError(f"Invalid landscape(s): {', '.join(invalid_columns)}. Expected columns: {valid_columns}")
+        if energy:
+            landscapes = [k for k in landscapes if energy in k]
+        if len(landscapes) < 2:
+            raise ValueError("At least two landscapes are required for comparison.")
+        
+        # Extract data for the selected landscapes
+        data = self_df[landscapes].dropna()
+
+        if len(landscapes) == 2:
+            # Perform Wilcoxon signed-rank test
+            stat, p_value = wilcoxon(data[landscapes[0]], data[landscapes[1]])
+            results = {
+                "Test": "Wilcoxon Signed-Rank",
+                "Region": self.region,
+                "Landscape 1": landscapes[0],
+                "Landscape 2": landscapes[1],
+                "Statistic": stat,
+                "p_value": p_value
+            }
+            return pd.DataFrame([results])
+        
+        elif len(landscapes) > 2:
+            # Perform Friedman test
+            stat, p_value = friedmanchisquare(*[data[col] for col in landscapes])
+            results = {
+                "Test": "Friedman",
+                "Region": self.region,
+                "Landscapes": ", ".join(landscapes),
+                "Statistic": stat,
+                "p_value": p_value
+            }
+            return pd.DataFrame([results])
+        
+    def statistic_overview(self):
+        df = self.get_respondent_level_data_landscapes()
+        print(df.describe())
+    def boxplot_landscapes(self):
+        df = self.get_respondent_level_data_landscapes
+        df.replace(0, np.nan, inplace=True)
+        df_array = np.asarray(df)
+        mask = ~np.isnan(df_array)
+        filtered_data = [d[m] for d, m in zip(df_array.T, mask.T)]
+        fig, ax = plt.subplots(figsize=(16,10))
+        bp = ax.boxplot(filtered_data)
+        plt.show()
+        bp2 = sns.boxplot(filtered_data)
+        plt.show()
+        
+    
 filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
     'shapes': 'X:/SmartArea/Shapes/lauspree/*.shp',
@@ -281,3 +426,10 @@ ingo = Data(
     crs = 'epsg:25832',
     outpaths = outpaths_ingo
     )
+
+
+results = ingo.mann_whitney_u_test(other_region=lauspree)
+print(results)
+print(ingo.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv"]))
+print(lauspree.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv", "agr_wind"]))
+# ingo.statistic_overview()
