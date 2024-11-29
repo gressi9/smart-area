@@ -24,8 +24,6 @@ class Raster(Cluster):
     
     def __init__(self, filepaths: Dict[str, str], region: str, short: str, crs: str, outpaths: Dict[str, str], slices=None):
         super().__init__(filepaths, region, short, crs, outpaths, slices=None)
-    
-        self.valid_ls_survey = [x for x in self.valid_ls if x not in ['MIL', 'TEX']]
 
     def gis_means (self, group: str, slice_name: str = 'landscapes', save: bool = False, printer: bool = False) -> pd.DataFrame:
         valid_groups = ['landscapes', 'id']
