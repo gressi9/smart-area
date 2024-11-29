@@ -5,12 +5,25 @@ Created on Tue Apr  2 11:18:40 2024
 @author: gresshlu
 """
 
+import string
 from matplotlib import pyplot as plt
-import seaborn as sns
+from matplotlib import rcParams
+from plottable import Table, ColDef
 import pandas as pd
 import numpy as np
 from scipy.stats import mannwhitneyu, wilcoxon, friedmanchisquare
 from typing import Dict, Optional, List, Union
+import matplotlib.font_manager as fm
+
+# Path to your Helvetica font file
+font_path = "C:/Users/gresshlu/AppData/Local/Microsoft/Windows/Fonts/Helvetica.ttf"
+font_path1 = "C:/Users/gresshlu/AppData/Local/Microsoft/Windows/Fonts/Roboto-Regular.ttf"
+fm.fontManager.addfont(font_path)
+fm.fontManager.addfont(font_path1)
+
+# Set Helvetica globally
+plt.rcParams['font.family'] = 'sans-serif'
+plt.rcParams['font.sans-serif'] = 'Helvetica'
 
 from class_lq import LQ
 
@@ -103,11 +116,11 @@ class Data(LQ):
         'PV8_SQ003': 'regulation of\nthe water cycle'
     }
     
-    statistics_dict: Dict[str, str] = {
+    pairwise_dict: Dict[str, str] = {
         'W3_SQ001': 'rtl_wind',
         'W3_SQ002': 'las_wind',
         'W4_SQ001': 'agr_wind',
-        'W4_SQ002': 'wood_wind',
+        'W4_SQ002': 'FOR_wind',
         'W4_SQ003': 'raw_wind',
         'W4_SQ004': 'tif_wind',
         'W4_SQ005': 'his_wind',
@@ -118,7 +131,7 @@ class Data(LQ):
         'PV3_SQ001': 'rtl_pv',
         'PV3_SQ002': 'las_pv',
         'PV4_SQ001': 'agr_pv',
-        'PV4_SQ002': 'wood_pv',
+        'PV4_SQ002': 'FOR_pv',
         'PV4_SQ003': 'raw_pv',
         'PV4_SQ004': 'tif_pv',
         'PV4_SQ005': 'his_pv',
@@ -126,13 +139,38 @@ class Data(LQ):
         'PV8_SQ001': 'eco_pv',
         'PV8_SQ002': 'pro_pv',
         'PV8_SQ003': 'wat_pv'
+    }
+    
+    codes_dict: Dict[str, str] = {
+        'W3_SQ001': 'RTL',
+        'W3_SQ002': 'LAS',
+        'W4_SQ001': 'AGR',
+        'W4_SQ002': 'FOR',
+        'W4_SQ003': 'RAW',
+        'W4_SQ004': 'TIF',
+        'W4_SQ005': 'HIS',
+        'W5_SQ001': 'RES',
+        'W8_SQ001': 'ECO',
+        'W8_SQ002': 'PRO',
+        'W8_SQ003': 'WAT',
+        'PV3_SQ001': 'RTL',
+        'PV3_SQ002': 'LAS',
+        'PV4_SQ001': 'AGR',
+        'PV4_SQ002': 'FOR',
+        'PV4_SQ003': 'RAW',
+        'PV4_SQ004': 'TIF',
+        'PV4_SQ005': 'HIS',
+        'PV5_SQ001': 'RES',
+        'PV8_SQ001': 'ECO',
+        'PV8_SQ002': 'PRO',
+        'PV8_SQ003': 'WAT'
     } 
     
     gis_dict: Dict[str, str] = {
         'provision of space for recreation,\ntourism, and leisure': 'RTL',
         'place of aesthetic\nlandscape perception': 'LAS',
         'agricultural land use': 'AGR',
-        'forestal land use': 'WOOD',
+        'forestal land use': 'FOR',
         'extraction of\n(mineral) raw materials': 'RAW',
         'provision of mobility\nand infrastructure': 'TIF',
         'archive of the cultural history\nand architectural heritage': 'HIS',
@@ -186,6 +224,8 @@ class Data(LQ):
         # Load the CSV data from the survey once in the constructor
         self.df_survey = self.read_csv()
         
+        self.valid_ls_survey = [x for x in self.valid_ls if x not in ['MIL', 'TEX']]
+        
     @property
     def samplesize(self) -> int:
         """Returns the number of rows in the survey DataFrame."""
@@ -220,10 +260,7 @@ class Data(LQ):
         df_sliced = self.df_survey.iloc[:, self.slices[slice_name].tolist()].copy()
         if printer:
             print(f"Sliced dataframe for slice '{slice_name}' in region {self.region}:\n{df_sliced}\n")
-        return df_sliced
-    
-    def get_respondent_level_data_landscapes(self):
-        return self.slice_data("landscapes").drop(columns=[k for k in list(self.attributes_dict.values()) if 'ID' not in k])
+        return df_sliced       
     
     def melt_data(self, slice_name: str, printer: bool = False) -> pd.DataFrame:
         """Melts the data for the specified slice name."""
@@ -241,6 +278,14 @@ class Data(LQ):
         """Melts the data and drops rows with NA values."""
         df_melted = self.melt_data(slice_name)
         return df_melted.dropna(subset=['values'])
+    
+    def get_clean_data_landscapes(self, type: str):
+        if type == "wide":
+            return self.slice_data("landscapes").drop(columns=[k for k in list(self.attributes_dict.values()) if 'ID' not in k])
+        if type == "long":
+            df = self.melt_data("landscapes").drop(columns=list(self.attributes_dict.values()))
+            df['landscapes'] = df['landscapes'].replace(self.gis_dict)
+            return df
         
     def subset_id(self, column: str, printer: bool = False) -> Dict[str, List[str]]:
         """Returns a dictionary of IDs for each value in a specified column."""
@@ -278,14 +323,20 @@ class Data(LQ):
     
     def run_mann_whitney_u(self, series1: pd.Series, series2: pd.Series) -> Dict[str, float]:
         stat, p_value = mannwhitneyu(series1, series2, alternative="two-sided")
-        return {"U-statistic": stat, "p_value": p_value}
+        # Format the p-value
+        if p_value < 0.0001:
+            p_value_formatted = "<0.0001"
+        else:
+            p_value_formatted = f"{p_value:.4f}"  # Round to four digits after the decimal
+        return {"U-statistic": stat, "P value": p_value_formatted}
     
-    def mann_whitney_u_test(self, other_region, landscapes: List[str] = None, compare_means: bool = True) -> pd.DataFrame:      
+    def mann_whitney_u_test(self, other_region = None, landscapes: List[str] = None, compare_means: bool = False) -> pd.DataFrame:
+        other_region = lauspree if self.short == "ingo" else ingo
         # Slice and validate data
-        self_df = self.get_respondent_level_data_landscapes()
-        other_df = other_region.get_respondent_level_data_landscapes()
-        self_df.rename(columns=self.statistics_dict, inplace=True)
-        other_df.rename(columns=self.statistics_dict, inplace=True)
+        self_df = self.get_clean_data_landscapes(type="wide")
+        other_df = other_region.get_clean_data_landscapes(type="wide")
+        self_df.rename(columns=self.pairwise_dict, inplace=True)
+        other_df.rename(columns=self.pairwise_dict, inplace=True)
         valid_columns = self_df.columns.tolist()
         
         # Handle column validation
@@ -310,8 +361,8 @@ class Data(LQ):
                 result = self.run_mann_whitney_u(self_means, other_means)
                 results.append({
                     "comparison": label,
-                    "region_1": self.short,
-                    "region_2": other_region.short,
+                    "region_1": self.region,
+                    "region_2": other_region.region,
                     **result
                 })
         
@@ -321,7 +372,8 @@ class Data(LQ):
             other_values = other_df[landscape].dropna()
             result = self.run_mann_whitney_u(self_values, other_values)
             results.append({
-                "comparison": f"Landscape: {landscape}",
+                "landscapes": f"{landscape.split("_")[0].upper()}",
+                "energy": f"{landscape.split("_")[1]}",
                 "region_1": self.region,
                 "region_2": other_region.region,
                 **result
@@ -331,8 +383,8 @@ class Data(LQ):
     
     def pairwise_comparison(self, energy: str = None, landscapes: List[str] = None) -> pd.DataFrame:
         # Validate landscape columns
-        self_df = self.get_respondent_level_data_landscapes()
-        self_df.rename(columns=self.statistics_dict, inplace=True)
+        self_df = self.get_clean_data_landscapes(type="wide")
+        self_df.rename(columns=self.pairwise_dict, inplace=True)
         valid_columns = self_df.columns.tolist()
         
         # Handle column validation
@@ -374,23 +426,136 @@ class Data(LQ):
                 "p_value": p_value
             }
             return pd.DataFrame([results])
-        
-    def statistic_overview(self):
-        df = self.get_respondent_level_data_landscapes()
-        print(df.describe())
+                
     def boxplot_landscapes(self):
-        df = self.get_respondent_level_data_landscapes
-        df.replace(0, np.nan, inplace=True)
-        df_array = np.asarray(df)
-        mask = ~np.isnan(df_array)
-        filtered_data = [d[m] for d, m in zip(df_array.T, mask.T)]
-        fig, ax = plt.subplots(figsize=(16,10))
-        bp = ax.boxplot(filtered_data)
-        plt.show()
-        bp2 = sns.boxplot(filtered_data)
+        # Determine the other region based on self.short
+        other_region = lauspree if self.short == "ingo" else ingo
+        
+        # Fetch data for both regions
+        data = {
+            self.region: self.get_clean_data_landscapes(type="wide"),
+            other_region.region: other_region.get_clean_data_landscapes(type="wide")
+        }
+
+        # Initialize plot
+        fig, axes = plt.subplots(2, 2, figsize=(6, 6), sharex=True, sharey=True) 
+        
+         # Letter enumeration for titles
+        titles = iter(string.ascii_lowercase)
+        title_pad = 5
+        fontsize = 9
+
+        
+        # Boxplot customization options
+        boxprops = dict(color="black", linewidth=1)
+        whiskerprops = dict(color="grey", linestyle="--", linewidth=.75)
+        capprops = dict(color="black", linewidth=1)
+        medianprops = dict(color="red", linewidth=1)
+        flierprops = dict(marker="o", color="black", markersize=2.5)
+        meanprops = dict(color="blue", linestyle="--", linewidth=1)
+        patch_artist = False
+                
+        # Iterate over the data and plot
+        for i, (region_name, df) in enumerate(data.items()):
+            # Separate into wind and PV data
+            df_wind = df.loc[:, df.columns.str.startswith('W')]
+            df_pv = df.loc[:, df.columns.str.startswith('PV')]
+
+            # Plot wind data
+            axes[0, i].boxplot(
+                df_wind.dropna().values,
+                tick_labels=self.valid_ls_survey,
+                patch_artist=patch_artist,
+                boxprops=boxprops,
+                whiskerprops=whiskerprops,
+                capprops=capprops,
+                medianprops=medianprops,
+                flierprops=flierprops,
+                showmeans=True,
+                meanline=True,
+                meanprops=meanprops
+            )
+            axes[0, i].set_title(f"{next(titles)}) {region_name} - Wind", pad=title_pad, fontsize=fontsize)
+
+            # Plot PV data
+            axes[1, i].boxplot(
+                df_pv.dropna().values,
+                tick_labels=self.valid_ls_survey,
+                patch_artist=patch_artist,
+                boxprops=boxprops,
+                whiskerprops=whiskerprops,
+                capprops=capprops,
+                medianprops=medianprops,
+                flierprops=flierprops,
+                showmeans=True,
+                meanline=True,
+                meanprops=meanprops
+            )
+            axes[1, i].set_title(f"{next(titles)}) {region_name} - PV", pad=title_pad, fontsize=fontsize)
+        
+        # Adjust layout
+        plt.tight_layout()
         plt.show()
         
-    
+    def create_statistics_table(self):
+        other_region = lauspree if self.short == "ingo" else ingo
+        # Fetch data for both regions
+        data = {
+            self.region: self.get_clean_data_landscapes('long'),
+            other_region.region: other_region.get_clean_data_landscapes('long')
+        }
+        
+        stats_tables = []
+        agg_list = ["mean", "median", "std"]
+        region_names = list(data.keys())
+        
+        for region_name, df in data.items():
+            df_grouped = df.groupby(['landscapes', 'energy'])
+            stats = df_grouped["values"].agg(agg_list).reset_index().round(2)
+            # Set custom order for the 'energy' column
+            energy_order = ["wind", "pv"]
+            stats["energy"] = pd.Categorical(stats["energy"], categories=energy_order, ordered=True)
+            landscapes_order = self.valid_ls_survey
+            stats["landscapes"] = pd.Categorical(stats["landscapes"], categories=landscapes_order, ordered=True)
+            stats = stats.sort_values(by=["energy", "landscapes"]) # sort by energy first and then by landscapes, keeping the energy order intact
+            stats_tables.append(stats)
+
+        combined_table = pd.concat(stats_tables, axis=1, keys=[self.region, other_region.region])
+        # Drop columns with duplicate data
+        combined_table = combined_table.loc[:, ~combined_table.T.duplicated()]
+        combined_table.columns = [f"{key}_{col}" if col in agg_list else col for key, col in combined_table.columns]
+        combined_table_plus_whitney = pd.merge(combined_table, self.mann_whitney_u_test(), on=["landscapes", "energy"])
+        combined_table_plus_whitney = combined_table_plus_whitney.drop(columns=[col for col in combined_table_plus_whitney.columns if "region" in col])    
+        
+        column_definitions = [ColDef(name=col, title=stat.capitalize(), group=f"{group} (n={size})", width=.3)
+                              for col in combined_table.columns
+                              for group, size in zip(region_names, [self.samplesize, other_region.samplesize])
+                              for stat in agg_list
+                              if any(stat in col for stat in agg_list) and group in col and stat in col]
+        landscape_def = ColDef(name="landscapes", title="Landscapes", width=.5, border="right", textprops={"weight": "bold"})
+        whitney_def = [ColDef(name="U-statistic", group="Mann-Whitney Test", width=.3), ColDef(name="P value", title=r"$\it{p}$ value", group="Mann-Whitney Test", width=.3)]
+        column_definitions = [*column_definitions, landscape_def, *whitney_def]
+        
+        wind_df_regions = combined_table_plus_whitney[combined_table["energy"] == 'wind']
+        wind_df_regions = wind_df_regions.drop(columns="energy")
+        pv_df_regions = combined_table_plus_whitney[combined_table["energy"] == 'pv']
+        pv_df_regions = pv_df_regions.drop(columns="energy")
+        regional_dfs = {"wind": wind_df_regions,
+                        "pv": pv_df_regions}
+        
+        for energy, data in regional_dfs.items():
+            fig, ax = plt.subplots(figsize=(8, 6))
+            tab = Table(data,
+                        index_col="landscapes",
+                        textprops={"ha": "center"},
+                        row_dividers=False,
+                        row_divider_kw={"linewidth": .5, "color": "grey", "linestyle": "--", "alpha": .5},
+                        footer_divider=True,
+                        column_definitions=column_definitions
+                        )
+            plt.title(f"Statistic table for {energy}", loc="left")
+            plt.show()
+            
 filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
     'shapes': 'X:/SmartArea/Shapes/lauspree/*.shp',
@@ -428,8 +593,11 @@ ingo = Data(
     )
 
 
-results = ingo.mann_whitney_u_test(other_region=lauspree)
-print(results)
-print(ingo.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv"]))
-print(lauspree.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv", "agr_wind"]))
+# results = ingo.mann_whitney_u_test()
+# print(results)
+# print(ingo.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv"]))
+# print(lauspree.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv", "agr_wind"]))
 # ingo.statistic_overview()
+ingo.boxplot_landscapes()
+ingo.create_statistics_table()
+# ingo.mann_whitney_u_test()
