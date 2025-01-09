@@ -375,7 +375,7 @@ lauspree = Raster(
     )
 
 filepaths_ingo = {
-    'lq_table': 'X:/SmartArea/Tabellen/LQ_ingo.xlsx',
+    'lq_table': 'X:/smartArea/Tabellen/LQ_ingo.xlsx',
     'shapes': 'X:/SmartArea/Shapes/ingo/*.shp',
     'csv': 'X:/SmartArea/Tabellen/ingo_complete.csv',
     'aoi': 'X:/SmartArea/python/gis_source/ingo/aoi.shp'
@@ -397,6 +397,6 @@ ingo = Raster(
     )
 
 # ingo.raster_mean(group='id', id_to_create='5', energy_to_create='wind')
-ingo.raster_mean_subset_by_id(data='columns', column='field')
+#ingo.raster_mean_subset_by_id(data='columns', column='field')
 # ingo.raster_mean_cluster()
 
