@@ -458,31 +458,38 @@ class Data(LQ):
         }
 
         # Initialize plot
-        fig, axes = plt.subplots(2, 2, figsize=(6, 6), sharex=True, sharey=True) 
+        fig, axes = plt.subplots(2, 2, figsize=(10, 6), sharex=False, sharey=True)
         
-         # Letter enumeration for titles
-        titles = iter(string.ascii_lowercase)
+        # Adjust spacing between rows
+        plt.subplots_adjust(hspace=5)
+        
+        # Letter enumeration for titles
+        titles = iter(string.ascii_uppercase)
         title_pad = 5
-        fontsize = 9
+        fontsize = 10
+        tick_fontsize = 9
 
-        
         # Boxplot customization options
         boxprops = dict(color="black", linewidth=1)
         whiskerprops = dict(color="grey", linestyle="--", linewidth=.75)
         capprops = dict(color="black", linewidth=1)
         medianprops = dict(color="red", linewidth=1)
-        flierprops = dict(marker="o", color="black", markersize=2.5)
+        flierprops = dict(marker="o", color="black", markersize=3, alpha=.8)
         meanprops = dict(color="blue", linestyle="--", linewidth=1)
         patch_artist = False
                 
         # Iterate over the data and plot
         for i, (region_name, df) in enumerate(data.items()):
             # Separate into wind and PV data
+            landscapes_order = self.valid_ls_survey
             df_wind = df.loc[:, df.columns.str.startswith('W')]
             df_pv = df.loc[:, df.columns.str.startswith('PV')]
-
+            
+            df_wind = df_wind.loc[:, self.wind_order_questions_ls]
+            df_pv = df_pv.loc[:, self.pv_order_questions_ls]
+            
             # Plot wind data
-            axes[0, i].boxplot(
+            axes[i, 0].boxplot(
                 df_wind.dropna().values,
                 tick_labels=self.valid_ls_survey,
                 patch_artist=patch_artist,
@@ -495,10 +502,17 @@ class Data(LQ):
                 meanline=True,
                 meanprops=meanprops
             )
-            axes[0, i].set_title(f"{next(titles)}) {region_name} - Wind", pad=title_pad, fontsize=fontsize)
+            # Ensure spines are visible
+            for spine in axes[i, 0].spines.values():
+                spine.set_visible(True)
+                
+            axes[i, 0].set_title(rf"$\mathbf{{{next(titles)}\ }}$" + f"{region_name} - Wind", pad=title_pad, fontsize=fontsize, loc="left")
+            axes[i, 0].tick_params(axis="x", labelsize=tick_fontsize, direction="in")
+            axes[i, 0].tick_params(axis="y", labelsize=tick_fontsize, direction="in")
+            axes[i, 0].set_ylabel("suitability of landscape")
 
             # Plot PV data
-            axes[1, i].boxplot(
+            axes[i, 1].boxplot(
                 df_pv.dropna().values,
                 tick_labels=self.valid_ls_survey,
                 patch_artist=patch_artist,
@@ -511,10 +525,36 @@ class Data(LQ):
                 meanline=True,
                 meanprops=meanprops
             )
-            axes[1, i].set_title(f"{next(titles)}) {region_name} - PV", pad=title_pad, fontsize=fontsize)
-        
+            # Ensure spines are visible
+            for spine in axes[i, 1].spines.values():
+                spine.set_visible(True)
+                
+            axes[i, 1].set_title(rf"$\mathbf{{{next(titles)}\ }}$" + f"{region_name} - PV", pad=title_pad, fontsize=fontsize, loc="left")
+            axes[i, 1].tick_params(axis="x", labelsize=tick_fontsize, direction="in")
+            axes[i, 1].tick_params(axis="y", labelsize=tick_fontsize, direction="in")
+            
+            axes[i, 0].tick_params(axis="x", length=0)  # Remove x-tick marks from the first subplot
+            axes[i, 1].tick_params(axis="x", length=0)  # Remove x-tick marks from the second subplot
+            
+            # Ensure the x-tick labels are not bold
+            for ax in axes.flat:
+                for label in ax.get_xticklabels():
+                    label.set_fontweight('normal')
+            
+            blue_line_obj = Line2D([], [], color='blue', linestyle='--', lw=1, label="Mean")
+            red_line_obj = Line2D([], [], color='red', linestyle='-', lw=1, label="Median")
+            handles = [blue_line_obj, red_line_obj]
+            labels = ["Mean", "Median"]
+            fig.legend(handles=handles, labels=labels, loc="lower left", bbox_to_anchor=(0.415, -0.05), ncols=len(handles), fontsize=9, frameon=False)
+
+        fig.suptitle("Figure 2", x=0.00, y=.98, ha="left", fontsize=11, weight="bold")
         # Adjust layout
         plt.tight_layout()
+        
+        save_fn = f"X:/SmartArea/python/plots/charts/boxplot/boxplot_landscapes.png"
+        self.check_existing_directory(save_fn)
+        if save:
+            plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
         plt.show()
         
     def create_statistics_table(self):
