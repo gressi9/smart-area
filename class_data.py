@@ -7,23 +7,15 @@ Created on Tue Apr  2 11:18:40 2024
 
 import string
 from matplotlib import pyplot as plt
-from matplotlib import rcParams
+from matplotlib.lines import Line2D
 from plottable import Table, ColDef
+import seaborn as sns
 import pandas as pd
 import numpy as np
-from scipy.stats import mannwhitneyu, wilcoxon, friedmanchisquare
+from scipy.stats import mannwhitneyu, wilcoxon, friedmanchisquare, shapiro
 from typing import Dict, Optional, List, Union
-import matplotlib.font_manager as fm
 
-# Path to your Helvetica font file
-font_path = "C:/Users/gresshlu/AppData/Local/Microsoft/Windows/Fonts/Helvetica.ttf"
-font_path1 = "C:/Users/gresshlu/AppData/Local/Microsoft/Windows/Fonts/Roboto-Regular.ttf"
-fm.fontManager.addfont(font_path)
-fm.fontManager.addfont(font_path1)
-
-# Set Helvetica globally
-plt.rcParams['font.family'] = 'sans-serif'
-plt.rcParams['font.sans-serif'] = 'Helvetica'
+plt.rcdefaults()
 
 from class_lq import LQ
 
@@ -214,6 +206,18 @@ class Data(LQ):
         'complete': np.r_[0:79]
     }
     
+    wind_order_questions_ls = [
+    'W3_SQ001', 'W3_SQ002', 'W4_SQ001', 'W4_SQ002', 'W4_SQ003', 'W5_SQ001', 'W4_SQ004', 'W4_SQ005',  'W8_SQ001', 'W8_SQ002', 'W8_SQ003'
+    ]
+    pv_order_questions_ls = [
+        'PV3_SQ001', 'PV3_SQ002', 'PV4_SQ001', 'PV4_SQ002', 'PV4_SQ003', 'PV5_SQ001',  'PV4_SQ004', 'PV4_SQ005', 'PV8_SQ001', 'PV8_SQ002', 'PV8_SQ003'
+    ]
+    
+    order_questions_ls = [
+        'W3_SQ001', 'W3_SQ002', 'W4_SQ001', 'W4_SQ002', 'W4_SQ003', 'W5_SQ001', 'W4_SQ004', 'W4_SQ005',  'W8_SQ001', 'W8_SQ002', 'W8_SQ003',
+        'PV3_SQ001', 'PV3_SQ002', 'PV4_SQ001', 'PV4_SQ002', 'PV4_SQ003', 'PV5_SQ001',  'PV4_SQ004', 'PV4_SQ005', 'PV8_SQ001', 'PV8_SQ002', 'PV8_SQ003'
+    ]
+    
     dpi: int = 1200
             
     def __init__(self, filepaths: Dict[str, str], region: str, short: str, crs: str, outpaths: Dict[str, str], slices: Optional[Dict[str, np.ndarray]] = None):
@@ -249,7 +253,7 @@ class Data(LQ):
         if self.df_survey is not None:
             count = self.df_survey[column].value_counts()
             if printer:
-                print(f"Value count for column '{column}' in region {self.region}:\n{self.count}\n")
+                print(f"Value count for column '{column}' in region {self.region}:\n{count}")
             return count
         return None
         
