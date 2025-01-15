@@ -366,6 +366,81 @@ class Maps(Raster):
             
             self.save_fig(save=save)
             
+    def plot_energy_comparison(self, language: str = "en", save: bool = False):
+        """Plots both wind and PV energy maps side by side using subplots."""
+        self.set_language(language)
+        start_time = time.perf_counter()
+
+        fig, axes = plt.subplots(1, 2, figsize=(20, 10), constrained_layout=True)
+        
+        titles_letter = iter(string.ascii_uppercase)
+        
+        for ax, energy in zip(axes, ['wind', 'pv']):
+            self.handles = []  # Reset handles at the start of each plot
+            self.ax = ax  # Assign the current axis to self.ax for compatibility with existing methods
+            self.fig = fig
+            
+            if energy == 'wind' and language == 'en':
+                energy_name = 'Wind'
+            if energy == 'wind' and language == 'de':
+                energy_name = 'Windenergie'
+            if energy == 'pv' and language == 'en':
+                energy_name = 'PV'
+            if energy == 'pv' and language == 'de':
+                energy_name = 'Freiflächenphotovoltaik'
+            
+        
+            self.read_raster(energy)
+            
+            # Plot raster as an image
+            self.plot_raster()
+            self.plot_aoi()
+            self.plot_exc()
+            self.plot_cities()
+            
+            # Additional plots or overlays specific to wind energy
+            if energy == 'wind' and self.short == 'lauspree':
+                self.plot_wind_zones()
+            
+            # Remove ticks and labels of map
+            self.xy_labels_ticks()
+            # Add title for each subplot
+            self.ax.set_title(rf"$\mathbf{{{next(titles_letter)}\ }}$" + f"{self.region} - {energy_name}", loc="left", size=self.fontsizes_map["title"], pad=25)
+            
+            self.north_arrow()
+            self.inset_map()
+            self.colorbar()
+            self.scalebar()
+            self.annotate_crs()
+            self.add_legend()
+            self.ax.spines[:].set_visible(False)
+            
+            if language == "en":
+                figure = "Figure"
+            if language == "de":
+                figure = "Abbildung"
+            
+            number_ingo = "1"
+            number_lauspree = "2"
+            
+            if self.short == "ingo":
+                self.fig.suptitle(f"{figure} {number_ingo}", x=0.05, y=1.069, ha="left", fontsize=self.fontsizes_map["suptitle"], weight="bold")
+            if self.short == "lauspree":
+                self.fig.suptitle(f"{figure} {number_lauspree}", x=0.00, y=1.069, ha="left", fontsize=self.fontsizes_map["suptitle"], weight="bold")
+ 
+        # plt.tight_layout()
+        
+        if save:
+            save_fn = f"{self.outpaths['plots']}/maps_all/comparison_{self.short}_{self.language}.png"
+            self.check_existing_directory(save_fn)
+            plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
+
+        plt.show()
+        
+        end_time = time.perf_counter()
+        print(f"Comparison plot completed in {end_time - start_time:0.2f} seconds")
+
+            
 filepaths_lauspree = {
     'lq_table': 'X:/SmartArea/Tabellen/LQ_lauspree.xlsx',
     'shapes': 'X:/SmartArea/Shapes/lauspree/*.shp',
