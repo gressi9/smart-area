@@ -683,11 +683,6 @@ ingo = Data(
     )
 
 
-# results = ingo.mann_whitney_u_test()
-# print(results)
-# print(ingo.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv"]))
-# print(lauspree.pairwise_comparison(landscapes=['rtl_wind', "rtl_pv", "agr_wind"]))
-# ingo.statistic_overview()
-ingo.boxplot_landscapes()
-ingo.create_statistics_table()
-# ingo.mann_whitney_u_test()
+# ingo.boxplot_landscapes(save=True)
+# ingo.create_lq_text_table_plot(save=True)
+# ingo.create_statistics_table(save=False)
