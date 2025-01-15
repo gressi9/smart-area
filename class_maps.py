@@ -5,6 +5,7 @@ Created on Tue May 14 15:28:33 2024
 @author: gresshlu
 """
 
+import string
 import rasterio as rio
 from rasterio.plot import plotting_extent
 import geopandas as gpd
@@ -34,12 +35,13 @@ class Maps(Raster):
     
     fontsizes_map = {
         'title': 20,
+        'suptitle': 22,
         'legend': 16,
         'colorbar_ticks': 16,
         'colorbar_label': 16,
         'scalebar': 16,
-        'crs_annotate': 6,
-        'city_labels': 14
+        'crs_annotate': 9,
+        'city_labels': 16
     }
        
     label_set = 'map_all'
@@ -278,8 +280,8 @@ class Maps(Raster):
         }
             
         self.ax.set_title(self.translate(self.label_set, 'title', **translation_vars),
-                          weight='bold', loc='center', 
-                          size=self.fontsizes_map['title'], pad=30)
+                          weight='bold', 
+                          size=self.fontsizes_map['title'], pad=30, loc="center")
         
     def save_fig(self, energy: str, save: bool = False):
         save_fn = f"{self.outpaths['plots']}maps_all/{self.short}_{energy}_{self.language}.png"
@@ -310,6 +312,7 @@ class Maps(Raster):
         
         # plot the excluded areas (built up areas, water bodies, relief)
         self.plot_exc()
+        
         # plot capital cities of counties
         self.plot_cities()
         
@@ -424,3 +427,11 @@ ingo = Maps(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
+
+# lauspree.plot("pv")
+# lauspree.plot("wind")
+# lauspree.plot("pv")
+# ingo.plot("wind")
+# ingo.plot("pv")
+# ingo.plot_energy_comparison(save=True, language="de")
+# lauspree.plot_energy_comparison(save=True, language="de")

@@ -4,6 +4,7 @@ Created on Fri Jun 28 10:52:24 2024
 
 @author: gresshlu
 """
+import string
 import seaborn as sns
 import numpy as np
 import rasterio as rio
@@ -277,3 +278,9 @@ ingo = Maps_subset_field(
     crs_name = 'ETRS 1989 UTM Zone 32N',
     outpaths = outpaths_ingo
     )
+
+lauspree.plot("Natur- und Artenschutz", "wind", language="de", save=True)
+lauspree.plot("Natur- und Artenschutz", "pv", language="de", save=True)
+
+ingo.plot("Natur- und Artenschutz", "wind", language="de", save=True)
+ingo.plot("Natur- und Artenschutz", "pv", language="de", save=True)
