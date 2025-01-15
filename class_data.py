@@ -557,7 +557,7 @@ class Data(LQ):
             plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
         plt.show()
         
-    def create_statistics_table(self):
+    def create_statistics_table(self, save: bool = False):
         other_region = lauspree if self.short == "ingo" else ingo
         # Fetch data for both regions
         data = {
@@ -566,35 +566,51 @@ class Data(LQ):
         }
         
         stats_tables = []
-        agg_list = ["mean", "median", "std"]
+        agg_list = ["count", "mean", "median", "std"]
         region_names = list(data.keys())
         
         for region_name, df in data.items():
             df_grouped = df.groupby(['landscapes', 'energy'])
             stats = df_grouped["values"].agg(agg_list).reset_index().round(2)
-            # Set custom order for the 'energy' column
-            energy_order = ["wind", "pv"]
-            stats["energy"] = pd.Categorical(stats["energy"], categories=energy_order, ordered=True)
-            landscapes_order = self.valid_ls_survey
-            stats["landscapes"] = pd.Categorical(stats["landscapes"], categories=landscapes_order, ordered=True)
-            stats = stats.sort_values(by=["energy", "landscapes"]) # sort by energy first and then by landscapes, keeping the energy order intact
+            # # Set custom order for the 'energy' column
+            # energy_order = ["wind", "pv"]
+            # stats["energy"] = pd.Categorical(stats["energy"], categories=energy_order, ordered=True)
+            # landscapes_order = self.valid_ls_survey
+            # stats["landscapes"] = pd.Categorical(stats["landscapes"], categories=landscapes_order, ordered=True)
+            # stats = stats.sort_values(by=["energy", "landscapes"]) # sort by energy first and then by landscapes, keeping the energy order intact
             stats_tables.append(stats)
 
         combined_table = pd.concat(stats_tables, axis=1, keys=[self.region, other_region.region])
         # Drop columns with duplicate data
         combined_table = combined_table.loc[:, ~combined_table.T.duplicated()]
+        # rename stats columns with region name
         combined_table.columns = [f"{key}_{col}" if col in agg_list else col for key, col in combined_table.columns]
+        # merge the results of mann-whitney-u test to table
         combined_table_plus_whitney = pd.merge(combined_table, self.mann_whitney_u_test(), on=["landscapes", "energy"])
-        combined_table_plus_whitney = combined_table_plus_whitney.drop(columns=[col for col in combined_table_plus_whitney.columns if "region" in col])    
+        combined_table_plus_whitney = combined_table_plus_whitney.drop(columns=[col for col in combined_table_plus_whitney.columns if "region" in col])
         
-        column_definitions = [ColDef(name=col, title=stat.capitalize(), group=f"{group} (n={size})", width=.3)
-                              for col in combined_table.columns
+        # Define the custom formatter for P values
+        def p_value_formatter(value):
+            try:
+                # Check if the value can be converted to a float
+                p_value = float(value)
+                if p_value < 0.05:
+                    # Return bold for significant values
+                    return f"*{p_value:.4f}"
+                return f"{p_value:.4f}"  # Round numeric P values to 4 decimals
+            except ValueError:
+                # Return string values as-is (e.g., "<0.001")
+                return value
+        
+        column_definitions = [ColDef(name=col, title=stat.capitalize(), group=f"{group} (n={size})", width=.33)
+                              for col in combined_table_plus_whitney.columns
                               for group, size in zip(region_names, [self.samplesize, other_region.samplesize])
                               for stat in agg_list
                               if any(stat in col for stat in agg_list) and group in col and stat in col]
-        landscape_def = ColDef(name="landscapes", title="Landscapes", width=.5, border="right", textprops={"weight": "bold"})
-        whitney_def = [ColDef(name="U-statistic", group="Mann-Whitney Test", width=.3), ColDef(name="P value", title=r"$\it{p}$ value", group="Mann-Whitney Test", width=.3)]
-        column_definitions = [*column_definitions, landscape_def, *whitney_def]
+        landscape_def = ColDef(name="landscapes", title="Landscapes", width=.44, border="right", textprops={"ha": "left", "weight": "bold"})
+        whitney_def = [ColDef(name="U-statistic", group="Mann-Whitney-U Test", width=.3), ColDef(name="P value", title=r"$\it{p}$ value", group="Mann-Whitney-U Test", width=.3, formatter=p_value_formatter)]
+        count_def = [ColDef(name="Ingolstadt_count", title=r"$\it{n}$", group="Ingolstadt (n=80)", width=.2), ColDef(name="Lausitz-Spreewald_count", title=r"$\it{n}$", group="Lausitz-Spreewald (n=66)", width=.2)]
+        column_definitions = [*column_definitions, landscape_def, *whitney_def, *count_def]
         
         wind_df_regions = combined_table_plus_whitney[combined_table["energy"] == 'wind']
         wind_df_regions = wind_df_regions.drop(columns="energy")
@@ -603,17 +619,31 @@ class Data(LQ):
         regional_dfs = {"wind": wind_df_regions,
                         "pv": pv_df_regions}
         
-        for energy, data in regional_dfs.items():
-            fig, ax = plt.subplots(figsize=(8, 6))
+        
+        for i, (energy, data) in enumerate(regional_dfs.items()):
+            landscapes_order = self.valid_ls_survey
+            data["landscapes"] = pd.Categorical(data["landscapes"], categories=landscapes_order, ordered=True)
+            data = data.sort_values(by="landscapes")
+            data.to_excel(f"C:/Users/gresshlu/Documents/{energy}_table.xlsx")
+            fig, ax = plt.subplots(figsize=(10, 6))
             tab = Table(data,
                         index_col="landscapes",
-                        textprops={"ha": "center"},
+                        textprops={"ha": "center", "fontsize": 9},
                         row_dividers=False,
-                        row_divider_kw={"linewidth": .5, "color": "grey", "linestyle": "--", "alpha": .5},
                         footer_divider=True,
                         column_definitions=column_definitions
                         )
-            plt.title(f"Statistic table for {energy}", loc="left")
+            
+            tab.columns["Ingolstadt_count"].set_facecolor("#f0f0f0")
+            tab.columns["Lausitz-Spreewald_count"].set_facecolor("#f0f0f0")  
+            
+            plt.title(r"$\mathbf{Table\ " + str(i+2) + r"}$" + f"\n\nStatistical data for landscape suitability and energy type " + r"$\mathbf{" + str(energy) + r"}$", loc="left", fontsize=11)
+            
+            save_fn = f"X:/SmartArea/python/plots/tables/statistics_{energy}.png"
+            self.check_existing_directory(save_fn)
+            if save:
+                plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
+
             plt.show()
             
 filepaths_lauspree = {
