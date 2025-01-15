@@ -9,6 +9,7 @@ import locale
 from helper import Helper
 
 class Translate(Helper):
+    
     translations: Dict[str, Dict[str, Dict[str, str]]] = {
         'en': {
             'cluster': {
@@ -179,9 +180,6 @@ class Translate(Helper):
     def translate(self, label_set: str, key: str, **kwargs: Union[str, int, float]) -> str:
         template = self.translations[self.language][label_set][key]
     
-        # Debug: Check the initial kwargs
-        # print(f"Initial kwargs: {kwargs}")
-    
         # If language is German, use comma as decimal separator
         if self.language == 'de':
             # Keep float values as is and format them normally
@@ -193,17 +191,11 @@ class Translate(Helper):
                 else:
                     float_kwargs[k] = v
     
-            # Debug: Check the float values before formatting
-            # print(f"Float kwargs: {float_kwargs}")
-    
             # Format using the original template
             formatted_template = template.format(**float_kwargs)
             
             # Replace '.' with ',' in the final formatted string for German
             formatted_template = formatted_template.replace('.', ',')
-            
-            # Debug: Show the final formatted string
-            # print(f"Formatted template: {formatted_template}")
             
             return formatted_template
     
