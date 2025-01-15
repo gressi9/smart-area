@@ -4,7 +4,7 @@ Created on Fri Sep 20 14:09:52 2024
 
 @author: gresshlu
 """
-from typing import Dict, Union
+from typing import Dict, Union, List, Optional
 import locale
 from helper import Helper
 
@@ -12,15 +12,13 @@ class Translate(Helper):
     translations: Dict[str, Dict[str, Dict[str, str]]] = {
         'en': {
             'cluster': {
-                'ylabel': """mean suitability 
-                score of landscape""",
+                'ylabel': "mean suitability of landscape",
                 'xlabel': 'landscape service',
                 'ax_title': 'Cluster {cluster_name} (n={n_counts})',
-                'legend_1': 'Mean',
-                'legend_2': 'Mean wind',
-                'legend_3': 'Mean PV',
-                'suptitle': """Clusters of stakeholder perspectives (n={samplesize}) on the suitability
-                of landscapes for renewable energies in the {region} region"""
+                'legend_1': 'Group mean',
+                'legend_2': 'Wind mean',
+                'legend_3': 'PV mean',
+                'suptitle': "{region} region"
             },
             'plot_landscape': {
                 'xlabel': 'suitability score of landscape service for renewable energies',
@@ -30,13 +28,12 @@ class Translate(Helper):
             'map': {
                 'county': 'County boundaries',
                 'exc': 'Excluded areas',
-                'wind zones': 'Wind energy suitability zones',
+                'wind zones': 'Designated wind areas',
                 'wea': 'Wind turbines',
-                'colorbar': 'mean suitability score of landscape'
+                'colorbar': 'mean suitability of landscape'
             },
             'map_all': {
-                'title': """Stakeholder perspectives (n={samplesize}) on the suitability 
-                of landscapes for {energy_name} in the {region} region"""
+                'title': """Stakeholder perspectives (n={samplesize}) on the suitability\nof landscapes for {energy_name}\nin the {region} region"""
                 + "\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             'map_id': {
@@ -126,7 +123,7 @@ class Translate(Helper):
     
     translations_field: Dict[str, str] = {
         'Bürgerinitiative': "citizens' initiative",
-        'Wirtschaftsverband': 'trade association',
+        'Wirtschaftsverband': 'industry body',
         'Bürgermeister': 'mayors',
         'Wasserwirtschaft': 'water management',
         'Natur- und Artenschutz': 'nature and species conservation',
@@ -180,9 +177,6 @@ class Translate(Helper):
         super().__init__(filepaths)
 
     def translate(self, label_set: str, key: str, **kwargs: Union[str, int, float]) -> str:
-        """
-        Retrieve the translation template and replace placeholders with actual values.
-        """
         template = self.translations[self.language][label_set][key]
     
         # Debug: Check the initial kwargs
@@ -216,7 +210,7 @@ class Translate(Helper):
         else:
             # For English or other languages, just format as usual
             return template.format(**kwargs)
-        
+      
     def set_language(self, language: str) -> None:
         if language in self.translations:
             self.language = language
