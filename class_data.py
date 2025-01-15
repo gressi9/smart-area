@@ -430,8 +430,24 @@ class Data(LQ):
                 "p_value": p_value
             }
             return pd.DataFrame([results])
+        
+    def shapiro_test(self):
+        results = []
+        df =  self.get_clean_data_landscapes("wide")
+        print(df.columns)
+        for col in df.columns:
+            data = df[col]
+            w, p_value = shapiro(data, nan_policy="omit")
+            results.append(
+                {"landscape": col,
+                 "region": self.short,
+                 "w-statistic": w,
+                 "p-value": p_value.round(4)}
+            )
+        
+        return pd.DataFrame(results)
                 
-    def boxplot_landscapes(self):
+    def boxplot_landscapes(self, save: bool = False):
         # Determine the other region based on self.short
         other_region = lauspree if self.short == "ingo" else ingo
         
