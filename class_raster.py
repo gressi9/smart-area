@@ -82,7 +82,7 @@ class Raster(Cluster):
         
         return out_arr
         
-    def rasterize(self, group: str, raster_to_create: List[str] = None, energy_to_create: List[str] = None, id_to_create: List[str] = None, slice_name: str = 'landscapes', save: bool = False, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+    def rasterize(self, group: str, landscape_to_create: List[str] = None, energy_to_create: List[str] = None, id_to_create: List[str] = None, slice_name: str = 'landscapes', save: bool = False, plotter: bool = True, silent: bool = False, overwrite: bool = False, overwrite_all: bool = False) -> None:
         valid_groups = ['landscapes', 'id']
         if group not in valid_groups:
             raise ValueError(f"Invalid value for energy: {group}.\n\nExpected one of {valid_groups}")
@@ -91,14 +91,14 @@ class Raster(Cluster):
         grouped_means = self.gis_means(group, slice_name)
         id_list = grouped_means.index.get_level_values('ID').unique().tolist() if grouped_means.index.nlevels == 3 else []
             
-        if raster_to_create and not set(raster_to_create).issubset(self.valid_ls_survey):
-            invalid_rasters = [raster for raster in raster_to_create if raster not in self.valid_ls_survey]
+        if landscape_to_create and not set(landscape_to_create).issubset(self.valid_ls_survey):
+            invalid_rasters = [raster for raster in landscape_to_create if raster not in self.valid_ls_survey]
             raise ValueError(f"Invalid raster(s): {', '.join(invalid_rasters)}. Valid rasters are: {', '.join(self.valid_ls_survey)}.")
                 
         for landscape in self.valid_ls_survey:
-            # If `raster_to_create` is None, process all raster
-            # Otherwise, process only the raster in `raster_to_create`
-            if raster_to_create and landscape not in raster_to_create:
+            # If `landscape_to_create` is None, process all raster
+            # Otherwise, process only the raster in `landscape_to_create`
+            if landscape_to_create and landscape not in landscape_to_create:
                 continue
             
             for energy in self.energy:
@@ -127,8 +127,10 @@ class Raster(Cluster):
                     
                     # actually creating file from here
                     start_time = time.perf_counter()
-                    self.create_ls(shapes_to_create=[landscape], save=True, plotter=False, silent=True, overwrite=overwrite)
+                    self.create_ls(shapes_to_create=[landscape], save=True, plotter=False, silent=True, overwrite=overwrite_all)
                     gdf = gpd.read_file(f"{self.outpaths['ls']}{landscape}.shp")
+                    if landscape == "TIF":
+                        gdf = gdf[~gdf["AREA_CODE"].isin([2510, 2511, 2512, 2513, 2519])]
                     if gdf.crs != self.crs:
                         gdf = gdf.to_crs(self.crs)
         
@@ -143,7 +145,7 @@ class Raster(Cluster):
                             self.check_existing_directory(out_fn)
                         gdf.to_file(shape_fn, driver='ESRI Shapefile', mode='w')
                         
-                        aoi = gpd.read_file(f"{self.filepaths['aoi']}")  # Load aoi shapefile fo raster creating/saving
+                        aoi = gpd.read_file(f"{self.filepaths['aoi']}")  # Load aoi shapefile for raster creating/saving
                         raster = self.create_raster(gdf, save_fn, aoi, 100, self.crs)
                     if plotter:
                         self.quick_plot('raster', raster, plot_title)
@@ -152,7 +154,7 @@ class Raster(Cluster):
         end_time = time.perf_counter()    
         print(f'+++ rasterize for {group} in region {self.region} completed in {end_time - start_time:0.2f} seconds +++')
     
-    def raster_mean(self, group: str, energy_to_create: List[str] = None, id_to_create: List[str] = None, slice_name: str = 'landscapes', save: bool = False, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+    def raster_mean(self, group: str, energy_to_create: List[str] = None, id_to_create: List[str] = None, slice_name: str = 'landscapes', save: bool = False, plotter: bool = True, silent: bool = False, overwrite: bool = False, overwrite_all: bool = False) -> None:
         start_time = time.perf_counter()
         valid_groups = ['landscapes', 'id']
         if group not in valid_groups:
@@ -184,8 +186,8 @@ class Raster(Cluster):
                 
                 # actually creating file from here
                 start_time_loop = time.perf_counter()
-                if overwrite:
-                    self.rasterize(group=group, save=True, plotter=False, silent=True, overwrite=overwrite)
+                if overwrite_all:
+                    self.rasterize(group=group, save=True, plotter=False, silent=True, overwrite=overwrite_all)
                 check, missing = self.check_substring_list(self.valid_ls_survey, paths_list)
                 if not check:
                     self.rasterize(group=group, raster_to_create=missing, energy_to_create=[energy], save=True, silent=True, plotter=False)
@@ -239,11 +241,11 @@ class Raster(Cluster):
                     # actually creating file from here
                     start_time_loop = time.perf_counter()
                     paths_list = [k for k in paths_list if energy in k and f"_ID{i}_" in k]
-                    if overwrite:
-                        self.rasterize(group=group, save=True, plotter=False, silent=True, overwrite=overwrite)
+                    if overwrite_all:
+                        self.rasterize(group=group, save=True, plotter=False, silent=True, overwrite=overwrite_all)
                     check, missing = self.check_substring_list(self.valid_ls_survey, paths_list)
                     if not check:
-                        self.rasterize(group=group, raster_to_create=missing, energy_to_create=[energy],id_to_create=[i], save=True, silent=True, plotter=False)
+                        self.rasterize(group=group, landscape_to_create=missing, energy_to_create=[energy],id_to_create=[i], save=True, silent=True, plotter=False)
                         paths_list = [k for k in glob.glob(raster_dir) if energy in k and f"_ID{i}_" in k]
                         
                     rasters = [rio.open(path).read(1) for path in paths_list if energy in path and f"_ID{i}_" in path]
@@ -265,7 +267,7 @@ class Raster(Cluster):
         end_time = time.perf_counter()    
         print(f'+++ raster mean for {group} in region {self.region} completed in {end_time - start_time:0.2f} seconds +++')
         
-    def raster_mean_subset_by_id(self, data: str, column: str = None, linkage: str = 'ward', subset_to_create: List[str] = None, energy_to_create: List[str] = None, slice_name: str = 'landscapes', save: bool = False, plotter: bool = True, silent: bool = False, overwrite: bool = False) -> None:
+    def raster_mean_subset_by_id(self, data: str, column: str = None, linkage: str = 'ward', subset_to_create: List[str] = None, energy_to_create: List[str] = None, slice_name: str = 'landscapes', save: bool = False, plotter: bool = True, silent: bool = False, overwrite: bool = False, overwrite_all: bool = False) -> None:
         valid_data = ['cluster', 'columns']
         if data not in valid_data:
             raise ValueError (f"Invalid value for 'data': {data}.\n\nExpected one of {valid_data}")
@@ -324,8 +326,8 @@ class Raster(Cluster):
                 
                 # actually creating file from here
                 start_time_loop = time.perf_counter()
-                if overwrite:
-                    self.raster_mean(group='id', save=True, plotter=False, silent=True, overwrite=overwrite)
+                if overwrite_all:
+                    self.raster_mean(group='id', save=True, plotter=False, silent=True, overwrite=overwrite_all)
                 check_list = ["_ID" + k + "_" for k in id_lists[subsets.index(subset)]]
                 check, missing = self.check_substring_list(check_list, paths_list)
                 missing = [re.sub(r"_ID(\d+)_", r"\1", k) for k in missing]
@@ -393,3 +395,12 @@ ingo = Raster(
     crs = 'epsg:25832',
     outpaths = outpaths_ingo
     )
+
+# lauspree.rasterize("id", ["TIF"], save=True, overwrite=True)
+# ingo.rasterize("id", ["TIF"], save=True, overwrite=True)
+
+# lauspree.raster_mean("id", save=True, overwrite=True)
+# ingo.raster_mean("id", save=True, overwrite=True)
+
+# ingo.raster_mean_subset_by_id("columns", "field", subset_to_create='Natur- und Artenschutz', save=True, overwrite=True)
+# lauspree.raster_mean_subset_by_id("columns", "field", subset_to_create='Natur- und Artenschutz', save=True, overwrite=True)
