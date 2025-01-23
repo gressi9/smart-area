@@ -273,7 +273,7 @@ class Cluster(Data):
                 print(f"Share of counts by column '{column}' for Cluster {cluster_id} in {self.region}:\n{share}\n")
                 print('----------------------------------------------------')           
             
-    def cluster_plot_2(self, other_region = None, language: str = 'en', save: bool = False) -> None:       
+    def cluster_plot(self, other_region = None, language: str = 'en', save: bool = False) -> None:       
         self.set_language(language)
         other_region = lauspree if self.short == "ingo" else ingo
         self.cluster_means()
@@ -310,8 +310,8 @@ class Cluster(Data):
         # Letter enumeration for titles
         titles = iter(string.ascii_uppercase)
                 
-        for i, (region_name, df) in enumerate(data.items()):
-            for j, cluster in enumerate([df[0], df[1]]): # Iterate over clusters for each region
+        for i, (region_name, df) in enumerate(data.items()): # Iterate over subplots with i = 0, 1
+            for j, cluster in enumerate([df[0], df[1]]): # Iterate over clusters for each region with j = 0, 1
                 cluster = cluster.reindex(self.order_questions_ls)
                 # count information for title
                 n_counts = cluster_count[region_name][j]  # Adjust to use the correct cluster index
