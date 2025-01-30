@@ -235,7 +235,9 @@ ingo = Maps_restriction(
     outpaths = outpaths_ingo
     )
 
-ingo.dissolve_shp(energy='pv', restriction='res', silent=True)
+ingo.dissolve_shp(energy='wind', restriction='res')
 # ingo.create_full_restriction_map('wind')
 # ingo.overlay_shapes_restriction(energy='pv', restriction='free', save=True, silent=True)
 # ingo.merge_full_restriction_map(energy='wind', save=True)
+
+lauspree.dissolve_shp(energy='wind', restriction='res')

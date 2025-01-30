@@ -108,7 +108,7 @@ class Data(LQ):
         'PV8_SQ003': 'regulation of\nthe water cycle'
     }
     
-    pairwise_dict: Dict[str, str] = {
+    pairwise_dict: Dict[str, str] = { 
         'W3_SQ001': 'rtl_wind',
         'W3_SQ002': 'las_wind',
         'W4_SQ001': 'agr_wind',
@@ -681,8 +681,3 @@ ingo = Data(
     crs = 'epsg:25832',
     outpaths = outpaths_ingo
     )
-
-
-# ingo.boxplot_landscapes(save=True)
-# ingo.create_lq_text_table_plot(save=True)
-# ingo.create_statistics_table(save=False)
