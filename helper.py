@@ -124,19 +124,19 @@ class Helper:
 
     def quick_plot(
         self,
-        type: str,
-        file: Any,
-        title: str,
-        cmap: str = None,
-        color_shape: bool = False,
-        ax=None,
-        exc: bool = False,
-    ):
+        type: str,  # The type of plot, either "shape" or "raster"
+        file: Any,  #  The file to be plotted, which can be a GeoDataFrame for shapes or a NumPy array for rasters
+        title: str,  # The title of the plot
+        cmap: Optional[str] = None,  # The colormap to be used for rasters
+        color_shape: bool = False,  # Whether to color the shapes based on their status
+        ax: Optional[plt.Axes] = None,  # The matplotlib axes to plot on, optional
+        texc: bool = False,  # Whether to plot the excluded area shape
+    ) -> None:
         if type == "shape":
             fig, ax = plt.subplots(figsize=(12, 8)) if ax is None else (None, ax)
-            if exc:
-                exc_shape = gpd.read_file(self.filepaths["exc"])
-                exc_shape.plot(ax=ax, color="grey", lw=0)
+            if texc:
+                texc_shape = gpd.read_file(self.filepaths["texc"])
+                texc_shape.plot(ax=ax, color="grey", lw=0)
             if color_shape:
                 color_map = {
                     "excluded": "red",
@@ -156,3 +156,39 @@ class Helper:
                 + f"\nmin={np.nanmin(file).astype(float).round(2)}, max={np.nanmax(file).astype(float).round(2)}"
             )
             show(file, cmap=cmap)
+
+    def create_raster(
+        self,
+        gdf: gpd.GeoDataFrame,
+        raster_fn: str,
+        aoi: gpd.GeoSeries,
+        res: int,
+        crs: str,
+    ) -> np.ndarray:
+        xmin, ymin, xmax, ymax = (
+            aoi.total_bounds
+        )  # get maximum outer bounds of region from aoi shapefile
+        w = (xmax - xmin) // res
+        h = (ymax - ymin) // res
+
+        out_meta = {
+            "driver": "GTiff",
+            "dtype": "float32",
+            "height": h,
+            "width": w,
+            "nodata": np.nan,
+            "count": 1,
+            "crs": crs,
+            "transform": transform.from_bounds(xmin, ymin, xmax, ymax, w, h),
+            "compress": "lzw",
+        }
+
+        with rio.open(raster_fn, "w+", **out_meta) as out:
+            out_arr = out.read(1)
+            shapes = ((geom, value) for geom, value in zip(gdf.geometry, gdf.val_mean))
+            burned = features.rasterize(
+                shapes=shapes, fill=0, out=out_arr, transform=out.transform
+            )
+            out.write_band(1, burned)
+
+        return out_arr
