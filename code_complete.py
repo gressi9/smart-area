@@ -3359,9 +3359,6 @@ class CodeComplete(Helper):
         self,
         energy: str,
         restriction: str,
-        shp_exc: gpd.GeoDataFrame = None,
-        shp_res: gpd.GeoDataFrame = None,
-        shp_free: gpd.GeoDataFrame = None,
         save: bool = False,
         plotter: bool = True,
         silent: bool = False,
@@ -3380,15 +3377,14 @@ class CodeComplete(Helper):
         # actually creating file from here
         start_time = time.perf_counter()
         # load shapefiles for overlay operations
-        if shp_exc is None:
-            shp_exc = self.dissolve_shp(
-                energy,
-                "exc",
-                save=True,
-                plotter=False,
-                silent=True,
-                overwrite=overwrite_all,
-            )
+        shp_exc = self.dissolve_shp(
+            energy,
+            "exc",
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )
         texc = gpd.read_file(f"{self.filepaths['texc']}").dissolve()[["geometry"]]
 
         if restriction == "exc":
@@ -3396,37 +3392,34 @@ class CodeComplete(Helper):
                 "exc": [shp_exc, texc],
             }
         elif restriction == "res":
-            if shp_res is None:
-                shp_res = self.dissolve_shp(
-                    energy,
-                    "res",
-                    save=True,
-                    plotter=False,
-                    silent=True,
-                    overwrite=overwrite_all,
-                )
+            shp_res = self.dissolve_shp(
+                energy,
+                "res",
+                save=True,
+                plotter=False,
+                silent=True,
+                overwrite=overwrite_all,
+            )
             layers_dict = {
                 "res": [shp_res, shp_exc, texc],
             }
         elif restriction == "free":
-            if shp_res is None:
-                shp_res = self.dissolve_shp(
-                    energy,
-                    "res",
-                    save=True,
-                    plotter=False,
-                    silent=True,
-                    overwrite=overwrite_all,
-                )
-            if shp_free is None:
-                shp_free = self.dissolve_shp(
-                    energy,
-                    "free",
-                    save=True,
-                    plotter=False,
-                    silent=True,
-                    overwrite=overwrite_all,
-                )
+            shp_res = self.dissolve_shp(
+                energy,
+                "res",
+                save=True,
+                plotter=False,
+                silent=True,
+                overwrite=overwrite_all,
+            )
+            shp_free = self.dissolve_shp(
+                energy,
+                "free",
+                save=True,
+                plotter=False,
+                silent=True,
+                overwrite=overwrite_all,
+            )
             layers_dict = {
                 "free": [shp_free, shp_exc, shp_res, texc],
             }
@@ -3475,40 +3468,11 @@ class CodeComplete(Helper):
             "free": "potentially free",
         }
 
-        # Precompute shapefiles
-        shp_exc = self.dissolve_shp(
-            energy,
-            "exc",
-            save=True,
-            plotter=False,
-            silent=True,
-            overwrite=overwrite_all,
-        )
-        shp_res = self.dissolve_shp(
-            energy,
-            "res",
-            save=True,
-            plotter=False,
-            silent=True,
-            overwrite=overwrite_all,
-        )
-        shp_free = self.dissolve_shp(
-            energy,
-            "free",
-            save=True,
-            plotter=False,
-            silent=True,
-            overwrite=overwrite_all,
-        )
-
         shp_list = []
         for restriction, status in restrictions.items():
             shp = self.overlay_shapes_restriction(
                 energy,
                 restriction=restriction,
-                shp_exc=shp_exc,
-                shp_res=shp_res,
-                shp_free=shp_free,
                 save=True,
                 plotter=False,
                 silent=True,
@@ -3672,3 +3636,12 @@ lauspree = CodeComplete(
 # ingo.boxplot_landscapes(fig_nr=6, language="de", save=False)
 # lauspree.merge_full_restriction_map("wind", save=True, plotter=True, silent=True, overwrite=True, overwrite_all=False)
 # lauspree.overlay_shapes_restriction("wind", "res", overwrite=True, save=True)
+ingo.overlay_shapes_restriction(
+    "wind",
+    "exc",
+    save=True,
+    plotter=True,
+    silent=True,
+    overwrite=True,
+    overwrite_all=False,
+)
