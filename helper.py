@@ -1,16 +1,18 @@
 import os
 import sys
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional, Tuple
 
 from matplotlib import pyplot as plt
-import geopandas as gpd
-from rasterio.plot import show
 import numpy as np
+import geopandas as gpd
+import rasterio as rio
+from rasterio import features, transform
+from rasterio.plot import show
 
 
 class Helper:
-    def __init__(self, filepaths: Dict[str, str]):
-        self.filepaths = filepaths
+    def __init__(self):
+        pass
 
     def query_yes_no1(self, question: str):
         valid = {
@@ -24,7 +26,7 @@ class Helper:
             "No": False,
             "N": False,
         }
-        prompt = " [y/n] "
+        prompt = "[y/n]"
 
         while True:
             print(question + prompt)
@@ -34,12 +36,20 @@ class Helper:
             else:
                 print("Please respond with 'yes' or 'no' " "(or 'y' or 'n').\n")
 
-    def check_existing_directory(self, filepath: str) -> None:
+    def check_existing_directory(
+        self,
+        filepath: str,
+    ) -> None:
         directory = os.path.dirname(filepath)
         if not os.path.exists(directory):
             os.makedirs(directory)
 
-    def overwrite_check(self, filepath: str, silent: bool, overwrite: bool) -> bool:
+    def overwrite_check(
+        self,
+        filepath: str,
+        silent: bool,
+        overwrite: bool,
+    ) -> bool:
         if not overwrite and os.path.isfile(filepath):
             if silent:
                 print(f"Loading existing file {filepath.split('/')[-1]}...")
@@ -75,8 +85,14 @@ class Helper:
         return True
 
     def check_substring_list(
-        self, codes: List[str], paths: List[str], verbose: bool = True
-    ):
+        self,
+        codes: List[str],  # A list of strings representing the codes to check
+        paths: List[str],  # A list of strings representing the paths to check against
+        verbose: bool = True,  # A boolean flag to enable verbose output, default is True
+    ) -> Tuple[
+        bool, List[str]
+    ]:  # The function returns a tuple containing a boolean and a list of strings. The boolean indicates if all codes are present exactly once, and the list contains any missing codes.
+
         # handle empty codes list
         if not codes:
             if verbose:
