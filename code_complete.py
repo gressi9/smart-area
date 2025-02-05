@@ -5,16 +5,40 @@ Created on Thu Jan 23 14:48:52 2025
 @author: gresshlu
 """
 
+from collections import Counter, defaultdict
 import glob
 import locale
+import re
+import string
 import time
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Literal, Optional, Set, Tuple, Union
 
+import matplotlib as mpl
+from matplotlib import pyplot as plt
+from matplotlib.lines import Line2D
+import matplotlib.image as img
+import matplotlib.patheffects as path_effects
+import matplotlib.lines as mlines
 import pandas as pd
 import numpy as np
 import geopandas as gpd
+import seaborn as sns
+import scipy.cluster.hierarchy as shc
+import rasterio as rio
+
+from scipy.stats import mannwhitneyu, wilcoxon, friedmanchisquare, shapiro
+from plottable import Table, ColDef
+from sklearn.cluster import AgglomerativeClustering
+from sklearn.decomposition import PCA
+from sklearn.impute import KNNImputer
+from textwrap import wrap
+from rasterio.plot import plotting_extent
+from mpl_toolkits.axes_grid1.inset_locator import inset_axes
+from matplotlib_scalebar.scalebar import ScaleBar
 
 from helper import Helper
+
+sns.set_style("whitegrid", {"axes.grid": True})
 
 
 class CodeComplete(Helper):
@@ -25,6 +49,7 @@ class CodeComplete(Helper):
         region: str,
         short: str,
         crs: str,
+        crs_name: str,
         outpaths: Dict[str, str],
         slices: Optional[Dict[str, np.ndarray]] = None,
     ):
@@ -33,17 +58,34 @@ class CodeComplete(Helper):
         self.region = region  # Full name of the region
         self.short = short  # Short name for the region
         self.crs = crs  # Coordinate Reference System
+        self.crs_name = crs_name  # Name of the Coordinate Reference System
         self.outpaths = outpaths  # Output filepaths for the region
         self.slices = slices or self.slices  # Slices for the region
 
-        # Load the Excel data once in the constructor and fill the columns
+        # Load the data once in the constructor
         self.lq_df = self.read_xlsx()
         self.fill_columns()  # fills empty rows with the previous row's values
 
-        # Initialize lists for valid inputs once
-        self.valid_ls = [*self.lq_df["LS_TEXT"].unique()]
-        self.valid_lq = [*self.lq_df["LQ_TEXT"].unique()]
-        self.valid_ac = [*self.lq_df["AREA_CODE"].unique()]
+        self.df_survey = self.read_csv()
+
+        # Initialize valid inputs for survey data
+        self.valid_categories = self.df_survey["category"].unique()
+        self.valid_fields = self.df_survey["field"].unique()
+        self.valid_ids = self.df_survey.index.get_level_values(0).unique().tolist()
+        self.valid_clusters = np.unique(self.clustering()).tolist()
+
+        # Initialize lists for valid inputs of landscape data
+        self.valid_ls = self.lq_df["LS_TEXT"].unique()
+        self.valid_lq = self.lq_df["LQ_TEXT"].unique()
+        self.valid_ac = self.lq_df["AREA_CODE"].unique()
+
+        self.valid_ls_survey = [
+            x for x in self.valid_ls if x not in ["MIL", "TEX"]
+        ]  # list where 'MIL' and 'TEX' are removed for the survey data
+
+        self.valid_columns: List[str] = [
+            k for k in self.attributes_dict.values() if "ID" not in k
+        ]
 
         # Initialize dicts once
         self.cc_dict = self.get_color_codes()
@@ -59,16 +101,54 @@ class CodeComplete(Helper):
         # Create the LQ dictionary once
         self.lq_dict = self.create_lq_dict()
 
+        self.area_codes_restriction = self.get_area_codes_restriction()
+        self.key_list_restrictions = [
+            *self.area_codes_restriction[self.energy[0]].keys()
+        ]
+
     ###CLASS VARIABLES###
 
     dpi: int = 1200
     energy: List[str] = ["wind", "pv"]
+    color_wind: str = "#1B58E9"  # blue color for wind
+    color_pv: str = "#E9AC1A"  # orange color for pv
+
+    cmap_raster: str = "RdYlGn"  # colormap for raster plots
+    fp_north_arrow: str = "X:/SmartArea/python/gis_source/north_arrow.png"
+    fp_shape_ger: str = "X:/SmartArea/python/gis_source/ger.shp"
+
+    @property
+    def samplesize(self) -> int:
+        """Returns the number of rows in the survey DataFrame."""
+        return len(self.df_survey) if self.df_survey is not None else 0
+
+    ##FONTSIZES###
+
+    fontsizes_cluster: Dict[str, int] = {
+        "title": 10,
+        "suptitle": 11,
+        "yticks": 9,
+        "ylabel": 9,
+        "legend": 9,
+    }
+
+    fontsizes_map: Dict[str, int] = {
+        "title": 20,
+        "suptitle": 22,
+        "legend": 16,
+        "colorbar_ticks": 16,
+        "colorbar_label": 16,
+        "scalebar": 16,
+        "crs_annotate": 9,
+        "city_labels": 16,
+    }
 
     ###TRANSLATE###
 
     translations: Dict[str, Dict[str, Dict[str, str]]] = {
         "en": {
-            "cluster": {
+            "figure": {"fig_title": "Figure"},
+            "cluster_plot": {
                 "ylabel": "mean suitability of landscape",
                 "xlabel": "landscape service",
                 "ax_title": "Cluster {cluster_name} (n={n_counts})",
@@ -77,20 +157,28 @@ class CodeComplete(Helper):
                 "legend_3": "PV mean",
                 "suptitle": "{region} region",
             },
-            "plot_landscape": {
-                "xlabel": "suitability score of landscape service for renewable energies",
-                "title": """Distribution of stakeholder perspectives (n={samplesize}) on the suitability 
-                of landscapes for renewable energies in the {region} region""",
+            "boxplot": {
+                "mean": "Mean",
+                "median": "Median",
+                "ylabel": "suitability of landscape",
             },
-            "map": {
+            "map_general": {
                 "county": "County boundaries",
-                "exc": "Excluded areas",
+                "texc": "Excluded areas",
                 "wind zones": "Designated wind areas",
                 "wea": "Wind turbines",
                 "colorbar": "mean suitability of landscape",
+                "landscape": "Landscape",
+                "category": "Category",
+                "field": "Field",
             },
             "map_all": {
                 "title": """Stakeholder perspectives (n={samplesize}) on the suitability\nof landscapes for {energy_name}\nin the {region} region"""
+                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+            },
+            "map_landscapes_survey": {
+                "title": """Stakeholder perspectives (n={samplesize}) on the suitability\nof landscape 
+                '{landscape_name}' for {energy_name}\nin the {region} region"""
                 + "\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_id": {
@@ -118,7 +206,8 @@ class CodeComplete(Helper):
             },
         },
         "de": {
-            "cluster": {
+            "figure": {"fig_title": "Abbildung"},
+            "cluster_plot": {
                 "ylabel": """mittlerer Eignungswert 
                 der Landschaft""",
                 "xlabel": "Landschaftsleistung",
@@ -129,21 +218,29 @@ class CodeComplete(Helper):
                 "suptitle": """Cluster der Akteursperspektiven (n={samplesize}) zur Eignung 
                 von Landschaften für erneuerbare Energien in der Region {region}""",
             },
-            "plot_landscape": {
-                "xlabel": "Eignungswert der Landschaftsleistung für erneuerbare Energien",
-                "title": """Häufigkeitsverteilung der Akteursperspektiven (n={samplesize}) zur Eignung
-                von Landschaften für erneuerbare Energien in der Region {region}""",
+            "boxplot": {
+                "mean": "Mittelwert",
+                "median": "Median",
+                "ylabel": "Eignungswert der Landschaft",
             },
-            "map": {
+            "map_general": {
                 "county": "Landkreisgrenzen",
-                "exc": "Ausschlussflächen",
+                "texc": "Ausschlussflächen",
                 "wind zones": "Windenergieeignungsgebiete",
                 "wea": "Windenergieanlagen",
                 "colorbar": "mittlerer Eignungswert der Landschaft",
+                "landscape": "Landschaft",
+                "category": "Kategorie",
+                "field": "Feld",
             },
             "map_all": {
                 "title": """Akteursperspektiven (n={samplesize}) zur Eignung von 
                 Landschaften für {energy_name} in der Region {region}"""
+                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+            },
+            "map_landscapes_survey": {
+                "title": """Akteursperspektiven (n={samplesize}) zur Eignung von
+                Landschaft '{landscape_name}' für {energy_name} in der Region {region}"""
                 + "\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_id": {
@@ -175,56 +272,110 @@ class CodeComplete(Helper):
             },
         },
     }
-    translations_field: Dict[str, str] = {
-        "Bürgerinitiative": "citizens' initiative",
-        "Wirtschaftsverband": "industry body",
-        "Bürgermeister": "mayors",
-        "Wasserwirtschaft": "water management",
-        "Natur- und Artenschutz": "nature and species conservation",
-        "Landwirtschaft": "agriculture",
-        "Sportverein": "sports club",
-        "Landschaftspflege": "landscape conservation",
-        "Regionalmanagement": "regionalmanagement",
-        "Umwelt- und Klimaschutz": "environmental and climate protection",
-        "Windenergie": "wind energy associations",
-        "Projektentwicklung": "project development",
-        "Fraktionssprecher Energie": "spokesman for energy of a parliamentary group",
-        "Denkmalschutz": "monument protection",
-        "Tourismus": "tourism",
-        "Agrargenossenschaft": "agricultural co-operatives",
-        "Forstwirtschaft": "forestry",
-        "Wirtschaftsförderung": "economic promotion",
-        "Energieversorgung": "energy suppliers",
-        "Regionalsprecher": "regional spokesperson",
-        "Bauleitplanung": "land use planning",
-        "Energiegenossenschaft": "energy co-operatives",
-        "Energiewirtschaft": "energy industry",
-        "Solarenergie": "solar energy associations",
-    }
 
-    translations_category: Dict[str, str] = {
-        "Zivilgesellschaft": "civil society",
-        "Interessenvertretung": "interest groups",
-        "Kommunalpolitik": "local politics",
-        "Kommunalverwaltung": "municipal administration",
-        "Landesverwaltung": "state administration",
-        "Landespolitik": "state politics",
-        "Regionalpolitik": "regional politics",
-        "Wirtschaft": "economy",
-    }
-
-    translations_landscapes: Dict[str, str] = {
-        "provision of space for recreation,\ntourism, and leisure": "Bereitstellung von Raum\nfür Erholung, Tourismus und Freizeit",
-        "place of aesthetic\nlandscape perception": "Ort ästhetischer\nLandschaftswahrnehmung",
-        "agricultural land use": "Landwirtschaftliche Nutzung",
-        "forestal land use": "Forstwirtschaftliche Nutzung",
-        "extraction of\n(mineral) raw materials": "Gewinnung von\n(mineralischen) Rohstoffen",
-        "provision of mobility\nand infrastructure": "Bereitstellung von Mobilität\nund Infrastruktur",
-        "archive of the cultural history\nand architectural heritage": "Archiv der Kulturgeschichte\nund des baulichen Erbes",
-        "provision of\nsettlement areas": "Bereitstellung von\nSiedlungsflächen",
-        "ecological services": "Ökologische Leistungen",
-        "provision of habitats\nfor animal and plant species": "Bereitstellung von Lebensräumen\nfür Tier- und Pflanzenarten",
-        "regulation of\nthe water cycle": "Regulierung des\nWasserkreislaufes",
+    translations_columns: Dict[str, Dict[str, Dict[str, str]]] = {
+        "en": {
+            "category": {
+                "Zivilgesellschaft": "civil society",
+                "Interessenvertretung": "interest groups",
+                "Kommunalpolitik": "local politics",
+                "Kommunalverwaltung": "municipal administration",
+                "Landesverwaltung": "state administration",
+                "Landespolitik": "state politics",
+                "Regionalpolitik": "regional politics",
+                "Wirtschaft": "economy",
+            },
+            "field": {
+                "Bürgerinitiative": "citizens' initiative",
+                "Wirtschaftsverband": "industry body",
+                "Bürgermeister": "mayors",
+                "Wasserwirtschaft": "water management",
+                "Natur- und Artenschutz": "nature and species conservation",
+                "Landwirtschaft": "agriculture",
+                "Sportverein": "sports club",
+                "Landschaftspflege": "landscape conservation",
+                "Regionalmanagement": "regionalmanagement",
+                "Umwelt- und Klimaschutz": "environmental and climate protection",
+                "Windenergie": "wind energy associations",
+                "Projektentwicklung": "project development",
+                "Fraktionssprecher Energie": "spokesman for energy of a parliamentary group",
+                "Denkmalschutz": "monument protection",
+                "Tourismus": "tourism",
+                "Agrargenossenschaft": "agricultural co-operatives",
+                "Forstwirtschaft": "forestry",
+                "Wirtschaftsförderung": "economic promotion",
+                "Energieversorgung": "energy suppliers",
+                "Regionalsprecher": "regional spokesperson",
+                "Bauleitplanung": "land use planning",
+                "Energiegenossenschaft": "energy co-operatives",
+                "Energiewirtschaft": "energy industry",
+                "Solarenergie": "solar energy associations",
+            },
+            "landscapes": {
+                "RTL": "provision of space for recreation,\ntourism, and leisure",
+                "LAS": "place of aesthetic\nlandscape perception",
+                "AGR": "agricultural land use",
+                "FOR": "forestal land use",
+                "RAW": "extraction of\n(mineral) raw materials",
+                "TIF": "provision of mobility\nand infrastructure",
+                "HIS": "archive of the cultural history\nand architectural heritage",
+                "RES": "provision of\nsettlement areas",
+                "ECO": "ecological services",
+                "PRO": "provision of habitats\nfor animal and plant species",
+                "WAT": "regulation of\nthe water cycle",
+            },
+        },
+        "de": {
+            "category": {
+                "Zivilgesellschaft": "Zivilgesellschaft",
+                "Interessenvertretung": "Interessenvertretung",
+                "Kommunalpolitik": "Kommunalpolitik",
+                "Kommunalverwaltung": "Kommunalverwaltung",
+                "Landesverwaltung": "Landesverwaltung",
+                "Landespolitik": "Landespolitik",
+                "Regionalpolitik": "Regionalpolitik",
+                "Wirtschaft": "Wirtschaft",
+            },
+            "field": {
+                "Bürgerinitiative": "Bürgerinitiative",
+                "Wirtschaftsverband": "Wirtschaftsverband",
+                "Bürgermeister": "Bürgermeister",
+                "Wasserwirtschaft": "Wasserwirtschaft",
+                "Natur- und Artenschutz": "Natur- und Artenschutz",
+                "Landwirtschaft": "Landwirtschaft",
+                "Sportverein": "Sportverein",
+                "Landschaftspflege": "Landschaftspflege",
+                "Regionalmanagement": "Regionalmanagement",
+                "Umwelt- und Klimaschutz": "Umwelt- und Klimaschutz",
+                "Windenergie": "Windenergie",
+                "Projektentwicklung": "Projektentwicklung",
+                "Fraktionssprecher Energie": "Fraktionssprecher Energie",
+                "Denkmalschutz": "Denkmalschutz",
+                "Tourismus": "Tourismus",
+                "Agrargenossenschaft": "Agrargenossenschaft",
+                "Forstwirtschaft": "Forstwirtschaft",
+                "Wirtschaftsförderung": "Wirtschaftsförderung",
+                "Energieversorgung": "Energieversorgung",
+                "Regionalsprecher": "Regionalsprecher",
+                "Bauleitplanung": "Bauleitplanung",
+                "Energiegenossenschaft": "Energiegenossenschaft",
+                "Energiewirtschaft": "energy industry",
+                "Solarenergie": "solar energy associations",
+            },
+            "landscapes": {
+                "RTL": "Bereitstellung von Raum\nfür Erholung, Tourismus und Freizeit",
+                "LAS": "Ort ästhetischer\nLandschaftswahrnehmung",
+                "AGR": "Landwirtschaftliche Nutzung",
+                "FOR": "Forstwirtschaftliche Nutzung",
+                "RAW": "Gewinnung von\n(mineralischen) Rohstoffen",
+                "TIF": "Bereitstellung von Mobilität\nund Infrastruktur",
+                "HIS": "Archiv der Kulturgeschichte\nund des baulichen Erbes",
+                "RES": "Bereitstellung von\nSiedlungsflächen",
+                "ECO": "Ökologische Leistungen",
+                "PRO": "Bereitstellung von Lebensräumen\nfür Tier- und Pflanzenarten",
+                "WAT": "Regulierung des\nWasserkreislaufes",
+            },
+        },
     }
 
     ###DATA ANALYSIS###
@@ -317,7 +468,7 @@ class CodeComplete(Helper):
         "W3_SQ001": "rtl_wind",
         "W3_SQ002": "las_wind",
         "W4_SQ001": "agr_wind",
-        "W4_SQ002": "FOR_wind",
+        "W4_SQ002": "for_wind",
         "W4_SQ003": "raw_wind",
         "W4_SQ004": "tif_wind",
         "W4_SQ005": "his_wind",
@@ -328,7 +479,7 @@ class CodeComplete(Helper):
         "PV3_SQ001": "rtl_pv",
         "PV3_SQ002": "las_pv",
         "PV4_SQ001": "agr_pv",
-        "PV4_SQ002": "FOR_pv",
+        "PV4_SQ002": "for_pv",
         "PV4_SQ003": "raw_pv",
         "PV4_SQ004": "tif_pv",
         "PV4_SQ005": "his_pv",
@@ -463,7 +614,21 @@ class CodeComplete(Helper):
         "PV8_SQ003",
     ]
 
-    ###METHODS###
+    ###STATISTICAL ANALYSIS###
+
+    ###CLUSTER###
+
+    valid_linkage_methods: Set[str] = {
+        "single",
+        "complete",
+        "average",
+        "centroid",
+        "median",
+        "ward",
+        "weighted",
+    }
+
+    #####METHODS#####
 
     ###TRANSLATE###
 
@@ -863,18 +1028,2600 @@ class CodeComplete(Helper):
 
     ###DATA ANALYSIS###
 
-    valid_columns: List[str] = [k for k in attributes_dict.values() if "ID" not in k]
+    def read_csv(self) -> Optional[pd.DataFrame]:
+        """Reads the CSV file and processes it into a DataFrame."""
+        try:
+            df = pd.read_csv(
+                filepath_or_buffer=self.filepaths["csv"], sep=",", header=0, index_col=0
+            )
+            df.rename(columns=self.attributes_dict, inplace=True)
+            df.index.name = "ID"
+            return df
+        except Exception as e:
+            print(f"Error loading data: {e}")
+            return None
+
+    def get_count(
+        self,
+        column: str,
+        printer: bool = False,
+    ) -> Optional[pd.Series]:
+        """Returns the value counts for a specified column."""
+        if column not in self.valid_columns:
+            raise ValueError(
+                f"Invalid value for column: {column}.\n\nExpected one of {self.valid_columns}"
+            )
+        if self.df_survey is not None:
+            count = self.df_survey[column].value_counts()
+            if printer:
+                print(
+                    f"Value count for column '{column}' in region {self.region}:\n{count}"
+                )
+            return count
+        return None
+
+    def slice_data(
+        self,
+        slice_name: str,
+        printer: bool = False,
+    ) -> pd.DataFrame:
+        """Returns a sliced DataFrame based on the provided slice name."""
+        if slice_name not in self.slices:
+            raise ValueError(
+                f"Invalid value for slice_name: {slice_name}.\n\nExpected one of {list(self.slices.keys())}"
+            )
+        df_sliced = self.df_survey.iloc[:, self.slices[slice_name].tolist()].copy()
+        if printer:
+            print(
+                f"Sliced dataframe for slice '{slice_name}' in region {self.region}:\n{df_sliced}\n"
+            )
+        return df_sliced
+
+    def melt_data(
+        self,
+        slice_name: str,
+        printer: bool = False,
+    ) -> pd.DataFrame:
+        """Melts the data for the specified slice name."""
+        df_survey_sliced = self.slice_data(slice_name)
+        df_melted = pd.melt(
+            df_survey_sliced.reset_index(),
+            id_vars=[*self.attributes_dict.values()],
+            var_name=slice_name,
+            value_name="values",
+        )
+        df_melted["energy"] = np.where(
+            df_melted[slice_name].str.contains("W"),
+            "wind",
+            np.where(df_melted[slice_name].str.contains("PV"), "pv", ""),
+        )
+        df_melted[slice_name] = df_melted[slice_name].map(
+            getattr(self, slice_name + "_dict")
+        )
+        if printer:
+            print(
+                f"Melted dataframe for slice '{slice_name}' in region {self.region}:\n{df_melted}\n"
+            )
+        return df_melted
+
+    def melt_drop_na(
+        self,
+        slice_name: str,
+    ) -> pd.DataFrame:
+        """Melts the data and drops rows with NA values."""
+        df_melted = self.melt_data(slice_name)
+        return df_melted.dropna(subset=["values"])
+
+    def get_clean_data_landscapes(
+        self,
+        type: str,
+    ) -> pd.DataFrame:
+        if type == "wide":
+            return self.slice_data("landscapes").drop(
+                columns=[
+                    k for k in list(self.attributes_dict.values()) if "ID" not in k
+                ]
+            )
+        if type == "long":
+            df = self.melt_data("landscapes").drop(
+                columns=list(self.attributes_dict.values())
+            )
+            df["landscapes"] = df["landscapes"].replace(self.gis_dict)
+            return df
+
+    def subset_id(
+        self,
+        column: str,
+        printer: bool = False,
+    ) -> Dict[str, List[str]]:
+        """Returns a dictionary of IDs for each value in a specified column."""
+        if column not in self.valid_columns:
+            raise ValueError(
+                f"Invalid value for column: {column}.\n\nExpected one of {self.valid_columns}"
+            )
+
+        # Group by the specified column
+        grouped = self.df_survey.groupby(column)
+
+        # Create the subset_id_dict by using a dictionary comprehension
+        subset_id_dict = {
+            group_name: df.index.get_level_values("ID").unique().astype(str).tolist()
+            for group_name, df in grouped
+        }
+        if printer:
+            print(
+                f"ID dictionary for column '{column}' in region {self.region}:\n{subset_id_dict}\n"
+            )
+        return subset_id_dict
+
+    def subset_data_by_value(
+        self,
+        column: str,
+        subset_value: str,
+        slice_name: str,
+        printer: bool = False,
+    ) -> Union[pd.DataFrame, List[str]]:
+        """Returns a subset of data for a specific column and value, and a list of IDs."""
+        if column not in self.valid_columns:
+            raise ValueError(
+                f"Invalid value for column: {column}.\n\nExpected one of {self.valid_columns}"
+            )
+        valid_subset_values = self.df_survey[column].unique()
+        if subset_value not in valid_subset_values:
+            raise ValueError(
+                f"Invalid value for subset_value: {subset_value}.\n\nExpected one of {valid_subset_values}"
+            )
+
+        df_melted = self.melt_data(slice_name)
+        df_subset = df_melted[df_melted[column] == subset_value]
+        subset_id_list = df_subset["ID"].astype(str).unique().tolist()
+
+        if printer:
+            print(
+                f"Dataframe for {subset_value} in column '{column}' for region {self.region}:\n{df_subset}\n"
+            )
+            print(
+                f"ID list for {subset_value} in column '{column}': {subset_id_list}\n"
+            )
+        return df_subset, subset_id_list
+
+    ###STATISTICAL ANALYSIS###
+
+    def run_mann_whitney_u(
+        self,
+        series1: pd.Series,
+        series2: pd.Series,
+        alternative: str = "two-sided",
+    ) -> Dict[str, float]:
+        stat, p_value = mannwhitneyu(series1, series2, alternative=alternative)
+        # Format the p-value
+        if p_value < 0.0001:
+            p_value_formatted = "<0.0001"
+        else:
+            p_value_formatted = (
+                f"{p_value:.4f}"  # Round to four digits after the decimal
+            )
+        return {"U-statistic": stat, "P value": p_value_formatted}
+
+    def mann_whitney_u_test(
+        self,
+        other_region=None,
+        landscapes: List[str] = None,
+        compare_means: bool = False,
+    ) -> pd.DataFrame:
+        other_region = lauspree if self.short == "ingo" else ingo
+        # Slice and validate data
+        self_df = self.get_clean_data_landscapes(type="wide")
+        other_df = other_region.get_clean_data_landscapes(type="wide")
+        self_df.rename(columns=self.pairwise_dict, inplace=True)
+        other_df.rename(columns=self.pairwise_dict, inplace=True)
+        valid_columns = self_df.columns.tolist()
+
+        # Handle column validation
+        if landscapes is None:
+            landscapes = valid_columns
+        else:
+            invalid_columns = [col for col in landscapes if col not in valid_columns]
+            if invalid_columns:
+                raise ValueError(
+                    f"Invalid landscape(s): {', '.join(invalid_columns)}. Expected columns: {valid_columns}"
+                )
+
+        results = []
+
+        # Compare means if required
+        if compare_means:
+            for label, col_slice in {
+                "Overall suitability": slice(None),
+                "Wind suitability": slice(0, 11),
+                "PV suitability": slice(11, None),
+            }.items():
+                self_means = self_df.iloc[:, col_slice].mean(axis=1, skipna=True)
+                other_means = other_df.iloc[:, col_slice].mean(axis=1, skipna=True)
+                result = self.run_mann_whitney_u(self_means, other_means)
+                results.append(
+                    {
+                        "comparison": label,
+                        "region_1": self.region,
+                        "region_2": other_region.region,
+                        **result,
+                    }
+                )
+
+        # Compare specific landscapes
+        for landscape in landscapes:
+            self_values = self_df[landscape].dropna()
+            other_values = other_df[landscape].dropna()
+            result = self.run_mann_whitney_u(self_values, other_values)
+            results.append(
+                {
+                    "landscapes": f"{landscape.split("_")[0].upper()}",
+                    "energy": f"{landscape.split("_")[1]}",
+                    "region_1": self.region,
+                    "region_2": other_region.region,
+                    **result,
+                }
+            )
+
+        return pd.DataFrame(results)
+
+    def pairwise_comparison(
+        self,
+        energy: str = None,
+        landscapes: List[str] = None,
+    ) -> pd.DataFrame:
+        # Validate landscape columns
+        self_df = self.get_clean_data_landscapes(type="wide")
+        self_df.rename(columns=self.pairwise_dict, inplace=True)
+        valid_columns = self_df.columns.tolist()
+
+        # Handle column validation
+        if landscapes is None:
+            landscapes = valid_columns
+        else:
+            invalid_columns = [col for col in landscapes if col not in valid_columns]
+            if invalid_columns:
+                raise ValueError(
+                    f"Invalid landscape(s): {', '.join(invalid_columns)}. Expected columns: {valid_columns}"
+                )
+        if energy:
+            landscapes = [k for k in landscapes if energy in k]
+        if len(landscapes) < 2:
+            raise ValueError("At least two landscapes are required for comparison.")
+
+        # Extract data for the selected landscapes
+        data = self_df[landscapes].dropna()
+
+        if len(landscapes) == 2:
+            # Perform Wilcoxon signed-rank test
+            stat, p_value = wilcoxon(data[landscapes[0]], data[landscapes[1]])
+            results = {
+                "test": "Wilcoxon Signed-Rank",
+                "region": self.region,
+                "landscape 1": landscapes[0],
+                "landscape 2": landscapes[1],
+                "statistic": stat,
+                "p_value": p_value,
+            }
+            return pd.DataFrame([results])
+
+        elif len(landscapes) > 2:
+            # Perform Friedman test
+            stat, p_value = friedmanchisquare(*[data[col] for col in landscapes])
+            results = {
+                "test": "Friedman",
+                "region": self.region,
+                "landscapes": ", ".join(landscapes),
+                "statistic": stat,
+                "p_value": p_value,
+            }
+            return pd.DataFrame([results])
+
+    def shapiro_test(self) -> pd.DataFrame:
+        results = []
+        df = self.get_clean_data_landscapes("wide")
+        print(df.columns)
+        for col in df.columns:
+            data = df[col]
+            w, p_value = shapiro(data, nan_policy="omit")
+            results.append(
+                {
+                    "test": "Shapiro-Wilk",
+                    "landscape": col,
+                    "region": self.short,
+                    "w-statistic": w,
+                    "p-value": p_value.round(4),
+                }
+            )
+
+        return pd.DataFrame(results)
+
+    def boxplot_landscapes(
+        self,
+        fig_nr: int = 1,
+        language: str = "en",
+        save: bool = False,
+    ) -> None:
+        self.set_language(language)
+        # Determine the other region based on self.short
+        other_region = lauspree if self.short == "ingo" else ingo
+
+        # Fetch data for both regions
+        data = {
+            self.region: self.get_clean_data_landscapes(type="wide"),
+            other_region.region: other_region.get_clean_data_landscapes(type="wide"),
+        }
+
+        # Initialize plot
+        fig, axes = plt.subplots(2, 2, figsize=(10, 6), sharex=False, sharey=True)
+
+        # Adjust spacing between rows
+        plt.subplots_adjust(hspace=5)
+
+        # Letter enumeration for titles
+        titles = iter(string.ascii_uppercase)
+        title_pad = 5
+        fontsize = 10
+        tick_fontsize = 9
+
+        # Boxplot customization options
+        boxprops = dict(color="black", linewidth=1)
+        whiskerprops = dict(color="grey", linestyle="--", linewidth=0.75)
+        capprops = dict(color="black", linewidth=1)
+        medianprops = dict(color="red", linewidth=1)
+        flierprops = dict(marker="o", color="black", markersize=3, alpha=0.8)
+        meanprops = dict(color="blue", linestyle="--", linewidth=1)
+        patch_artist = False
+
+        # Iterate over the data and plot
+        for i, (region_name, df) in enumerate(data.items()):
+            # Separate into wind and PV data
+            landscapes_order = self.valid_ls_survey
+            df_wind = df.loc[:, df.columns.str.startswith("W")]
+            df_pv = df.loc[:, df.columns.str.startswith("PV")]
+
+            df_wind = df_wind.loc[:, self.wind_order_questions_ls]
+            df_pv = df_pv.loc[:, self.pv_order_questions_ls]
+
+            # Plot wind data
+            axes[i, 0].boxplot(
+                df_wind.dropna().values,
+                tick_labels=self.valid_ls_survey,
+                patch_artist=patch_artist,
+                boxprops=boxprops,
+                whiskerprops=whiskerprops,
+                capprops=capprops,
+                medianprops=medianprops,
+                flierprops=flierprops,
+                showmeans=True,
+                meanline=True,
+                meanprops=meanprops,
+            )
+
+            # Turn off the grid
+            axes[i, 0].grid(False)
+
+            # Ensure spines are visible
+            for spine in axes[i, 0].spines.values():
+                spine.set_visible(True)
+
+            axes[i, 0].set_title(
+                rf"$\mathbf{{{next(titles)}\ }}$" + f"{region_name} - Wind",
+                pad=title_pad,
+                fontsize=fontsize,
+                loc="left",
+            )
+            axes[i, 0].tick_params(axis="x", labelsize=tick_fontsize, direction="in")
+            axes[i, 0].tick_params(axis="y", labelsize=tick_fontsize, direction="in")
+            axes[i, 0].set_ylabel(
+                self.translations[self.language]["boxplot"]["ylabel"],
+                fontsize=tick_fontsize,
+            )
+
+            # Plot PV data
+            axes[i, 1].boxplot(
+                df_pv.dropna().values,
+                tick_labels=self.valid_ls_survey,
+                patch_artist=patch_artist,
+                boxprops=boxprops,
+                whiskerprops=whiskerprops,
+                capprops=capprops,
+                medianprops=medianprops,
+                flierprops=flierprops,
+                showmeans=True,
+                meanline=True,
+                meanprops=meanprops,
+            )
+            # Turn off the grid
+            axes[i, 1].grid(False)
+
+            # Ensure spines are visible
+            for spine in axes[i, 1].spines.values():
+                spine.set_visible(True)
+
+            axes[i, 1].set_title(
+                rf"$\mathbf{{{next(titles)}\ }}$" + f"{region_name} - PV",
+                pad=title_pad,
+                fontsize=fontsize,
+                loc="left",
+            )
+            axes[i, 1].tick_params(axis="x", labelsize=tick_fontsize, direction="in")
+            axes[i, 1].tick_params(axis="y", labelsize=tick_fontsize, direction="in")
+
+            axes[i, 0].tick_params(
+                axis="x", length=0
+            )  # Remove x-tick marks from the first subplot
+            axes[i, 1].tick_params(
+                axis="x", length=0
+            )  # Remove x-tick marks from the second subplot
+
+            # Ensure the x-tick labels are not bold
+            for ax in axes.flat:
+                for label in ax.get_xticklabels():
+                    label.set_fontweight("normal")
+
+            blue_line_obj = Line2D(
+                [],
+                [],
+                color="blue",
+                linestyle="--",
+                lw=1,
+                label=self.translations[self.language]["boxplot"]["mean"],
+            )
+            red_line_obj = Line2D(
+                [],
+                [],
+                color="red",
+                linestyle="-",
+                lw=1,
+                label=self.translations[self.language]["boxplot"]["median"],
+            )
+            handles = [blue_line_obj, red_line_obj]
+            labels = [
+                self.translations[self.language]["boxplot"]["mean"],
+                self.translations[self.language]["boxplot"]["median"],
+            ]
+            fig.legend(
+                handles=handles,
+                labels=labels,
+                loc="lower left",
+                bbox_to_anchor=(0.415, -0.05),
+                ncols=len(handles),
+                fontsize=9,
+                frameon=False,
+            )
+
+        fig.suptitle(
+            f"{self.translations[self.language]["figure"]["fig_title"]} {str(fig_nr)}",
+            x=0.00,
+            y=0.98,
+            ha="left",
+            fontsize=11,
+            weight="bold",
+        )
+        # Adjust layout
+        plt.tight_layout()
+
+        save_fn = f"X:/SmartArea/python/plots/charts/boxplot/boxplot_landscapes.png"
+        self.check_existing_directory(save_fn)
+        if save:
+            plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
+        plt.show()
+
+    def create_statistics_table(
+        self,
+        save: bool = False,
+    ) -> None:
+        other_region = lauspree if self.short == "ingo" else ingo
+        # Fetch data for both regions
+        data = {
+            self.region: self.get_clean_data_landscapes("long"),
+            other_region.region: other_region.get_clean_data_landscapes("long"),
+        }
+
+        stats_tables = []
+        agg_list = ["count", "mean", "median", "std"]
+        region_names = list(data.keys())
+
+        for region_name, df in data.items():
+            df_grouped = df.groupby(["landscapes", "energy"])
+            stats = df_grouped["values"].agg(agg_list).reset_index().round(2)
+            # # Set custom order for the 'energy' column
+            # energy_order = ["wind", "pv"]
+            # stats["energy"] = pd.Categorical(stats["energy"], categories=energy_order, ordered=True)
+            # landscapes_order = self.valid_ls_survey
+            # stats["landscapes"] = pd.Categorical(stats["landscapes"], categories=landscapes_order, ordered=True)
+            # stats = stats.sort_values(by=["energy", "landscapes"]) # sort by energy first and then by landscapes, keeping the energy order intact
+            stats_tables.append(stats)
+
+        combined_table = pd.concat(
+            stats_tables, axis=1, keys=[self.region, other_region.region]
+        )
+        # Drop columns with duplicate data
+        combined_table = combined_table.loc[:, ~combined_table.T.duplicated()]
+        # rename stats columns with region name
+        combined_table.columns = [
+            f"{key}_{col}" if col in agg_list else col
+            for key, col in combined_table.columns
+        ]
+        # merge the results of mann-whitney-u test to table
+        combined_table_plus_whitney = pd.merge(
+            combined_table, self.mann_whitney_u_test(), on=["landscapes", "energy"]
+        )
+        combined_table_plus_whitney = combined_table_plus_whitney.drop(
+            columns=[
+                col for col in combined_table_plus_whitney.columns if "region" in col
+            ]
+        )
+
+        # Define the custom formatter for P values
+        def p_value_formatter(value):
+            try:
+                # Check if the value can be converted to a float
+                p_value = float(value)
+                if p_value < 0.05:
+                    # Return bold for significant values
+                    return f"*{p_value:.4f}"
+                return f"{p_value:.4f}"  # Round numeric P values to 4 decimals
+            except ValueError:
+                # Return string values as-is (e.g., "<0.001")
+                return value
+
+        column_definitions = [
+            ColDef(
+                name=col,
+                title=stat.capitalize(),
+                group=f"{group} (n={size})",
+                width=0.33,
+            )
+            for col in combined_table_plus_whitney.columns
+            for group, size in zip(
+                region_names, [self.samplesize, other_region.samplesize]
+            )
+            for stat in agg_list
+            if any(stat in col for stat in agg_list) and group in col and stat in col
+        ]
+        landscape_def = ColDef(
+            name="landscapes",
+            title="Landscapes",
+            width=0.44,
+            border="right",
+            textprops={"ha": "left", "weight": "bold"},
+        )
+        whitney_def = [
+            ColDef(name="U-statistic", group="Mann-Whitney-U Test", width=0.3),
+            ColDef(
+                name="P value",
+                title=r"$\it{p}$ value",
+                group="Mann-Whitney-U Test",
+                width=0.3,
+                formatter=p_value_formatter,
+            ),
+        ]
+        count_def = [
+            ColDef(
+                name="Ingolstadt_count",
+                title=r"$\it{n}$",
+                group="Ingolstadt (n=80)",
+                width=0.2,
+            ),
+            ColDef(
+                name="Lausitz-Spreewald_count",
+                title=r"$\it{n}$",
+                group="Lausitz-Spreewald (n=66)",
+                width=0.2,
+            ),
+        ]
+        column_definitions = [
+            *column_definitions,
+            landscape_def,
+            *whitney_def,
+            *count_def,
+        ]
+
+        wind_df_regions = combined_table_plus_whitney[
+            combined_table["energy"] == "wind"
+        ]
+        wind_df_regions = wind_df_regions.drop(columns="energy")
+        pv_df_regions = combined_table_plus_whitney[combined_table["energy"] == "pv"]
+        pv_df_regions = pv_df_regions.drop(columns="energy")
+        regional_dfs = {"wind": wind_df_regions, "pv": pv_df_regions}
+
+        for i, (energy, data) in enumerate(regional_dfs.items()):
+            landscapes_order = self.valid_ls_survey
+            data["landscapes"] = pd.Categorical(
+                data["landscapes"], categories=landscapes_order, ordered=True
+            )
+            data = data.sort_values(by="landscapes")
+            data.to_excel(f"C:/Users/gresshlu/Documents/{energy}_table.xlsx")
+            fig, ax = plt.subplots(figsize=(10, 6))
+            tab = Table(
+                data,
+                index_col="landscapes",
+                textprops={"ha": "center", "fontsize": 9},
+                row_dividers=False,
+                footer_divider=True,
+                column_definitions=column_definitions,
+            )
+
+            tab.columns["Ingolstadt_count"].set_facecolor("#f0f0f0")
+            tab.columns["Lausitz-Spreewald_count"].set_facecolor("#f0f0f0")
+
+            plt.title(
+                r"$\mathbf{Table\ "
+                + str(i + 2)
+                + r"}$"
+                + f"\n\nStatistical data for landscape suitability and energy type "
+                + r"$\mathbf{"
+                + str(energy)
+                + r"}$",
+                loc="left",
+                fontsize=11,
+            )
+
+            save_fn = f"X:/SmartArea/python/plots/tables/statistics_{energy}.png"
+            self.check_existing_directory(save_fn)
+            if save:
+                plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
+
+            plt.show()
+
+    ###CLUSTER###
+
+    def fill_missing_values(
+        self,
+        slice_name: str = "landscapes",
+    ) -> np.ndarray:
+        df_sliced = self.slice_data(slice_name)
+
+        # only use numeric columns in input df
+        X = df_sliced._get_numeric_data()
+
+        # filling in missing values using the k-Nearest Neighbors approach
+        imputer = KNNImputer(n_neighbors=2, weights="distance")
+
+        return imputer.fit_transform(X)
+
+    def pca_analysis(
+        self,
+        slice_name: str = "landscapes",
+    ) -> np.ndarray:
+        X = self.fill_missing_values(slice_name)
+        pca = PCA(n_components=2, random_state=2)
+        X_pca = pca.fit_transform(X)
+
+        print(
+            "Explained Variance Ratio: "
+            + str(pca.explained_variance_ratio_.cumsum()[1])
+        )
+        return X_pca
+
+    def dendrogram(
+        self,
+        slice_name: str = "landscapes",
+        linkage: str = "ward",
+    ) -> None:
+        X = self.fill_missing_values(slice_name)
+
+        if linkage not in self.valid_linkage_methods:
+            raise ValueError(
+                f"Invalid value for linkage: {linkage}.\n\n Expected one of {self.valid_linkage_methods}"
+            )
+
+        # plot dendrogram for best number of clusters
+        fig, ax = plt.subplots(figsize=(6, 4))
+        shc.dendrogram(shc.linkage(X, method=linkage), ax=ax)
+        ax.set_title(
+            f"Cluster dendrogram using {linkage} linkage for {self.region}", pad=15
+        )
+        ax.set_ylabel("Euclidean distance", labelpad=10)
+
+        # Remove x-axis tick labels
+        ax.tick_params(bottom=False, left=True, labelbottom=False)
+        ax.spines[["top", "bottom", "left", "right"]].set_visible(False)
+
+        plt.show()
+
+    def clustering(
+        self,
+        slice_name: str = "landscapes",
+        linkage: str = "ward",
+        threshold: int = 600,
+        printer: bool = False,
+    ) -> List[int]:
+        X = self.fill_missing_values(slice_name)
+
+        if linkage not in self.valid_linkage_methods:
+            raise ValueError(
+                f"Invalid value for linkage: {linkage}.\n\n Expected one of {self.valid_linkage_methods}"
+            )
+
+        # fit model with best number of k from dendrogram
+        cluster = AgglomerativeClustering(
+            n_clusters=None,
+            metric="euclidean",
+            linkage=linkage,
+            distance_threshold=threshold,
+        )  # adjust threshold based on the dendrogram plot
+        cluster_model = cluster.fit_predict(X)
+        cluster_labels = cluster_model.tolist()
+        # swap list values for Lausitz-Spreewald so that order of cluster label values from 0 to 1 is correct
+        if (
+            self.short == "lauspree" and len(Counter(cluster_labels).keys()) <= 2
+        ):  # only swap if number of clusters is <= 2
+            cluster_labels = [1 if x == 0 else 0 for x in cluster_labels]
+
+        if printer:
+            print(
+                f"Cluster labels for region {self.region}:\n{Counter(cluster_labels)}\n"
+            )
+
+        return cluster_labels
+
+    def assign_clustering_to_df(
+        self,
+        slice_name: str = "landscapes",
+        linkage: str = "ward",
+        printer: bool = False,
+    ) -> pd.DataFrame:
+        cluster_labels = self.clustering(slice_name, linkage)
+        df_sliced_cluster = self.slice_data(slice_name)
+        df_sliced_cluster = df_sliced_cluster.set_index(
+            pd.Index(cluster_labels, name="Cluster"), append=True
+        )
+        if printer:
+            print(
+                f"Number of clusters for region {self.region} = {1+np.amax(cluster_labels)}\n"
+            )
+            print(
+                f"AgglomerativeClustering w/ {linkage} result for region {self.region}:\n{Counter(cluster_labels)}\n"
+            )
+            print(
+                f"Updated dataframe with Cluster IDs for region {self.region}:\n{df_sliced_cluster}\n"
+            )
+        return df_sliced_cluster
+
+    def get_cluster_ids(
+        self,
+        slice_name: str = "landscapes",
+        linkage: str = "ward",
+        printer: bool = False,
+    ) -> Dict[int, str]:
+        df_sliced_cluster = self.assign_clustering_to_df(slice_name, linkage)
+        grouped_cluster = df_sliced_cluster.groupby(level=1)
+        cluster_id_dict = {
+            str(cluster_label): df.index.get_level_values(0).astype(str).tolist()
+            for cluster_label, df in grouped_cluster
+        }
+        if printer:
+            print(
+                f"Cluster ID dictionary for region {self.region}:\n\n{cluster_id_dict}"
+            )
+        return cluster_id_dict
+
+    def cluster_means(
+        self,
+        slice_name: str = "landscapes",
+        linkage: str = "ward",
+        printer: bool = False,
+    ) -> None:
+        df_sliced_cluster = self.clustering(slice_name, linkage)
+        n_clusters = df_sliced_cluster.index.get_level_values(1).unique().tolist()
+
+        self.qmeans = {}
+        self.gmeans = {}
+        self.wmeans = {}
+        self.pvmeans = {}
+
+        for cluster_id in n_clusters:
+            cluster_df = df_sliced_cluster.xs(
+                cluster_id, level=1, axis=0, drop_level=False
+            )
+            numeric_data = cluster_df.select_dtypes(include=[np.number])
+
+            # Store means for questions
+            self.qmeans[cluster_id] = numeric_data.mean(axis=0)
+
+            # Grand mean
+            self.gmeans[cluster_id] = self.qmeans[cluster_id].mean()
+
+            # Wind and PV means
+            self.wmeans[cluster_id] = numeric_data.filter(regex="^W").mean().mean()
+            self.pvmeans[cluster_id] = numeric_data.filter(regex="^PV").mean().mean()
+            if printer:
+                print(
+                    f"+++ Statistics for Cluster {cluster_id} in region {self.region} +++\n"
+                )
+                print(
+                    f"Descriptive statistics for Cluster {cluster_id} in {self.region}:\n{numeric_data.describe()}\n"
+                )
+                print(
+                    f"Question means for Cluster {cluster_id} in {self.region}:\n{self.qmeans[cluster_id]}\n"
+                )
+                print(
+                    f"Grand mean for Cluster {cluster_id} in {self.region}:\n{self.gmeans[cluster_id]}\n"
+                )
+                print(
+                    f"Wind grand mean for Cluster {cluster_id} in {self.region}:\n{self.wmeans[cluster_id]}\n"
+                )
+                print(
+                    f"PV grand mean for Cluster {cluster_id} in {self.region}:\n{self.pvmeans[cluster_id]}\n"
+                )
+                print("----------------------------------------------------")
+        return {
+            "gmeans": self.gmeans,
+            "wmeans": self.wmeans,
+            "pvmeans": self.pvmeans,
+        }
+
+    def cluster_count_by_category(
+        self,
+        column: str,
+        slice_name: str = "landscapes",
+        linkage: str = "ward",
+        printer: bool = False,
+    ) -> None:
+        df_sliced_cluster = self.clustering(slice_name, linkage)
+        n_clusters = df_sliced_cluster.index.get_level_values(1).unique().tolist()
+
+        if column not in self.valid_columns:
+            raise ValueError(
+                f"Invalid value for 'column': {column}.\n\nExpected one of {self.valid_columns}"
+            )
+
+        for cluster_id in n_clusters:
+            cluster_df = df_sliced_cluster.xs(
+                cluster_id, level=1, axis=0, drop_level=False
+            )
+
+            cluster_value_count = cluster_df[column].value_counts()
+
+            total_count = df_sliced_cluster[column].value_counts()
+
+            share = cluster_value_count.divide(total_count)
+            if printer:
+                print(f"CLUSTER {cluster_id}\n")
+                print(
+                    f"Counts by column '{column}' for Cluster {cluster_id} in {self.region}:\n{cluster_value_count}\n"
+                )
+                print(
+                    f"Share of counts by column '{column}' for Cluster {cluster_id} in {self.region}:\n{share}\n"
+                )
+                print("----------------------------------------------------")
+
+    def cluster_plot(
+        self,
+        fig_nr: int = 1,
+        other_region=None,
+        language: str = "en",
+        save: bool = False,
+    ) -> None:
+        label_set = "cluster_plot"
+        self.set_language(language)
+        other_region = lauspree if self.short == "ingo" else ingo
+        self.cluster_means()
+        other_region.cluster_means()
+
+        clusters = {
+            self.region: self.clustering(slice_name="landscapes", linkage="ward"),
+            other_region.region: other_region.clustering(
+                slice_name="landscapes", linkage="ward"
+            ),
+        }
+        cluster_count = {
+            self.region: clusters[self.region].groupby(level=1).size(),
+            other_region.region: clusters[other_region.region].groupby(level=1).size(),
+        }
+        data = {self.region: self.qmeans, other_region.region: other_region.qmeans}
+
+        means = {
+            self.region: self.cluster_means(),
+            other_region.region: other_region.cluster_means(),
+        }
+
+        index_list = self.qmeans[0].index.tolist()
+        wind_list = [k for k in index_list if "W" in k]
+        palette = [
+            self.color_wind if x in wind_list else self.color_pv
+            for x in self.qmeans[0].index
+        ]
+
+        # Initialize plot
+        fig, axes = plt.subplots(2, 2, figsize=(10, 6), sharex=False, sharey=True)
+
+        # Adjust spacing between rows
+        plt.subplots_adjust(hspace=0.2)
+
+        # Letter enumeration for titles
+        titles = iter(string.ascii_uppercase)
+
+        for i, (region_name, df) in enumerate(
+            data.items()
+        ):  # Iterate over subplots with i = 0, 1
+            for j, cluster in enumerate(
+                [df[0], df[1]]
+            ):  # Iterate over clusters for each region with j = 0, 1
+                cluster = cluster.reindex(self.order_questions_ls)
+                # count information for title
+                n_counts = cluster_count[region_name][
+                    j
+                ]  # Adjust to use the correct cluster index
+                # barplot
+                axes[i, j].bar(
+                    cluster.index,
+                    cluster.values,
+                    color=palette,
+                    edgecolor="k",
+                    width=0.7,
+                    linewidth=0.5,
+                    zorder=2,
+                )
+
+                # Add grid (only y-axis)
+                axes[i, j].grid(
+                    True, axis="y", linestyle="-", linewidth=1, alpha=0.7, zorder=-1
+                )
+                axes[i, j].grid(False, axis="x")  # Explicitly disable the x-axis grid
+
+                # Remove frame
+                axes[i, j].spines["top"].set_visible(False)
+                axes[i, j].spines["right"].set_visible(False)
+                axes[i, j].spines["left"].set_visible(False)
+                axes[i, j].spines["bottom"].set_visible(False)
+
+                # Set title for subplots
+                axes[i, j].set_title(
+                    rf"$\mathbf{{{next(titles)}\ }}$"
+                    + f"{region_name} - Cluster {j+1}\n(n={n_counts})",
+                    pad=15,
+                    fontsize=self.fontsizes_cluster["title"],
+                    loc="left",
+                )
+
+                # Make x tick labels vertical
+                plt.sca(axes[i, j])
+                plt.xticks(rotation=45, ha="right", va="top")
+
+                # Set y-tick range and labels
+                axes[i, 0].set_yticks(range(0, 120, 20))
+                axes[i, 0].set_yticklabels(
+                    range(0, 120, 20), size=self.fontsizes_cluster["yticks"]
+                )
+                axes[i, 0].set_ylim(0, 100)
+                axes[i, 0].set_ylabel(
+                    "\n".join(
+                        wrap(
+                            self.translations[self.language][label_set]["ylabel"],
+                            40,
+                        )
+                    ),
+                    size=self.fontsizes_cluster["ylabel"],
+                    labelpad=5,
+                )
+
+                # Add the horizontal red line and text annotation
+                gmean_line = axes[i, j].axhline(
+                    y=means[region_name]["gmeans"][j], color="k", linestyle="-", lw=1.25
+                )
+
+                # Add the blue horizontal line for wind mean
+                axes[i, j].hlines(
+                    y=means[region_name]["wmeans"][j],
+                    xmin=-0.5,
+                    xmax=10.5,
+                    colors="#E8441A",
+                    linestyles="--",
+                    lw=1.25,
+                )
+
+                # Add the orange horizontal line for pv mean
+                axes[i, j].hlines(
+                    y=means[region_name]["pvmeans"][j],
+                    xmin=10.5,
+                    xmax=21.5,
+                    colors="#E8441A",
+                    linestyles="-.",
+                    lw=1.25,
+                )
+
+                # Set the x tick labels
+                x_dict = getattr(self, "landscapes_cluster_labels_dict_codes")[language]
+                axes[i, j].set_xticks(range(len(self.qmeans[0])))
+                axes[i, j].set_xticklabels(
+                    [x_dict.get(tick, "") for tick in range(len(self.qmeans[0]))],
+                    rotation=45,
+                    ha="right",
+                    va="top",
+                    fontsize=8,
+                )
+
+                # Create custom legend handles and labels
+                blue_line_obj = Line2D(
+                    [],
+                    [],
+                    color="#E8441A",
+                    linestyle="--",
+                    lw=1.25,
+                    label=self.translations[self.language][label_set]["legend_2"],
+                )
+                yellow_line_obj = Line2D(
+                    [],
+                    [],
+                    color="#E8441A",
+                    linestyle="-.",
+                    lw=1.25,
+                    label=self.translations[self.language][label_set]["legend_3"],
+                )
+                wind_bar_obj = mpl.patches.Patch(
+                    color=self.color_wind, lw=1, fill=True, label="Wind"
+                )
+                pv_bar_obj = mpl.patches.Patch(
+                    color=self.color_pv, lw=1, fill=True, label="PV"
+                )
+
+                # Add the custom handles and labels to the legend
+                handles, labels = axes[0, 0].get_legend_handles_labels()
+                handles += [
+                    wind_bar_obj,
+                    pv_bar_obj,
+                    gmean_line,
+                    blue_line_obj,
+                    yellow_line_obj,
+                ]
+                labels += [
+                    "Wind",
+                    "PV",
+                    self.translations[self.language][label_set]["legend_1"],
+                    self.translations[self.language][label_set]["legend_2"],
+                    self.translations[self.language][label_set]["legend_3"],
+                ]
+
+                fig.legend(
+                    handles=handles,
+                    labels=labels,
+                    loc="lower center",
+                    bbox_to_anchor=(0.5, -0.05),
+                    ncols=len(handles),
+                    fontsize=self.fontsizes_cluster["legend"],
+                    frameon=False,
+                )
+
+                # Remove x and y ticks
+                axes[i, j].tick_params(axis="x", length=0)  # Hide x ticks
+                axes[i, j].tick_params(axis="y", length=0)  # Hide y ticks
+
+                # Set the x-tick labels with a consistent font size across all axes
+                for ax in fig.axes:
+                    ax.tick_params(
+                        axis="x", labelsize=8
+                    )  # Adjust label size as needed for consistency
+        fig.suptitle(
+            f"{self.translations[self.language]["figure"]["fig_title"]} {fig_nr}",
+            x=0.025,
+            y=0.95,
+            ha="left",
+            fontsize=self.fontsizes_cluster["suptitle"],
+            weight="bold",
+        )
+        plt.tight_layout()
+
+        save_fn = (
+            f"X:/SmartArea/python/plots/charts/cluster/cluster_{self.language}.png"
+        )
+        self.check_existing_directory(save_fn)
+        if save:
+            plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
+        plt.show()
+
+    ###RASTER###
+
+    def gis_means(
+        self,
+        group: str,
+        slice_name: str = "landscapes",
+        save: bool = False,
+        printer: bool = False,
+    ) -> pd.DataFrame:
+        valid_groups = ["landscapes", "id"]
+        if group not in valid_groups:
+            raise ValueError(
+                f"Invalid value for group: {group}.\n\nExpected one of {valid_groups}"
+            )
+
+        # melt the data and remap columns
+        df_melted = self.melt_data(slice_name)
+        df_melted[slice_name] = df_melted[slice_name].replace(
+            self.gis_dict
+        )  # re-map column names to short names (RTL, LAS...) for gis
+
+        # drop attribute rows so only value rows are left
+        columns_to_drop = [*self.attributes_dict.values()][1:]
+        df_gis = df_melted.drop(columns_to_drop, axis=1)
+
+        # group by columns
+        groupby_cols = (
+            ["ID", slice_name, "energy"] if group == "id" else [slice_name, "energy"]
+        )
+
+        # Calculate means of the grouped columns
+        grouped_means = df_gis.groupby(groupby_cols).mean()
+
+        # Drop 'ID' if group is 'landscapes'
+        if group == "landscapes" and "ID" in grouped_means.columns:
+            grouped_means = grouped_means.drop("ID", axis=1)
+
+        if save:
+            out_fn = self.outpaths["excel"]
+            self.check_existing_directory(out_fn)
+            grouped_means.to_excel(f"{out_fn}{self.short}_gis_means_{group}.xlsx")
+        if printer:
+            print(
+                f"Mean suitability scores for landscapes by {group} in region {self.region}:\n{grouped_means}\n"
+            )
+
+        return grouped_means
+
+    def rasterize(
+        self,
+        group: str,
+        landscape_to_create: List[str] = None,
+        energy_to_create: List[str] = None,
+        id_to_create: List[str] = None,
+        slice_name: str = "landscapes",
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ) -> None:
+        valid_groups = ["landscapes", "id"]
+        if group not in valid_groups:
+            raise ValueError(
+                f"Invalid value for energy: {group}.\n\nExpected one of {valid_groups}"
+            )
+
+        start_time = time.perf_counter()
+        grouped_means = self.gis_means(group, slice_name)
+        id_list = (
+            grouped_means.index.get_level_values("ID").unique().tolist()
+            if grouped_means.index.nlevels == 3
+            else []
+        )
+
+        if landscape_to_create and not set(landscape_to_create).issubset(
+            self.valid_ls_survey
+        ):
+            invalid_rasters = [
+                raster
+                for raster in landscape_to_create
+                if raster not in self.valid_ls_survey
+            ]
+            raise ValueError(
+                f"Invalid raster(s): {', '.join(invalid_rasters)}. Valid rasters are: {', '.join(self.valid_ls_survey)}."
+            )
+
+        for landscape in self.valid_ls_survey:
+            # If `landscape_to_create` is None, process all raster
+            # Otherwise, process only the raster in `landscape_to_create`
+            if landscape_to_create and landscape not in landscape_to_create:
+                continue
+
+            for energy in self.energy:
+                if energy_to_create and energy not in energy_to_create:
+                    continue
+                for i in id_list if id_list else [None]:
+                    if id_to_create and i not in id_to_create:
+                        continue
+
+                    if i:
+                        shape_fn = f"{self.outpaths['shape']}shape_id/{self.short}_ID{str(i)}_{energy}_{landscape}.shp"
+                        save_fn = f"{self.outpaths['raster']}raster_id/single_value_raster/{self.short}_ID{str(i)}_{energy}_{landscape}.tif"
+                        plot_title = f"Mean value for {landscape} and {energy} and ID{i} in {self.short}"
+
+                    else:
+                        shape_fn = f"{self.outpaths['shape']}shape_landscape/{self.short}_{energy}_{landscape}_mean.shp"
+                        save_fn = f"{self.outpaths['raster']}raster_landscape/{self.short}_{energy}_{landscape}_mean.tif"
+                        plot_title = (
+                            f"Mean value for {landscape} and {energy} in {self.short}"
+                        )
+
+                    if not self.overwrite_check(save_fn, silent, overwrite):
+                        with rio.open(save_fn) as src:
+                            raster = src.read(1)
+                        if plotter:
+                            self.quick_plot("raster", raster, plot_title)
+                        continue
+
+                    # actually creating file from here
+                    start_time = time.perf_counter()
+                    self.create_ls(
+                        shapes_to_create=[landscape],
+                        save=True,
+                        plotter=False,
+                        silent=True,
+                        overwrite=overwrite_all,
+                    )
+                    gdf = gpd.read_file(f"{self.outpaths['ls']}{landscape}.shp")
+                    if landscape == "TIF":
+                        gdf = gdf[
+                            ~gdf["AREA_CODE"].isin([2510, 2511, 2512, 2513, 2519])
+                        ]
+                    if gdf.crs != self.crs:
+                        gdf = gdf.to_crs(self.crs)
+
+                    if "val_mean" not in gdf.columns:  # check if field exists
+                        gdf["val_mean"] = None  # initialize field, float, two decimals
+                        gdf["val_mean"] = gdf["val_mean"].astype("float64").round(2)
+
+                    gdf["val_mean"] = grouped_means.xs(
+                        (i, landscape, energy) if i else (landscape, energy)
+                    ).iloc[0]
+
+                    if save:
+                        for out_fn in [shape_fn, save_fn]:
+                            self.check_existing_directory(out_fn)
+                        gdf.to_file(shape_fn, driver="ESRI Shapefile", mode="w")
+
+                        aoi = gpd.read_file(
+                            f"{self.filepaths['aoi']}"
+                        )  # Load aoi shapefile for raster creating/saving
+                        raster = self.create_raster(gdf, save_fn, aoi, 100, self.crs)
+                    if plotter:
+                        self.quick_plot("raster", raster, plot_title)
+                    print(
+                        f"Done! Created file {save_fn.split('/')[-1]} and {shape_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+                    )
+
+        end_time = time.perf_counter()
+        print(
+            f"+++ rasterize for {group} in region {self.region} completed in {end_time - start_time:0.2f} seconds +++"
+        )
+
+    def raster_mean(
+        self,
+        group: str,
+        energy_to_create: List[str] = None,
+        id_to_create: List[str] = None,
+        slice_name: str = "landscapes",
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ) -> None:
+
+        start_time = time.perf_counter()
+        valid_groups = ["landscapes", "id"]
+        if group not in valid_groups:
+            raise ValueError(
+                f"Invalid value for energy: {group}.\n\nExpected one of {valid_groups}"
+            )
+
+        if group == "landscapes":
+            raster_dir = f"{self.outpaths['raster']}raster_landscape/*.tif"
+            raster_pathlist = glob.glob(raster_dir)
+
+            dict_processing_loop = {
+                energy: [k for k in raster_pathlist if energy in k]
+                for energy in self.energy
+            }
+
+            for energy, paths_list in dict_processing_loop.items():
+                if energy_to_create and energy not in energy_to_create:
+                    continue
+                save_fn = f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
+                plot_title = f"Suitability map for {energy} in {self.short}"
+
+                if not self.overwrite_check(save_fn, silent, overwrite):
+                    with rio.open(save_fn) as src:
+                        raster = src.read(1)
+                    if plotter:
+                        self.quick_plot("raster", raster, plot_title, self.cmap_raster)
+                    continue
+
+                # actually creating file from here
+                start_time_loop = time.perf_counter()
+                if overwrite_all:
+                    self.rasterize(
+                        group=group,
+                        save=True,
+                        plotter=False,
+                        silent=True,
+                        overwrite=overwrite_all,
+                    )
+                check, missing = self.check_substring_list(
+                    self.valid_ls_survey, paths_list
+                )
+                if not check:
+                    self.rasterize(
+                        group=group,
+                        raster_to_create=missing,
+                        energy_to_create=[energy],
+                        save=True,
+                        silent=True,
+                        plotter=False,
+                    )
+                    paths_list = [k for k in glob.glob(raster_dir) if energy in k]
+
+                rasters = [rio.open(path).read(1) for path in paths_list]
+
+                out_mean = np.nanmean(rasters, axis=0)
+
+                with rio.open(paths_list[0]) as src:
+                    meta = src.meta.copy()
+
+                if plotter:
+                    self.quick_plot("raster", out_mean, plot_title, self.cmap_raster)
+                if save:
+                    self.check_existing_directory(save_fn)
+                    with rio.open(save_fn, "w+", **meta) as dst:
+                        dst.write(out_mean.astype(rio.float32), 1)
+
+                end_time_loop = time.perf_counter()
+                print(
+                    f"file '{save_fn}' written to directory in {end_time_loop - start_time_loop:0.2f} seconds\n"
+                )
+
+        if group == "id":
+            raster_dir = f"{self.outpaths['raster']}raster_id/single_value_raster/*.tif"
+            raster_pathlist = glob.glob(raster_dir)
+            id_list = [
+                str(k)
+                for k in self.df_survey.index.get_level_values("ID").unique().tolist()
+            ]
+
+            dict_processing_loop = {
+                int(key): {
+                    energy: [
+                        k for k in raster_pathlist if energy in k and f"_ID{key}_" in k
+                    ]
+                    for energy in self.energy
+                }
+                for key in id_list
+            }
+
+            for i, energy_dict in dict_processing_loop.items():
+                if id_to_create and str(i) not in id_to_create:
+                    continue
+                for energy, paths_list in energy_dict.items():
+                    if energy_to_create and energy not in energy_to_create:
+                        continue
+                    save_fn = f"{self.outpaths['raster']}raster_id/{self.short}_ID{i}_{energy}_mean.tif"
+                    plot_title = (
+                        f"Suitability map for ID{i} and {energy} in {self.short}"
+                    )
+
+                    if not self.overwrite_check(save_fn, silent, overwrite):
+                        with rio.open(save_fn) as src:
+                            raster = src.read(1)
+                        if plotter:
+                            self.quick_plot(
+                                "raster", raster, plot_title, self.cmap_raster
+                            )
+                        continue
+
+                    # actually creating file from here
+                    start_time_loop = time.perf_counter()
+                    paths_list = [
+                        k for k in paths_list if energy in k and f"_ID{i}_" in k
+                    ]
+                    if overwrite_all:
+                        self.rasterize(
+                            group=group,
+                            save=True,
+                            plotter=False,
+                            silent=True,
+                            overwrite=overwrite_all,
+                        )
+                    check, missing = self.check_substring_list(
+                        self.valid_ls_survey, paths_list
+                    )
+                    if not check:
+                        self.rasterize(
+                            group=group,
+                            landscape_to_create=missing,
+                            energy_to_create=[energy],
+                            id_to_create=[i],
+                            save=True,
+                            silent=True,
+                            plotter=False,
+                        )
+                        paths_list = [
+                            k
+                            for k in glob.glob(raster_dir)
+                            if energy in k and f"_ID{i}_" in k
+                        ]
+
+                    rasters = [
+                        rio.open(path).read(1)
+                        for path in paths_list
+                        if energy in path and f"_ID{i}_" in path
+                    ]
+
+                    out_mean = np.nanmean(rasters, axis=0)
+
+                    with rio.open(paths_list[0]) as src:
+                        meta = src.meta.copy()
+                    if plotter:
+                        self.quick_plot(
+                            "raster", out_mean, plot_title, self.cmap_raster
+                        )
+                    if save:
+                        self.check_existing_directory(save_fn)
+                        with rio.open(save_fn, "w+", **meta) as dst:
+                            dst.write(out_mean.astype(rio.float32), 1)
+
+                    end_time_loop = time.perf_counter()
+                    print(
+                        f"file '{save_fn}' written to directory in {end_time_loop - start_time_loop:0.2f} seconds\n"
+                    )
+
+        end_time = time.perf_counter()
+        print(
+            f"+++ raster mean for {group} in region {self.region} completed in {end_time - start_time:0.2f} seconds +++"
+        )
+
+    def raster_mean_subset_by_id(
+        self,
+        data: str,
+        column: str = None,
+        linkage: str = "ward",
+        subset_to_create: List[str] = None,
+        energy_to_create: List[str] = None,
+        slice_name: str = "landscapes",
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ) -> None:
+        valid_data = ["cluster", "columns"]
+        if data not in valid_data:
+            raise ValueError(
+                f"Invalid value for 'data': {data}.\n\nExpected one of {valid_data}"
+            )
+
+        if data == "cluster":
+            subsets = [*self.get_cluster_ids(slice_name, linkage).keys()]
+            id_lists = [*self.get_cluster_ids(slice_name, linkage).values()]
+
+        if data == "columns":
+            valid_columns = {"field", "category"}
+            if column not in valid_columns:
+                raise ValueError(
+                    f"Invalid value for 'column': {column}\n\nExpected one of {valid_columns}"
+                )
+            subsets = [*self.subset_id(column).keys()]
+            id_lists = [*self.subset_id(column).values()]
+
+        if subset_to_create and subset_to_create not in subsets:
+            raise ValueError(
+                f"Invalid value for 'subset_to_create': {subset_to_create}\n\nExpected one of {subsets}"
+            )
+
+        raster_dir = f"{self.outpaths['raster']}raster_id/*.tif"
+        raster_pathlist = glob.glob(raster_dir)
+
+        # creating a defaultdict for each subset with the following structure: {subset: default: []}, so it can be filled with energy and id lists in the next step
+        dict_processing_loop = {subset: defaultdict(list) for subset in subsets}
+        # filling the defaultdicts with data
+        for subset in subsets:
+            for energy in self.energy:
+                for i in id_lists[subsets.index(subset)]:
+                    dict_processing_loop[subset][energy].extend(
+                        k for k in raster_pathlist if energy in k and f"_ID{i}_" in k
+                    )
+
+        for subset, energy_dict in dict_processing_loop.items():
+            if subset_to_create and subset not in subset_to_create:
+                continue
+            for energy, paths_list in energy_dict.items():
+                if energy_to_create and energy not in energy_to_create:
+                    continue
+
+                if data == "cluster":
+                    save_fn = f"{self.outpaths['raster']}raster_cluster/{self.short}_cluster{subset}_{energy}_mean.tif"
+                    plot_title = f"Suitability map for Cluster {int(subset)+1} and {energy} in {self.short}"
+                if data == "columns":
+                    save_fn = f"{self.outpaths['raster']}raster_subset/{column}/{self.short}_{subset}_{energy}_mean.tif"
+                    plot_title = f"Suitability map for group {subset} and {energy} in {self.short}"
+
+                if not self.overwrite_check(save_fn, silent, overwrite):
+                    with rio.open(save_fn) as src:
+                        raster = src.read(1)
+                    if plotter:
+                        self.quick_plot("raster", raster, plot_title, self.cmap_raster)
+                    continue
+
+                # actually creating file from here
+                start_time_loop = time.perf_counter()
+                if overwrite_all:
+                    self.raster_mean(
+                        group="id",
+                        save=True,
+                        plotter=False,
+                        silent=True,
+                        overwrite=overwrite_all,
+                    )
+                check_list = ["_ID" + k + "_" for k in id_lists[subsets.index(subset)]]
+                check, missing = self.check_substring_list(check_list, paths_list)
+                missing = [re.sub(r"_ID(\d+)_", r"\1", k) for k in missing]
+                if not check:
+                    self.raster_mean(
+                        group="id",
+                        energy_to_create=energy,
+                        id_to_create=missing,
+                        save=True,
+                        plotter=False,
+                        silent=True,
+                        overwrite=overwrite,
+                    )
+                    paths_list = [
+                        k
+                        for k in glob.glob(raster_dir)
+                        for i in id_lists[subsets.index(subset)]
+                        if energy in k and f"_ID{i}_" in k
+                    ]
+                rasters = [
+                    rio.open(path).read(1) for path in paths_list if energy in path
+                ]
+
+                out_mean = np.nanmean(rasters, axis=0)
+
+                with rio.open(paths_list[0]) as src:
+                    meta = src.meta.copy()
+                if plotter:
+                    self.quick_plot("raster", out_mean, plot_title, self.cmap_raster)
+                if save:
+                    self.check_existing_directory(save_fn)
+                    with rio.open(save_fn, "w+", **meta) as dst:
+                        dst.write(out_mean.astype(rio.float32), 1)
+
+                end_time_loop = time.perf_counter()
+                print(
+                    f"file '{save_fn}' written to directory in {end_time_loop - start_time_loop:0.2f} seconds\n"
+                )
+
+    ###MAPS###
+
+    def read_raster(
+        self,
+        energy: str,
+        landscape: str = None,
+        category: str = None,
+        field: str = None,
+        id_nr: int = None,
+        cluster: int = None,
+    ) -> Union[
+        np.ndarray,
+        Tuple[float, float, float, float],
+        float,
+        float,
+    ]:
+        if energy not in self.energy:
+            raise ValueError(
+                f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
+            )
+
+        # Ensure only one of category, field, id_number, or cluster is not None
+        provided_args = [category, field, id_nr, cluster]
+        if sum(arg is not None for arg in provided_args) > 1:
+            raise ValueError(
+                "At most one of landscape, category, field, id_number, or cluster must be provided."
+            )
+
+        if landscape is not None and landscape not in self.valid_ls_survey:
+            raise ValueError(
+                f"Invalid value for landscape: {landscape}.\n\nExpected one of {self.valid_ls_survey}"
+            )
+        if category is not None and category not in self.valid_categories:
+            raise ValueError(
+                f"Invalid value for category: {category}.\n\nExpected one of {self.valid_categories}"
+            )
+        if field is not None and field not in self.valid_fields:
+            raise ValueError(
+                f"Invalid value for field: {field}.\n\nExpected one of {self.valid_fields}"
+            )
+        if id_nr is not None and id_nr not in self.valid_ids:
+            raise ValueError(
+                f"Invalid value for id_number: {id_nr}.\n\nExpected one of {self.valid_ids}"
+            )
+        if cluster is not None and cluster not in self.valid_clusters:
+            raise ValueError(
+                f"Invalid value for cluster: {cluster}.\n\nExpected one of {self.valid_clusters}"
+            )
+
+        if landscape is not None:
+            raster_path = f"{self.outpaths["raster"]}raster_landscape/{self.short}_{energy}_{landscape}_mean.tif"
+        elif category is not None:
+            raster_path = f"{self.outpaths["raster"]}raster_subset/category/{self.short}_{category}_{energy}_mean.tif"
+        elif field is not None:
+            raster_path = f"{self.outpaths["raster"]}raster_subset/field/{self.short}_{field}_{energy}_mean.tif"
+        elif id_nr is not None:
+            raster_path = f"{self.outpaths["raster"]}raster_id/{self.short}_ID{str(id_nr)}_{energy}_mean.tif"
+        elif cluster is not None:
+            raster_path = f"{self.outpaths["raster"]}raster_cluster/{self.short}_cluster{str(cluster)}_{energy}_mean.tif"
+        else:
+            raster_path = f"{self.outpaths["raster"]}raster_final/{self.short}_landscapes_{energy}_mean.tif"
+
+        with rio.open(raster_path) as src:
+            self.raster = src.read(1)
+            self.bounds = plotting_extent(src)
+            self.maxval = np.nanmax(self.raster).astype(float)
+            self.minval = np.nanmin(self.raster).astype(float)
+
+        return self.raster, self.bounds, self.maxval, self.minval
+
+    def subplot(self) -> Union[mpl.figure.Figure, mpl.axes._axes.Axes]:
+        self.fig, self.ax = plt.subplots(figsize=(10, 10))
+        return self.fig, self.ax
+
+    def plot_aoi(self) -> None:
+        aoi = gpd.read_file(self.filepaths["aoi"])
+        color = "black"
+        lw = 1.5
+        aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.ax, zorder=5)
+        handle = mpl.patches.Patch(
+            color=color, lw=lw, fill=False, label=f"{self.region}"
+        )
+        self.handles.append(handle)
+
+    def plot_aoi_county(self) -> None:
+        aoi = gpd.read_file(self.filepaths["aoi_county"])
+        color = "black"
+        lw = 1.5
+        aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.ax, zorder=5)
+        handle = mpl.patches.Patch(
+            color=color,
+            lw=lw,
+            fill=False,
+            label=self.translations[self.language]["map_general"]["county"],
+        )
+        self.handles.append(handle)
+
+    def plot_texc(self) -> None:
+        texc = gpd.read_file(self.filepaths["texc"])
+        texc = texc.to_crs(self.crs)
+        color = "grey"
+        lw = 0
+        alpha = 1
+        texc.plot(color=color, lw=lw, alpha=alpha, ax=self.ax, zorder=4)
+        handle = mpl.patches.Patch(
+            color=color,
+            lw=lw,
+            fill=True,
+            alpha=alpha,
+            label=self.translations[self.language]["map_general"]["texc"],
+        )
+        self.handles.append(handle)
+
+    def plot_wind_zones(self) -> None:
+        wind = gpd.read_file(self.filepaths["wind_zones"])
+        color = "#1B58E9"
+        lw = 1.25
+        hatch = "///"
+        alpha = 1
+        wind.plot(
+            color="none",
+            hatch=hatch,
+            lw=lw,
+            edgecolor=color,
+            alpha=alpha,
+            ax=self.ax,
+            zorder=6,
+        )
+        handle = mpl.patches.Patch(
+            color=color,
+            hatch=hatch,
+            lw=lw,
+            fill=False,
+            alpha=alpha,
+            label=self.translations[self.language]["map_general"]["wind zones"],
+        )
+        self.handles.append(handle)
+
+    def plot_wea(self) -> None:
+        wea = gpd.read_file(self.filepaths["wea"])
+        wea = wea.to_crs(self.crs)
+        color = "red"
+        ms = 0.95
+        m = "o"
+        alpha = 0.75
+        lw = 1.25
+        wea.plot(
+            color=color,
+            ax=self.ax,
+            marker=m,
+            markersize=ms,
+            alpha=alpha,
+            path_effects=[
+                path_effects.Stroke(linewidth=lw, foreground="black"),
+                path_effects.Normal(),
+            ],
+            zorder=12,
+        )
+        handle = mlines.Line2D(
+            [],
+            [],
+            color=color,
+            marker=m,
+            linestyle="None",
+            markersize=10,
+            label=self.translations[self.language]["map_general"]["wea"],
+        )
+        self.handles.append(handle)
+
+    def plot_cities(self) -> None:
+        cities = gpd.read_file(self.filepaths["cities"])
+        cities = cities.to_crs(self.crs)
+        color = "black"
+        lw = 3
+        ms = 10
+        cities.plot(
+            color=color,
+            ax=self.ax,
+            markersize=ms,
+            path_effects=[
+                path_effects.Stroke(linewidth=lw, foreground="white"),
+                path_effects.Normal(),
+            ],
+            zorder=7,
+        )
+        # get list of names and geometry for each point
+        names = cities["name"].copy()
+        geometries = cities["geometry"].copy()
+
+        y_offset = 1000
+        alpha = 0.8
+
+        # plot labels for each point using their geometry
+        for n, g in zip(names, geometries):
+            xy = g.coords[0]
+            self.ax.text(
+                xy[0],
+                (xy[1] + y_offset),
+                n,
+                ha="center",
+                va="bottom",
+                alpha=alpha,
+                fontsize=self.fontsizes_map["city_labels"],
+                path_effects=[
+                    path_effects.Stroke(linewidth=lw, foreground="white"),
+                    path_effects.Normal(),
+                ],
+                zorder=10,
+            )
+
+    def xy_labels_ticks(self) -> None:
+        # remove y labels and ticks
+        self.ax.set_ylabel("")
+        self.ax.set_yticks([])
+        self.ax.set_yticklabels([])
+
+        # remove x labels and ticks
+        self.ax.set_xlabel("")
+        self.ax.set_xticks([])
+        self.ax.set_xticklabels([])
+
+    def north_arrow(self) -> None:
+        # load a png image for the north arrow
+        north_arrow_image = img.imread(self.fp_north_arrow)
+
+        # create an inset axis based on the existing axis for placing the north arrow inside the plot
+        if self.short == "lauspree":
+            ax_north = inset_axes(
+                self.ax,
+                width="5%",
+                height="5%",
+                loc="lower right",
+                bbox_to_anchor=(-0.055, 0.06, 1, 1),
+                bbox_transform=self.ax.transAxes,
+            )
+        if self.short == "ingo":
+            ax_north = inset_axes(
+                self.ax,
+                width="5%",
+                height="5%",
+                loc="upper right",
+                bbox_to_anchor=(-0.055, 0.015, 1, 1),
+                bbox_transform=self.ax.transAxes,
+            )
+
+        ax_north.imshow(north_arrow_image)  # plot north arrow image on inset ax
+        ax_north.axis("off")  # turn off all axes and ticks etc. for north arrow
+
+    def inset_map(self) -> None:
+        # create an inset axis for placing an overwiew map inside the plot
+        inset_map = inset_axes(
+            self.ax,
+            width="17.5%",
+            height="17.5%",
+            loc="upper left",
+            bbox_to_anchor=(-0.0225, 0.015, 1, 1),
+            bbox_transform=self.ax.transAxes,
+        )
+
+        ger_shp = gpd.read_file(self.fp_shape_ger)
+        ger_shp.plot(color="none", linewidth=0.5, edgecolor="k", ax=inset_map)
+
+        aoi_shp = gpd.read_file(self.filepaths["aoi"])
+        aoi_shp = aoi_shp.to_crs(ger_shp.crs)
+        aoi_shp.plot(facecolor="red", linewidth=0, ax=inset_map)
+
+        inset_map.set_xticks([])
+        inset_map.set_yticks([])
+
+        # Set the linewidth and color of the inset frame
+        for spine in inset_map.spines.values():
+            spine.set_linewidth(1)  # Set the desired linewidth here
+            spine.set_edgecolor("black")  # Set the desired color here
+
+    def colorbar(self) -> None:
+        norm = mpl.colors.Normalize(
+            vmin=0, vmax=100
+        )  # set colorbar range from 0 to 100
+        label = self.translations[self.language]["map_general"]["colorbar"]
+        borderpad = -3
+        pad = 10
+
+        cbax = inset_axes(
+            self.ax,
+            width="100%",
+            height="2.5%",
+            loc="lower center",
+            borderpad=borderpad,
+        )
+
+        self.cbar = self.fig.colorbar(
+            mpl.cm.ScalarMappable(norm=norm, cmap=self.cmap_raster),
+            cax=cbax,
+            orientation="horizontal",
+            label=label,
+        )
+
+        # Manually set the tick positions
+        self.cbar.set_ticks([0, 20, 40, 60, 80, 100])
+
+        cbax.tick_params(
+            which="major",
+            labelsize=self.fontsizes_map["colorbar_ticks"],
+            length=7,
+            width=1,
+        )
+        cbax.tick_params(
+            which="minor",
+            labelsize=self.fontsizes_map["colorbar_ticks"],
+            length=4,
+            width=1,
+        )
+
+        self.cbar.set_label(
+            label, fontsize=self.fontsizes_map["colorbar_label"], labelpad=pad
+        )
+
+        # Set the linewidth and color of the colorbar frame
+        for spine in cbax.spines.values():
+            spine.set_linewidth(1)  # Set the desired linewidth here
+            spine.set_edgecolor("black")  # Set the desired edge color here
+
+    def scalebar(self) -> None:
+        # Create a FontProperties object with the desired fontsize
+        font_properties = {"size": self.fontsizes_map["scalebar"]}
+
+        # add a scalebar
+        scalebar = ScaleBar(
+            dx=1,
+            location="lower right",
+            box_alpha=1,
+            scale_loc="top",
+            font_properties=font_properties,
+        )
+        self.ax.add_artist(scalebar)
+
+    def annotate_crs(self) -> None:
+        alpha = 0.8
+        self.ax.text(
+            0.0225,
+            0,
+            f"{self.crs_name}",
+            # + "\n\n© Lukas Greßhake 2024",
+            alpha=alpha,
+            fontsize=self.fontsizes_map["crs_annotate"],
+            transform=self.ax.transAxes,
+        )
+
+    def add_legend(self) -> None:
+        # Add the legend to the plot for the shapefiles, handles created above in function
+        if self.short == "lauspree":
+            self.ax.legend(
+                handles=self.handles,
+                loc="upper right",
+                frameon=False,
+                fontsize=self.fontsizes_map["legend"],
+            )
+        if self.short == "ingo":
+            self.ax.legend(
+                handles=self.handles,
+                loc="lower left",
+                frameon=False,
+                fontsize=self.fontsizes_map["legend"],
+            )
+
+    def plot_raster(self) -> None:
+        # plot the raster file as an image
+        self.ax.imshow(
+            self.raster,
+            extent=self.bounds,  # use the bounds as extent for image plot
+            cmap=self.cmap_raster,  # apply colormap to raster
+            vmin=0,
+            vmax=100,
+        )  # apply colormap and range to raster
+
+    def set_title(
+        self,
+        energy: str,
+        landscape: str = None,
+        category: str = None,
+        field: str = None,
+        id_nr: int = None,
+        cluster: int = None,
+    ) -> None:
+        language = self.language
+
+        energy_names = {
+            ("wind", "en"): "wind energy",
+            ("wind", "de"): "Windenergie",
+            ("pv", "en"): "photovoltaic energy",
+            ("pv", "de"): "Freiflächenphotovoltaik",
+        }
+
+        energy_name = energy_names[(energy, language)]
+
+        if landscape is not None:
+            label_set = "map_landscapes_survey"
+            landscape_name = landscape
+            translation_vars = {
+                "landscape_name": landscape_name,
+                "samplesize": self.samplesize,
+            }
+        elif category is not None:
+            label_set = "map_category"
+            n_category = self.get_count("category")[category]
+            category_name = self.translations_columns[self.language]["category"][
+                category
+            ]
+            translation_vars = {
+                "category_name": category_name,
+                "n_category": n_category,
+            }
+        elif field is not None:
+            label_set = "map_field"
+            n_field = self.get_count("field")[field]
+            field_name = self.translations_columns[self.language]["field"][field]
+            translation_vars = {
+                "field_name": field_name,
+                "n_field": n_field,
+            }
+        elif id_nr is not None:
+            label_set = "map_id"
+            translation_vars = {"id_nr": str(id_nr)}
+        elif cluster is not None:
+            label_set = "map_cluster"
+            cluster_id_dict = self.get_cluster_ids()
+            n_cluster = len(cluster_id_dict[str(cluster)])
+            cluster_name = str(int(cluster) + 1)
+            translation_vars = {
+                "cluster_name": cluster_name,
+                "n_cluster": n_cluster,
+            }
+        else:
+            label_set = "map_all"
+            translation_vars = {"samplesize": self.samplesize}
+
+        translation_vars.update(
+            {
+                "energy_name": energy_name,
+                "region": self.region,
+                "minval": self.minval,
+                "maxval": self.maxval,
+            }
+        )
+
+        self.ax.set_title(
+            self.translate(label_set, "title", **translation_vars),
+            weight="bold",
+            size=self.fontsizes_map["title"],
+            pad=30,
+            loc="center",
+        )
+
+    def save_fig(
+        self,
+        energy: str,
+        landscape: str = None,
+        category: str = None,
+        field: str = None,
+        id_nr: int = None,
+        cluster: int = None,
+        save: bool = False,
+    ) -> None:
+
+        if landscape is not None:
+            save_fn = f"{self.outpaths['plots']}maps_landscape/{self.short}_{landscape}_{energy}_{self.language}.png"
+        elif category is not None:
+            save_fn = f"{self.outpaths['plots']}maps_category/{self.short}_{category}_{energy}_{self.language}.png"
+        elif field is not None:
+            save_fn = f"{self.outpaths['plots']}maps_field/{self.short}_{field}_{energy}_{self.language}.png"
+        elif id_nr is not None:
+            save_fn = f"{self.outpaths['plots']}maps_id/{self.short}_ID{str(id_nr)}_{energy}_{self.language}.png"
+        elif cluster is not None:
+            save_fn = f"{self.outpaths['plots']}maps_cluster/{self.short}_cluster{str(cluster)}_{energy}_{self.language}.png"
+        else:
+            save_fn = f"{self.outpaths['plots']}maps_all/{self.short}_{energy}_{self.language}.png"
+
+        self.check_existing_directory(save_fn)
+        if save:
+            plt.savefig(save_fn, dpi=self.dpi)
+
+    def plot(
+        self,
+        energy: str,
+        landscape: str = None,
+        category: str = None,
+        field: str = None,
+        id_nr: int = None,
+        cluster: int = None,
+        language: str = "en",
+        plot_county: bool = False,
+        plot_wea: bool = False,
+        save: bool = False,
+    ):
+        self.handles = (
+            []
+        )  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
+        self.set_language(language)
+        start_time = time.perf_counter()
+
+        self.read_raster(energy, landscape, category, field, id_nr, cluster)
+        self.subplot()
+
+        # plot raster as image
+        self.plot_raster()
+
+        # plot excluded areas and aoi shapefile
+        self.plot_aoi()
+
+        # plot county boundaries (Landkreisgrenzen) if necessary
+        if plot_county:
+            self.plot_aoi_county()
+
+        # plot the wind energy suitability zones for wind energy in Lausitz-Spreewald
+        if energy == "wind" and self.short == "lauspree":
+            self.plot_wind_zones()
+
+        # plot the excluded areas (built up areas, water bodies, relief)
+        self.plot_texc()
+
+        # plot capital cities of counties
+        self.plot_cities()
+
+        if plot_wea:
+            self.plot_wea()
+
+        # remove ticks and labels of map
+        self.xy_labels_ticks()
+        # add north arrow as image
+        self.north_arrow()
+        # add inset map with germany overview
+        self.inset_map()
+        # add colorbar
+        self.colorbar()
+        # add scalebar
+        self.scalebar()
+        # add crs annotation as text
+        self.annotate_crs()
+        # set title for plot
+        self.set_title(energy, landscape, category, field, id_nr, cluster)
+        # add legend
+        self.add_legend()
+
+        # remove spines from map layout
+        self.ax.spines[:].set_visible(False)
+
+        plt.tight_layout()
+
+        self.save_fig(energy, landscape, category, field, id_nr, cluster, save)
+
+        plt.show()
+
+        end_time = time.perf_counter()
+        print(f"plot completed in {end_time - start_time:0.2f} seconds")
+
+    def plot_naked(
+        self,
+        energy: str,
+        save: bool = False,
+    ) -> None:
+        self.read_raster(energy)
+        self.subplot()
+
+        # plot raster as image
+        self.plot_raster()
+
+        self.plot_aoi()
+
+        # remove spines from map layout
+        self.ax.spines[:].set_visible(False)
+
+        # remove ticks and labels of map
+        self.xy_labels_ticks()
+
+        self.save_fig(energy, save)
+
+    def plot_energy_comparison(
+        self,
+        fig_nr: int = 1,
+        landscape: str = None,
+        category: str = None,
+        field: str = None,
+        id_nr: int = None,
+        cluster: int = None,
+        language: str = "en",
+        save: bool = False,
+    ) -> None:
+        """Plots both wind and PV energy maps side by side using subplots."""
+        self.set_language(language)
+        start_time = time.perf_counter()
+
+        fig, axes = plt.subplots(1, 2, figsize=(20, 10), constrained_layout=True)
+
+        titles_letter = iter(string.ascii_uppercase)
+
+        for ax, energy in zip(axes, ["wind", "pv"]):
+            self.handles = []  # Reset handles at the start of each plot
+            self.ax = ax  # Assign the current axis to self.ax for compatibility with existing methods
+            self.fig = fig
+
+            energy_names = {
+                ("wind", "en"): "wind energy",
+                ("wind", "de"): "Windenergie",
+                ("pv", "en"): "photovoltaic energy",
+                ("pv", "de"): "Freiflächenphotovoltaik",
+            }
+
+            energy_name = energy_names[(energy, language)]
+
+            self.read_raster(energy, landscape, category, field, id_nr, cluster)
+
+            # Plot raster as an image
+            self.plot_raster()
+            self.plot_aoi()
+            self.plot_texc()
+            self.plot_cities()
+
+            # Additional plots or overlays specific to wind energy
+            if energy == "wind" and self.short == "lauspree":
+                self.plot_wind_zones()
+
+            # Remove ticks and labels of map
+            self.xy_labels_ticks()
+            # Add title for each subplot
+            if landscape is not None:
+                title_text = (
+                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
+                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["landscape"]} {landscape}"
+                )
+                save_fn = f"{self.outpaths['plots']}/maps_landscape/comparison_{self.short}_{landscape}_{self.language}.png"
+            elif category is not None:
+                title_text = (
+                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
+                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["category"]} {self.translations_columns[self.language]["category"][category]}"
+                )
+                save_fn = f"{self.outpaths['plots']}/maps_field/comparison_{self.short}_{category}_{self.language}.png"
+
+            elif field is not None:
+                title_text = (
+                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
+                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["field"]} {self.translations_columns[self.language]["field"][field]}"
+                )
+                save_fn = f"{self.outpaths['plots']}/maps_field/comparison_{self.short}_{field}_{self.language}.png"
+
+            elif id_nr is not None:
+                title_text = (
+                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
+                    + f"{self.region} - {energy_name}\nID{str(id_nr)}"
+                )
+                save_fn = f"{self.outpaths['plots']}/maps_id/comparison_{self.short}_{str(id_nr)}_{self.language}.png"
+
+            elif cluster is not None:
+                title_text = (
+                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
+                    + f"{self.region} - {energy_name}\nCluster {str(cluster+1)}"
+                )
+                save_fn = f"{self.outpaths['plots']}/maps_cluster/comparison_{self.short}_{str(cluster+1)}_{self.language}.png"
+
+            else:
+                title_text = (
+                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
+                    + f"{self.region} - {energy_name}"
+                )
+                save_fn = f"{self.outpaths['plots']}/maps_all/comparison_{self.short}_{self.language}.png"
+
+            self.ax.set_title(
+                title_text,
+                loc="left",
+                size=self.fontsizes_map["title"],
+                pad=25,
+            )
+
+            self.north_arrow()
+            self.inset_map()
+            self.colorbar()
+            self.scalebar()
+            self.annotate_crs()
+            self.add_legend()
+            self.ax.spines[:].set_visible(False)
+
+            self.fig.suptitle(
+                f"{self.translations[self.language]["figure"]["fig_title"]} {str(fig_nr)}",
+                x=0.05,
+                y=1.069,
+                ha="left",
+                fontsize=self.fontsizes_map["suptitle"],
+                weight="bold",
+            )
+
+        if save:
+            self.check_existing_directory(save_fn)
+            plt.savefig(save_fn, dpi=self.dpi, bbox_inches="tight")
+
+        plt.show()
+
+        end_time = time.perf_counter()
+        print(f"Comparison plot completed in {end_time - start_time:0.2f} seconds")
+
+    ###RESTRICTIONS###
+
+    def validate_inputs(
+        self,
+        energy: str = None,
+        restriction: str = None,
+    ) -> None:
+        if energy and energy not in self.energy:
+            raise ValueError(
+                f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
+            )
+        if restriction and restriction not in self.key_list_restrictions:
+            raise ValueError(
+                f"Invalid value for restriction: {restriction}.\n\nExpected one of {self.key_list_restrictions}"
+            )
+
+    def read_shape_lq(self) -> gpd.GeoSeries:
+        return gpd.read_file(f"{self.outpaths['full']}LQ.shp")
+
+    def select_restrictions_shape(
+        self,
+        energy: str,
+        restriction: str,
+    ) -> gpd.GeoSeries:
+
+        self.validate_inputs(energy=energy, restriction=restriction)
+
+        restriction_ac_list = self.area_codes_restriction[energy][restriction]
+        shp_lq = self.read_shape_lq()
+        selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
+
+        return selected_shp
+
+    def dissolve_shp(
+        self,
+        energy: str,
+        restriction: str,
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+    ) -> Optional[gpd.GeoSeries]:
+        self.validate_inputs(energy=energy, restriction=restriction)
+        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}.shp"
+        plot_title = f"Dissolved shape for {energy} {restriction} in {self.region}"
+        if not self.overwrite_check(save_fn, silent, overwrite):
+            shp = gpd.read_file(save_fn)
+            if plotter:
+                self.quick_plot("shape", shp, plot_title)
+            return shp
+
+        # actually creating file from here
+        start_time = time.perf_counter()
+        shp = self.select_restrictions_shape(energy, restriction)
+        if shp.empty:
+            print(f"No data found for the given restriction: {restriction}.")
+            return None
+        shp_dissolved = shp.dissolve()
+        if plotter:
+            self.quick_plot(
+                "shape",
+                shp_dissolved,
+                f"Dissolved shape for {energy} {restriction} in {self.region}",
+            )
+        if save:
+            self.check_existing_directory(save_fn)
+            shp_dissolved[["geometry"]].to_file(
+                save_fn, driver="ESRI Shapefile", mode="w"
+            )
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return shp_dissolved[["geometry"]]
+
+    def overlay_shapes_restriction(
+        self,
+        energy: str,
+        restriction: str,
+        shp_exc: gpd.GeoDataFrame = None,
+        shp_res: gpd.GeoDataFrame = None,
+        shp_free: gpd.GeoDataFrame = None,
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ) -> gpd.GeoSeries:
+        self.validate_inputs(energy=energy, restriction=restriction)
+        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_overlay.shp"
+        plot_title = f"Overlayed shape for {energy} {restriction} in {self.region}"
+        if not self.overwrite_check(save_fn, silent, overwrite):
+            shp = gpd.read_file(save_fn)
+            if plotter:
+                self.quick_plot("shape", shp, plot_title)
+            return shp
+
+        # actually creating file from here
+        start_time = time.perf_counter()
+        # load shapefiles for overlay operations
+        if shp_exc is None:
+            shp_exc = self.dissolve_shp(
+                energy,
+                "exc",
+                save=True,
+                plotter=False,
+                silent=True,
+                overwrite=overwrite_all,
+            )
+        texc = gpd.read_file(f"{self.filepaths['texc']}").dissolve()[["geometry"]]
+
+        if restriction == "exc":
+            layers_dict = {
+                "exc": [shp_exc, texc],
+            }
+        elif restriction == "res":
+            if shp_res is None:
+                shp_res = self.dissolve_shp(
+                    energy,
+                    "res",
+                    save=True,
+                    plotter=False,
+                    silent=True,
+                    overwrite=overwrite_all,
+                )
+            layers_dict = {
+                "res": [shp_res, shp_exc, texc],
+            }
+        elif restriction == "free":
+            if shp_res is None:
+                shp_res = self.dissolve_shp(
+                    energy,
+                    "res",
+                    save=True,
+                    plotter=False,
+                    silent=True,
+                    overwrite=overwrite_all,
+                )
+            if shp_free is None:
+                shp_free = self.dissolve_shp(
+                    energy,
+                    "free",
+                    save=True,
+                    plotter=False,
+                    silent=True,
+                    overwrite=overwrite_all,
+                )
+            layers_dict = {
+                "free": [shp_free, shp_exc, shp_res, texc],
+            }
+        else:
+            raise ValueError(f"Invalid restriction value: {restriction}")
+
+        # overlay shapefiles
+        overlay = layers_dict[restriction][0]
+        for layer in layers_dict[restriction][1:]:
+            overlay = overlay.overlay(layer, how="difference")
+        if plotter:
+            self.quick_plot("shape", overlay, plot_title)
+        if save:
+            self.check_existing_directory(save_fn)
+            overlay.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return overlay
+
+    def merge_full_restriction_map(
+        self,
+        energy: str,
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ) -> gpd.GeoSeries:
+        self.validate_inputs(energy=energy)
+        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_restriction_map.shp"
+        self.check_existing_directory(save_fn)
+        plot_title = f"Restriction map for {energy} in {self.region}"
+        if not self.overwrite_check(save_fn, silent, overwrite):
+            shp = gpd.read_file(save_fn)
+            if plotter:
+                self.quick_plot("shape", shp, plot_title, color_shape=True, texc=True)
+            return shp
+
+        # actually creating file from here
+        start_time = time.perf_counter()
+        restrictions = {
+            "exc": "excluded",
+            "res": "restricted",
+            "free": "potentially free",
+        }
+
+        # Precompute shapefiles
+        shp_exc = self.dissolve_shp(
+            energy,
+            "exc",
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+        shp_res = self.dissolve_shp(
+            energy,
+            "res",
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+        shp_free = self.dissolve_shp(
+            energy,
+            "free",
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+
+        shp_list = []
+        for restriction, status in restrictions.items():
+            shp = self.overlay_shapes_restriction(
+                energy,
+                restriction=restriction,
+                shp_exc=shp_exc,
+                shp_res=shp_res,
+                shp_free=shp_free,
+                save=True,
+                plotter=False,
+                silent=True,
+                overwrite=overwrite_all,
+            )
+            shp["status"] = status
+            shp_list.append(shp)
+        shp_restrictions_merged = gpd.pd.concat(shp_list)
+        if plotter:
+            self.quick_plot(
+                "shape",
+                shp_restrictions_merged,
+                plot_title,
+                color_shape=True,
+                texc=True,
+            )
+        if save:
+            shp_restrictions_merged.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return shp_restrictions_merged
+
+    def create_pv_centroids(
+        self,
+        energy: Literal["pv"] = "pv",
+        restriction: Literal["free"] = "free",
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ) -> Union[gpd.GeoDataFrame, gpd.GeoDataFrame]:
+        # error handling
+        if energy != "pv":
+            raise ValueError(f"Invalid value for energy: {energy}.\n\nExpected 'pv'")
+        if restriction != "free":
+            raise ValueError(
+                f"Invalid value for restriction: {restriction}.\n\nExpected 'free'"
+            )
+        save_fn_centroid = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_centroid.shp"
+        save_fn_filtered = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_filtered_centroids.shp"
+        self.check_existing_directory(save_fn_filtered)
+
+        if not self.overwrite_check(save_fn_filtered, silent, overwrite):
+            centroids = gpd.read_file(save_fn_centroid)
+            filtered = gpd.read_file(save_fn_filtered)
+            if plotter:
+                self.quick_plot("shape", centroids, f"{energy} {restriction} centroids")
+                self.quick_plot("shape", filtered, f"{energy} {restriction} filtered")
+            return centroids, filtered
+
+        # actually creating file from here
+        start_time = time.perf_counter()
+        # load shapefile
+        shp = self.overlay_shapes_restriction(
+            energy=energy,
+            restriction=restriction,
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+        # explode shapefile to get unique polygons again
+        shp_exploded = shp.explode(index_parts=False).reset_index(drop=True)
+        shp_exploded["area"] = shp_exploded.geometry.area
+
+        # filter the polygons for area greater than 1ha (minimum size for one pv plant)
+        shp_filtered = shp_exploded[shp_exploded["area"] > 10000].copy()
+        shp_filtered["centroid"] = (
+            shp_filtered.geometry.representative_point()
+        )  # representative_point(): Always finds a point that lies within the polygon’s actual boundaries, avoiding holes.
+        shp_filtered["lon_centroid"] = shp_filtered["centroid"].x
+        shp_filtered["lat_centroid"] = shp_filtered["centroid"].y
+
+        centroids_gdf = shp_filtered[["centroid"]].set_geometry("centroid")
+
+        if plotter:
+            self.quick_plot("shape", centroids_gdf, f"{energy} {restriction} centroids")
+            self.quick_plot("shape", shp_filtered, f"{energy} {restriction} filtered")
+        if save:
+            shp_filtered = shp_filtered.drop(columns=["centroid"])
+            centroids_gdf.to_file(save_fn_centroid, driver="ESRI Shapefile", mode="w")
+            shp_filtered.to_file(save_fn_filtered, driver="ESRI Shapefile", mode="w")
+        print(
+            f"Done! Created file {save_fn_filtered.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return centroids_gdf, shp_filtered
 
 
 filepaths_ingo = {
     "lq_table": "X:/SmartArea/Tabellen/LQ_ingo.xlsx",
     "shapes": "X:/SmartArea/Shapes/lauspree/*.shp",
+    "csv": "X:/SmartArea/Tabellen/ingo_complete.csv",
+    "aoi": "X:/SmartArea/python/gis_source/ingo/aoi.shp",
+    "aoi_county": "X:/SmartArea/python/gis_source/ingo/aoi_county.shp",
+    "texc": "X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/EXC.shp",
+    "wind_zones": "",  # no designated wind areas in Ingolstadt
+    "wea": "X:/SmartArea/python/gis_source/ingo/wea.shp",
+    "cities": "X:/SmartArea/python/gis_source/ingo/cities.shp",
 }
 
 outpaths_ingo = {
     "lq": "X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/",
     "ls": "X:/SmartArea/python/gis_export/ingo/lq/shapes_ls/",
     "full": "X:/SmartArea/python/gis_export/ingo/lq/",
+    "excel": "X:/SmartArea/python/data_export/excel/",
+    "shape": "X:/SmartArea/python/gis_export/ingo/survey/shapes/",
+    "raster": "X:/SmartArea/python/gis_export/ingo/survey/raster/",
+    "plots": "X:/SmartArea/python/plots/ingo/",
+    "shapes_restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/shapes/",
 }
 
 ingo = CodeComplete(
@@ -882,18 +3629,31 @@ ingo = CodeComplete(
     region="Ingolstadt",
     short="ingo",
     crs="EPSG:25832",
+    crs_name="ETRS 1989 UTM Zone 32N",
     outpaths=outpaths_ingo,
 )
 
 filepaths_lauspree = {
     "lq_table": "X:/SmartArea/Tabellen/LQ_lauspree.xlsx",
     "shapes": "X:/SmartArea/Shapes/lauspree/*.shp",
+    "csv": "X:/SmartArea/Tabellen/lauspree_complete.csv",
+    "aoi": "X:/SmartArea/python/gis_source/lauspree/aoi.shp",
+    "aoi_county": "X:/SmartArea/python/gis_source/lauspree/aoi_county.shp",
+    "texc": "X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/EXC.shp",
+    "wind_zones": "X:/SmartArea/python/gis_source/lauspree/wind_suitability_zone.shp",
+    "wea": "X:/SmartArea/python/gis_source/lauspree/wea.shp",
+    "cities": "X:/SmartArea/python/gis_source/lauspree/cities.shp",
 }
 
 outpaths_lauspree = {
     "lq": "X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/",
     "ls": "X:/SmartArea/python/gis_export/lauspree/lq/shapes_ls/",
     "full": "X:/SmartArea/python/gis_export/lauspree/lq/",
+    "excel": "X:/SmartArea/python/data_export/excel/",
+    "shape": "X:/SmartArea/python/gis_export/lauspree/survey/shapes/",
+    "raster": "X:/SmartArea/python/gis_export/lauspree/survey/raster/",
+    "plots": "X:/SmartArea/python/plots/lauspree/",
+    "shapes_restriction": "X:/SmartArea/python/gis_export/lauspree/restrictions/shapes/",
 }
 
 lauspree = CodeComplete(
@@ -901,7 +3661,14 @@ lauspree = CodeComplete(
     region="Lausitz-Spreewald",
     short="lauspree",
     crs="EPSG:25833",
+    crs_name="ETRS 1989 UTM Zone 33N",
     outpaths=outpaths_lauspree,
 )
 
-ingo.create_all(save=True, plotter=False, silent=True, overwrite=False)
+# ingo.create_all(save=True, plotter=True, silent=True, overwrite=False)
+# ingo.plot_energy_comparison(language="en", save=False)
+# ingo.clustering()
+# ingo.plot_energy_comparison(fig_nr=5, language="de", id_nr=65, save=False)
+# ingo.boxplot_landscapes(fig_nr=6, language="de", save=False)
+# lauspree.merge_full_restriction_map("wind", save=True, plotter=True, silent=True, overwrite=True, overwrite_all=False)
+# lauspree.overlay_shapes_restriction("wind", "res", overwrite=True, save=True)
