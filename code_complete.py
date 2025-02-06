@@ -3063,7 +3063,7 @@ class CodeComplete(Helper):
         if save:
             plt.savefig(save_fn, dpi=self.dpi)
 
-    def plot(
+    def plot_raster_map(
         self,
         energy: str,
         landscape: str = None,
@@ -3292,8 +3292,7 @@ class CodeComplete(Helper):
                 f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
             )
         if restrictions:
-            if isinstance(restrictions, str):
-                restrictions = [restrictions]
+            restrictions = self.convert_string_to_list(restrictions)
             for restriction in restrictions:
                 if restriction not in self.key_list_restrictions:
                     raise ValueError(
@@ -3307,13 +3306,27 @@ class CodeComplete(Helper):
         self,
         energy: str,
         restriction: str,
-    ) -> gpd.GeoSeries:
-
+        save: bool = False,
+        plotter: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+    ) -> gpd.GeoDataFrame:
         self.validate_inputs(energy=energy, restrictions=restriction)
+        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}.shp"
+        plot_title = f"Shape for {energy} {restriction} in {self.region}"
+        if not self.overwrite_check(save_fn, silent, overwrite):
+            shp = gpd.read_file(save_fn)
+            if plotter:
+                self.quick_plot("shape", shp, plot_title)
+            return shp
 
         restriction_ac_list = self.area_codes_restriction[energy][restriction]
         shp_lq = self.read_shape_lq()
         selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
+
+        if save:
+            self.check_existing_directory(save_fn)
+            selected_shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
 
         return selected_shp
 
@@ -3325,14 +3338,14 @@ class CodeComplete(Helper):
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> Dict[str, gpd.GeoSeries]:
-        if isinstance(restrictions, str):
-            restrictions = [restrictions]
+        restrictions = self.convert_string_to_list(restrictions)
         self.validate_inputs(energy=energy, restrictions=restrictions)
 
         dissolved_shapes = {}
         for restriction in restrictions:
-            save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}.shp"
+            save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_dissolved.shp"
             plot_title = f"Dissolved shape for {energy} {restriction} in {self.region}"
             if not self.overwrite_check(save_fn, silent, overwrite):
                 shp = gpd.read_file(save_fn)
@@ -3343,7 +3356,14 @@ class CodeComplete(Helper):
 
             # actually creating file from here
             start_time = time.perf_counter()
-            shp = self.select_restrictions_shape(energy, restriction)
+            shp = self.select_restrictions_shape(
+                energy,
+                restriction,
+                save=True,
+                plotter=False,
+                silent=True,
+                overwrite=overwrite or overwrite_all,
+            )
             shp_dissolved = shp.dissolve()
             if plotter:
                 self.quick_plot(
@@ -3374,8 +3394,7 @@ class CodeComplete(Helper):
         overwrite: bool = False,
         overwrite_all: bool = False,
     ) -> Union[gpd.GeoSeries, Dict[str, gpd.GeoSeries]]:
-        if isinstance(restrictions, str):
-            restrictions = [restrictions]
+        restrictions = self.convert_string_to_list(restrictions)
         if not restrictions:
             restrictions = ["exc", "res", "free"]
         self.validate_inputs(energy=energy, restrictions=restrictions)
@@ -3460,7 +3479,7 @@ class CodeComplete(Helper):
         overwrite_all: bool = False,
     ) -> gpd.GeoSeries:
         self.validate_inputs(energy=energy)
-        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_restriction_map.shp"
+        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_restriction_full.shp"
         self.check_existing_directory(save_fn)
         plot_title = f"Restriction map for {energy} in {self.region}"
         if not self.overwrite_check(save_fn, silent, overwrite):
@@ -3575,6 +3594,24 @@ class CodeComplete(Helper):
 
         return centroids_gdf, shp_filtered
 
+    def read_shape(
+        self,
+        energy: str,
+        restriction: str,
+        level: str,
+    ) -> gpd.GeoDataFrame:
+        if energy not in self.energy:
+            raise ValueError(
+                f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
+            )
+        shp = gpd.read_file()
+
+    def plot_shape(self):
+        pass
+
+    def plot_shape_map(self):
+        pass
+
 
 filepaths_ingo = {
     "lq_table": "X:/SmartArea/Tabellen/LQ_ingo.xlsx",
@@ -3645,9 +3682,9 @@ lauspree = CodeComplete(
 # ingo.clustering()
 # ingo.plot_energy_comparison(fig_nr=5, language="de", id_nr=65, save=False)
 # ingo.boxplot_landscapes(fig_nr=6, language="de", save=False)
-ingo.merge_full_restriction_map(
-    "wind", save=True, plotter=True, silent=True, overwrite=True, overwrite_all=True
-)
+# ingo.merge_full_restriction_map(
+#     "wind", save=True, plotter=True, silent=True, overwrite=True, overwrite_all=True
+# )
 # lauspree.overlay_shapes_restriction("wind", "res", overwrite=True, save=True)
 # ingo.overlay_shapes_restriction(
 #     "wind",
