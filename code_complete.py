@@ -3285,16 +3285,20 @@ class CodeComplete(Helper):
     def validate_inputs(
         self,
         energy: str = None,
-        restriction: str = None,
+        restrictions: Union[str, List[str]] = None,
     ) -> None:
         if energy and energy not in self.energy:
             raise ValueError(
                 f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
             )
-        if restriction and restriction not in self.key_list_restrictions:
-            raise ValueError(
-                f"Invalid value for restriction: {restriction}.\n\nExpected one of {self.key_list_restrictions}"
-            )
+        if restrictions:
+            if isinstance(restrictions, str):
+                restrictions = [restrictions]
+            for restriction in restrictions:
+                if restriction not in self.key_list_restrictions:
+                    raise ValueError(
+                        f"Invalid value for restriction: {restriction}.\n\nExpected one of {self.key_list_restrictions}"
+                    )
 
     def read_shape_lq(self) -> gpd.GeoSeries:
         return gpd.read_file(f"{self.outpaths['full']}LQ.shp")
@@ -3305,7 +3309,7 @@ class CodeComplete(Helper):
         restriction: str,
     ) -> gpd.GeoSeries:
 
-        self.validate_inputs(energy=energy, restriction=restriction)
+        self.validate_inputs(energy=energy, restrictions=restriction)
 
         restriction_ac_list = self.area_codes_restriction[energy][restriction]
         shp_lq = self.read_shape_lq()
@@ -3316,130 +3320,135 @@ class CodeComplete(Helper):
     def dissolve_shp(
         self,
         energy: str,
-        restriction: str,
+        restrictions: Union[str, List[str]],
         save: bool = False,
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
-    ) -> Optional[gpd.GeoSeries]:
-        self.validate_inputs(energy=energy, restriction=restriction)
-        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}.shp"
-        plot_title = f"Dissolved shape for {energy} {restriction} in {self.region}"
-        if not self.overwrite_check(save_fn, silent, overwrite):
-            shp = gpd.read_file(save_fn)
+    ) -> Dict[str, gpd.GeoSeries]:
+        if isinstance(restrictions, str):
+            restrictions = [restrictions]
+        self.validate_inputs(energy=energy, restrictions=restrictions)
+
+        dissolved_shapes = {}
+        for restriction in restrictions:
+            save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}.shp"
+            plot_title = f"Dissolved shape for {energy} {restriction} in {self.region}"
+            if not self.overwrite_check(save_fn, silent, overwrite):
+                shp = gpd.read_file(save_fn)
+                if plotter:
+                    self.quick_plot("shape", shp, plot_title)
+                dissolved_shapes[restriction] = shp
+                continue
+
+            # actually creating file from here
+            start_time = time.perf_counter()
+            shp = self.select_restrictions_shape(energy, restriction)
+            shp_dissolved = shp.dissolve()
             if plotter:
-                self.quick_plot("shape", shp, plot_title)
-            return shp
-
-        # actually creating file from here
-        start_time = time.perf_counter()
-        shp = self.select_restrictions_shape(energy, restriction)
-        if shp.empty:
-            print(f"No data found for the given restriction: {restriction}.")
-            return None
-        shp_dissolved = shp.dissolve()
-        if plotter:
-            self.quick_plot(
-                "shape",
-                shp_dissolved,
-                f"Dissolved shape for {energy} {restriction} in {self.region}",
+                self.quick_plot(
+                    "shape",
+                    shp_dissolved,
+                    f"Dissolved shape for {energy} {restriction} in {self.region}",
+                )
+            if save:
+                self.check_existing_directory(save_fn)
+                shp_dissolved[["geometry"]].to_file(
+                    save_fn, driver="ESRI Shapefile", mode="w"
+                )
+            print(
+                f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
             )
-        if save:
-            self.check_existing_directory(save_fn)
-            shp_dissolved[["geometry"]].to_file(
-                save_fn, driver="ESRI Shapefile", mode="w"
-            )
-        print(
-            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
-        )
 
-        return shp_dissolved[["geometry"]]
+            dissolved_shapes[restriction] = shp_dissolved[["geometry"]]
+
+        return dissolved_shapes
 
     def overlay_shapes_restriction(
         self,
         energy: str,
-        restriction: str,
+        restrictions: Union[str, List[str]] = None,
         save: bool = False,
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
         overwrite_all: bool = False,
-    ) -> gpd.GeoSeries:
-        self.validate_inputs(energy=energy, restriction=restriction)
-        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_overlay.shp"
-        plot_title = f"Overlayed shape for {energy} {restriction} in {self.region}"
-        if not self.overwrite_check(save_fn, silent, overwrite):
-            shp = gpd.read_file(save_fn)
-            if plotter:
-                self.quick_plot("shape", shp, plot_title)
-            return shp
+    ) -> Union[gpd.GeoSeries, Dict[str, gpd.GeoSeries]]:
+        if isinstance(restrictions, str):
+            restrictions = [restrictions]
+        if not restrictions:
+            restrictions = ["exc", "res", "free"]
+        self.validate_inputs(energy=energy, restrictions=restrictions)
 
-        # actually creating file from here
-        start_time = time.perf_counter()
-        # load shapefiles for overlay operations
-        shp_exc = self.dissolve_shp(
+        overlays = {}
+        dissolved_shapes = self.dissolve_shp(
             energy,
-            "exc",
+            restrictions,
             save=True,
             plotter=False,
             silent=True,
-            overwrite=overwrite_all,
+            overwrite=overwrite or overwrite_all,
         )
         texc = gpd.read_file(f"{self.filepaths['texc']}").dissolve()[["geometry"]]
 
-        if restriction == "exc":
-            layers_dict = {
-                "exc": [shp_exc, texc],
-            }
-        elif restriction == "res":
-            shp_res = self.dissolve_shp(
-                energy,
-                "res",
-                save=True,
-                plotter=False,
-                silent=True,
-                overwrite=overwrite_all,
-            )
-            layers_dict = {
-                "res": [shp_res, shp_exc, texc],
-            }
-        elif restriction == "free":
-            shp_res = self.dissolve_shp(
-                energy,
-                "res",
-                save=True,
-                plotter=False,
-                silent=True,
-                overwrite=overwrite_all,
-            )
-            shp_free = self.dissolve_shp(
-                energy,
-                "free",
-                save=True,
-                plotter=False,
-                silent=True,
-                overwrite=overwrite_all,
-            )
-            layers_dict = {
-                "free": [shp_free, shp_exc, shp_res, texc],
-            }
-        else:
-            raise ValueError(f"Invalid restriction value: {restriction}")
+        for restriction in restrictions:
+            save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_overlay.shp"
+            plot_title = f"Overlayed shape for {energy} {restriction} in {self.region}"
+            if not self.overwrite_check(save_fn, silent, overwrite):
+                shp = gpd.read_file(save_fn)
+                if plotter:
+                    self.quick_plot("shape", shp, plot_title)
+                overlays[restriction] = shp
+                continue
 
-        # overlay shapefiles
-        overlay = layers_dict[restriction][0]
-        for layer in layers_dict[restriction][1:]:
-            overlay = overlay.overlay(layer, how="difference")
-        if plotter:
-            self.quick_plot("shape", overlay, plot_title)
-        if save:
-            self.check_existing_directory(save_fn)
-            overlay.to_file(save_fn, driver="ESRI Shapefile", mode="w")
-        print(
-            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
-        )
+            # actually creating file from here
+            start_time = time.perf_counter()
 
-        return overlay
+            if restriction == "exc":
+                layers_dict = {
+                    "exc": [
+                        dissolved_shapes["exc"],
+                        texc,
+                    ],
+                }
+            elif restriction == "res":
+                layers_dict = {
+                    "res": [
+                        dissolved_shapes["res"],
+                        dissolved_shapes["exc"],
+                        texc,
+                    ],
+                }
+            elif restriction == "free":
+                layers_dict = {
+                    "free": [
+                        dissolved_shapes["free"],
+                        dissolved_shapes["exc"],
+                        dissolved_shapes["res"],
+                        texc,
+                    ],
+                }
+            else:
+                raise ValueError(f"Invalid restriction value: {restriction}")
+
+            # overlay shapefiles
+            overlay = layers_dict[restriction][0]
+            for layer in layers_dict[restriction][1:]:
+                overlay = overlay.overlay(layer, how="difference")
+            if plotter:
+                self.quick_plot("shape", overlay, plot_title)
+            if save:
+                self.check_existing_directory(save_fn)
+                overlay.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+            print(
+                f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+            )
+
+            overlays[restriction] = overlay
+
+        if len(overlays) == 1:
+            return overlays[restriction[0]]
+        return overlays
 
     def merge_full_restriction_map(
         self,
@@ -3468,16 +3477,18 @@ class CodeComplete(Helper):
             "free": "potentially free",
         }
 
+        # Get all overlays at once
+        overlays = self.overlay_shapes_restriction(
+            energy,
+            restrictions=list(restrictions.keys()),
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )
         shp_list = []
         for restriction, status in restrictions.items():
-            shp = self.overlay_shapes_restriction(
-                energy,
-                restriction=restriction,
-                save=True,
-                plotter=False,
-                silent=True,
-                overwrite=overwrite_all,
-            )
+            shp = overlays[restriction]
             shp["status"] = status
             shp_list.append(shp)
         shp_restrictions_merged = gpd.pd.concat(shp_list)
@@ -3634,14 +3645,16 @@ lauspree = CodeComplete(
 # ingo.clustering()
 # ingo.plot_energy_comparison(fig_nr=5, language="de", id_nr=65, save=False)
 # ingo.boxplot_landscapes(fig_nr=6, language="de", save=False)
-# lauspree.merge_full_restriction_map("wind", save=True, plotter=True, silent=True, overwrite=True, overwrite_all=False)
-# lauspree.overlay_shapes_restriction("wind", "res", overwrite=True, save=True)
-ingo.overlay_shapes_restriction(
-    "wind",
-    "exc",
-    save=True,
-    plotter=True,
-    silent=True,
-    overwrite=True,
-    overwrite_all=False,
+ingo.merge_full_restriction_map(
+    "wind", save=True, plotter=True, silent=True, overwrite=True, overwrite_all=True
 )
+# lauspree.overlay_shapes_restriction("wind", "res", overwrite=True, save=True)
+# ingo.overlay_shapes_restriction(
+#     "wind",
+#     "exc",
+#     save=True,
+#     plotter=True,
+#     silent=True,
+#     overwrite=True,
+#     overwrite_all=False,
+# )
