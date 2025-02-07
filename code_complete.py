@@ -3355,30 +3355,69 @@ class CodeComplete(Helper):
     def select_restrictions_shape(
         self,
         energy: str,
-        restriction: str,
+        restrictions: str,
         save: bool = False,
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
     ) -> gpd.GeoDataFrame:
-        self.validate_inputs(energy=energy, restrictions=restriction)
-        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}.shp"
-        plot_title = f"Shape for {energy} {restriction} in {self.region}"
-        if not self.overwrite_check(save_fn, silent, overwrite):
-            shp = gpd.read_file(save_fn)
-            if plotter:
-                self.quick_plot("shape", shp, plot_title)
-            return shp
+        restrictions = self.convert_string_to_list(restrictions)
+        self.validate_inputs(energy=energy, restrictions=restrictions)
 
-        restriction_ac_list = self.area_codes_restriction[energy][restriction]
-        shp_lq = self.read_shape_lq()
-        selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
+        restriction_shapes = {}
+        for restriction in restrictions:
+            save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_base.shp"
+            plot_title = f"Shape for {energy} {restriction} in {self.region}"
+            if not self.overwrite_check(save_fn, silent, overwrite):
+                shp = gpd.read_file(save_fn)
+                if plotter:
+                    self.quick_plot("shape", shp, plot_title)
+                restriction_shapes[restriction] = shp
+                continue
+
+            # actually creating file from here
+            start_time = time.perf_counter()
+            restriction_ac_list = self.area_codes_restriction[energy][restriction]
+            shp_lq = self.read_shape_lq()
+            selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
+
+            if save:
+                self.check_existing_directory(save_fn)
+                selected_shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+
+            print(
+                f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+            )
+            restriction_shapes[restriction] = selected_shp
+
+        return restriction_shapes
+
+    def dissolve_texc(
+        self,
+        save: bool = False,
+        silent: bool = True,
+        overwrite: bool = False,
+    ) -> gpd.GeoSeries:
+        save_fn = f"{self.outpaths['lq']}EXC_dissolved.shp"
+        if not self.overwrite_check(save_fn, silent, overwrite):
+            shp_texc = gpd.read_file(save_fn)
+            return shp_texc
+
+        start_time = time.perf_counter()
+        shp_texc = gpd.read_file(f"{self.outpaths["lq"]}EXC.shp").dissolve()[
+            ["geometry"]
+        ]
+        shp_texc["status"] = "technical exclusion"
 
         if save:
             self.check_existing_directory(save_fn)
-            selected_shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+            shp_texc.to_file(save_fn, driver="ESRI Shapefile", mode="w")
 
-        return selected_shp
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return shp_texc
 
     def dissolve_shp(
         self,
@@ -3458,10 +3497,14 @@ class CodeComplete(Helper):
             silent=True,
             overwrite=overwrite or overwrite_all,
         )
-        texc = gpd.read_file(f"{self.filepaths['texc']}").dissolve()[["geometry"]]
+        texc = self.dissolve_texc(
+            save=True,
+            silent=True,
+            overwrite=False,
+        )
 
         for restriction in restrictions:
-            save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_overlay.shp"
+            save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_overlay.shp"
             plot_title = f"Overlayed shape for {energy} {restriction} in {self.region}"
             if not self.overwrite_check(save_fn, silent, overwrite):
                 shp = gpd.read_file(save_fn)
@@ -3644,23 +3687,41 @@ class CodeComplete(Helper):
 
         return centroids_gdf, shp_filtered
 
-    def read_shape(
-        self,
-        energy: str,
-        restriction: str,
-        level: str,
-    ) -> gpd.GeoDataFrame:
+    ###ENDPRODUKT###
+
+    def rasterize_shape_restriction(self, energy: str):
         if energy not in self.energy:
             raise ValueError(
                 f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
             )
-        shp = gpd.read_file()
+        save_fn = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical.tif"
+        self.check_existing_directory(save_fn)
 
-    def plot_shape(self):
-        pass
+        start_time = time.perf_counter()
+        shp_restrictions = self.read_shape(energy, "merged", "full")
+        shp_texc = self.dissolve_texc()
+        shp_complete = gpd.pd.concat([shp_restrictions, shp_texc])
 
-    def plot_shape_map(self):
-        pass
+        numerical_dict = {
+            "technical exclusion": -999,
+            "excluded": 100,
+            "restricted": 200,
+            "potentially free": 300,
+        }
+
+        shp_complete["status"] = shp_complete["status"].map(numerical_dict)
+
+        aoi = gpd.read_file(self.filepaths["aoi"])
+
+        raster_restriction = self.create_raster(
+            shp_complete, "status", save_fn, aoi, 100, self.crs
+        )
+
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return raster_restriction
 
 
 filepaths_ingo = {
@@ -3669,7 +3730,6 @@ filepaths_ingo = {
     "csv": "X:/SmartArea/Tabellen/ingo_complete.csv",
     "aoi": "X:/SmartArea/python/gis_source/ingo/aoi.shp",
     "aoi_county": "X:/SmartArea/python/gis_source/ingo/aoi_county.shp",
-    "texc": "X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/EXC.shp",
     "wind_zones": "",  # no designated wind areas in Ingolstadt
     "wea": "X:/SmartArea/python/gis_source/ingo/wea.shp",
     "cities": "X:/SmartArea/python/gis_source/ingo/cities.shp",
@@ -3683,7 +3743,7 @@ outpaths_ingo = {
     "shape": "X:/SmartArea/python/gis_export/ingo/survey/shapes/",
     "raster": "X:/SmartArea/python/gis_export/ingo/survey/raster/",
     "plots": "X:/SmartArea/python/plots/ingo/",
-    "shapes_restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/shapes/",
+    "restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/shapes/",
 }
 
 ingo = CodeComplete(
@@ -3701,7 +3761,6 @@ filepaths_lauspree = {
     "csv": "X:/SmartArea/Tabellen/lauspree_complete.csv",
     "aoi": "X:/SmartArea/python/gis_source/lauspree/aoi.shp",
     "aoi_county": "X:/SmartArea/python/gis_source/lauspree/aoi_county.shp",
-    "texc": "X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/EXC.shp",
     "wind_zones": "X:/SmartArea/python/gis_source/lauspree/wind_suitability_zone.shp",
     "wea": "X:/SmartArea/python/gis_source/lauspree/wea.shp",
     "cities": "X:/SmartArea/python/gis_source/lauspree/cities.shp",
@@ -3715,7 +3774,7 @@ outpaths_lauspree = {
     "shape": "X:/SmartArea/python/gis_export/lauspree/survey/shapes/",
     "raster": "X:/SmartArea/python/gis_export/lauspree/survey/raster/",
     "plots": "X:/SmartArea/python/plots/lauspree/",
-    "shapes_restriction": "X:/SmartArea/python/gis_export/lauspree/restrictions/shapes/",
+    "restriction": "X:/SmartArea/python/gis_export/lauspree/restrictions/",
 }
 
 lauspree = CodeComplete(
@@ -3727,21 +3786,4 @@ lauspree = CodeComplete(
     outpaths=outpaths_lauspree,
 )
 
-# ingo.create_all(save=True, plotter=True, silent=True, overwrite=False)
-# ingo.plot_energy_comparison(language="en", save=False)
-# ingo.clustering()
-# ingo.plot_energy_comparison(fig_nr=5, language="de", id_nr=65, save=False)
-# ingo.boxplot_landscapes(fig_nr=6, language="de", save=False)
-# ingo.merge_full_restriction_map(
-#     "wind", save=True, plotter=True, silent=True, overwrite=True, overwrite_all=True
-# )
-# lauspree.overlay_shapes_restriction("wind", "res", overwrite=True, save=True)
-# ingo.overlay_shapes_restriction(
-#     "wind",
-#     "exc",
-#     save=True,
-#     plotter=True,
-#     silent=True,
-#     overwrite=True,
-#     overwrite_all=False,
-# )
+lauspree.rasterize_shape_restriction("wind")
