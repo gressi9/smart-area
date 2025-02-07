@@ -145,7 +145,9 @@ class Helper:
                     "restricted": "orange",
                     "potentially free": "green",
                 }
-                colors = file["status"].map(color_map)
+                colors = file["status"].map(
+                    color_map
+                )  # Map the status to the color_map
                 file.plot(color=colors, lw=0, ax=ax)
             else:
                 file.plot(ax=ax, lw=0)
@@ -161,11 +163,12 @@ class Helper:
 
     def create_raster(
         self,
-        gdf: gpd.GeoDataFrame,
-        raster_fn: str,
-        aoi: gpd.GeoSeries,
-        res: int,
-        crs: str,
+        gdf: gpd.GeoDataFrame,  # The GeoDataFrame containing the shapes to be rasterized
+        value_column: str,  # The column name to be used for raster values
+        raster_fn: str,  # The filename of the raster to be created
+        aoi: gpd.GeoSeries,  # The GeoSeries containing the area of interest
+        res: int,  # The resolution of the raster
+        crs: str,  # The CRS of the raster
     ) -> np.ndarray:
         xmin, ymin, xmax, ymax = (
             aoi.total_bounds
@@ -187,7 +190,9 @@ class Helper:
 
         with rio.open(raster_fn, "w+", **out_meta) as out:
             out_arr = out.read(1)
-            shapes = ((geom, value) for geom, value in zip(gdf.geometry, gdf.val_mean))
+            shapes = (
+                (geom, value) for geom, value in zip(gdf.geometry, gdf[value_column])
+            )
             burned = features.rasterize(
                 shapes=shapes, fill=0, out=out_arr, transform=out.transform
             )
