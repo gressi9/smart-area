@@ -117,6 +117,12 @@ class CodeComplete(Helper):
     fp_north_arrow: str = "X:/SmartArea/python/gis_source/north_arrow.png"
     fp_shape_ger: str = "X:/SmartArea/python/gis_source/ger.shp"
 
+    cmap_shape = {
+        "excluded": "red",
+        "restricted": "orange",
+        "potentially free": "green",
+    }
+
     @property
     def samplesize(self) -> int:
         """Returns the number of rows in the survey DataFrame."""
@@ -2265,7 +2271,9 @@ class CodeComplete(Helper):
                         aoi = gpd.read_file(
                             f"{self.filepaths['aoi']}"
                         )  # Load aoi shapefile for raster creating/saving
-                        raster = self.create_raster(gdf, save_fn, aoi, 100, self.crs)
+                        raster = self.create_raster(
+                            gdf, "val_mean", save_fn, aoi, 100, self.crs
+                        )
                     if plotter:
                         self.quick_plot("raster", raster, plot_title)
                     print(
@@ -2652,6 +2660,48 @@ class CodeComplete(Helper):
 
         return self.raster, self.bounds, self.maxval, self.minval
 
+    def plot_raster(self) -> None:
+        # plot the raster file as an image
+        self.ax.imshow(
+            self.raster,
+            extent=self.bounds,  # use the bounds as extent for image plot
+            cmap=self.cmap_raster,  # apply colormap to raster
+            vmin=0,
+            vmax=100,
+        )  # apply colormap and range to raster
+
+    def read_shape(
+        self,
+        energy: str,
+        restriction: str,
+        level: str,
+    ) -> gpd.GeoDataFrame:
+        if energy not in self.energy:
+            raise ValueError(
+                f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
+            )
+        list_restrictions = self.key_list_restrictions + ["merged"]
+        if restriction not in list_restrictions:
+            raise ValueError(
+                f"Invalid value for restriction: {restriction}.\n\nExpected one of {list_restrictions}"
+            )
+        valid_levels = ["base", "dissolved", "overlay", "full"]
+        if level not in valid_levels:
+            raise ValueError(
+                f"Invalid value for level: {level}.\n\nExpected one of {valid_levels}"
+            )
+        self.shp = gpd.read_file(
+            f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_{level}.shp"
+        )
+        return self.shp
+
+    def plot_shape(self):
+        self.shp.plot(
+            ax=self.ax,
+            lw=0,
+            color=self.shp["status"].map(self.cmap_shape),
+        )
+
     def subplot(self) -> Union[mpl.figure.Figure, mpl.axes._axes.Axes]:
         self.fig, self.ax = plt.subplots(figsize=(10, 10))
         return self.fig, self.ax
@@ -2680,7 +2730,7 @@ class CodeComplete(Helper):
         self.handles.append(handle)
 
     def plot_texc(self) -> None:
-        texc = gpd.read_file(self.filepaths["texc"])
+        texc = gpd.read_file(f"{self.outpaths["lq"]}EXC.shp")
         texc = texc.to_crs(self.crs)
         color = "grey"
         lw = 0
@@ -2947,16 +2997,6 @@ class CodeComplete(Helper):
                 fontsize=self.fontsizes_map["legend"],
             )
 
-    def plot_raster(self) -> None:
-        # plot the raster file as an image
-        self.ax.imshow(
-            self.raster,
-            extent=self.bounds,  # use the bounds as extent for image plot
-            cmap=self.cmap_raster,  # apply colormap to raster
-            vmin=0,
-            vmax=100,
-        )  # apply colormap and range to raster
-
     def set_title(
         self,
         energy: str,
@@ -3063,14 +3103,17 @@ class CodeComplete(Helper):
         if save:
             plt.savefig(save_fn, dpi=self.dpi)
 
-    def plot_raster_map(
+    def plot(
         self,
+        input_data: Literal["raster", "shape"],
         energy: str,
         landscape: str = None,
         category: str = None,
         field: str = None,
         id_nr: int = None,
         cluster: int = None,
+        restriction: str = None,
+        level: str = None,
         language: str = "en",
         plot_county: bool = False,
         plot_wea: bool = False,
@@ -3082,11 +3125,16 @@ class CodeComplete(Helper):
         self.set_language(language)
         start_time = time.perf_counter()
 
-        self.read_raster(energy, landscape, category, field, id_nr, cluster)
         self.subplot()
 
-        # plot raster as image
-        self.plot_raster()
+        if input_data == "raster":
+            self.read_raster(energy, landscape, category, field, id_nr, cluster)
+            self.plot_raster()
+        elif input_data == "shape":
+            self.read_shape(energy, restriction, level)
+            self.plot_shape()
+        else:
+            raise ValueError(f"Invalid value for input_data: {input_data}")
 
         # plot excluded areas and aoi shapefile
         self.plot_aoi()
@@ -3114,14 +3162,16 @@ class CodeComplete(Helper):
         self.north_arrow()
         # add inset map with germany overview
         self.inset_map()
-        # add colorbar
-        self.colorbar()
+        if input_data == "raster":
+            # add colorbar
+            self.colorbar()
         # add scalebar
         self.scalebar()
         # add crs annotation as text
         self.annotate_crs()
-        # set title for plot
-        self.set_title(energy, landscape, category, field, id_nr, cluster)
+        if input_data == "raster":
+            # set title for plot
+            self.set_title(energy, landscape, category, field, id_nr, cluster)
         # add legend
         self.add_legend()
 
@@ -3345,7 +3395,7 @@ class CodeComplete(Helper):
 
         dissolved_shapes = {}
         for restriction in restrictions:
-            save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_dissolved.shp"
+            save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_dissolved.shp"
             plot_title = f"Dissolved shape for {energy} {restriction} in {self.region}"
             if not self.overwrite_check(save_fn, silent, overwrite):
                 shp = gpd.read_file(save_fn)
@@ -3363,7 +3413,7 @@ class CodeComplete(Helper):
                 plotter=False,
                 silent=True,
                 overwrite=overwrite or overwrite_all,
-            )
+            )[restriction]
             shp_dissolved = shp.dissolve()
             if plotter:
                 self.quick_plot(
@@ -3479,7 +3529,7 @@ class CodeComplete(Helper):
         overwrite_all: bool = False,
     ) -> gpd.GeoSeries:
         self.validate_inputs(energy=energy)
-        save_fn = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_restriction_full.shp"
+        save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_merged_full.shp"
         self.check_existing_directory(save_fn)
         plot_title = f"Restriction map for {energy} in {self.region}"
         if not self.overwrite_check(save_fn, silent, overwrite):
@@ -3544,8 +3594,8 @@ class CodeComplete(Helper):
             raise ValueError(
                 f"Invalid value for restriction: {restriction}.\n\nExpected 'free'"
             )
-        save_fn_centroid = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_centroid.shp"
-        save_fn_filtered = f"{self.outpaths['shapes_restriction']}{self.short}_{energy}_{restriction}_filtered_centroids.shp"
+        save_fn_centroid = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_centroid.shp"
+        save_fn_filtered = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_filtered_centroids.shp"
         self.check_existing_directory(save_fn_filtered)
 
         if not self.overwrite_check(save_fn_filtered, silent, overwrite):
