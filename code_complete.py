@@ -3414,6 +3414,7 @@ class CodeComplete(Helper):
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> gpd.GeoDataFrame:
         restrictions = self.convert_string_to_list(restrictions)
         self.validate_inputs(energy=energy, restrictions=restrictions)
@@ -3422,7 +3423,7 @@ class CodeComplete(Helper):
         for restriction in restrictions:
             save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_base.shp"
             plot_title = f"Shape for {energy} {restriction} in {self.region}"
-            if not self.overwrite_check(save_fn, silent, overwrite):
+            if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot("shape", shp, plot_title)
@@ -3451,9 +3452,10 @@ class CodeComplete(Helper):
         save: bool = False,
         silent: bool = True,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> gpd.GeoSeries:
         save_fn = f"{self.outpaths['lq']}EXC_dissolved.shp"
-        if not self.overwrite_check(save_fn, silent, overwrite):
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             shp_texc = gpd.read_file(save_fn)
             return shp_texc
 
@@ -3490,7 +3492,7 @@ class CodeComplete(Helper):
         for restriction in restrictions:
             save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_dissolved.shp"
             plot_title = f"Dissolved shape for {energy} {restriction} in {self.region}"
-            if not self.overwrite_check(save_fn, silent, overwrite):
+            if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot("shape", shp, plot_title)
@@ -3560,7 +3562,7 @@ class CodeComplete(Helper):
         for restriction in restrictions:
             save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_overlay.shp"
             plot_title = f"Overlayed shape for {energy} {restriction} in {self.region}"
-            if not self.overwrite_check(save_fn, silent, overwrite):
+            if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot("shape", shp, plot_title)
@@ -3629,7 +3631,7 @@ class CodeComplete(Helper):
         save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_merged_full.shp"
         self.check_existing_directory(save_fn)
         plot_title = f"Restriction map for {energy} in {self.region}"
-        if not self.overwrite_check(save_fn, silent, overwrite):
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             shp = gpd.read_file(save_fn)
             if plotter:
                 self.quick_plot("shape", shp, plot_title, color_shape=True, texc=True)
@@ -3732,6 +3734,8 @@ class CodeComplete(Helper):
             self.quick_plot("shape", centroids_gdf, f"{energy} {restriction} centroids")
             self.quick_plot("shape", shp_filtered, f"{energy} {restriction} filtered")
         if save:
+            self.check_existing_directory(save_fn_centroid)
+            self.check_existing_directory(save_fn_filtered)
             shp_filtered = shp_filtered.drop(columns=["centroid"])
             centroids_gdf.to_file(save_fn_centroid, driver="ESRI Shapefile", mode="w")
             shp_filtered.to_file(save_fn_filtered, driver="ESRI Shapefile", mode="w")
@@ -3743,13 +3747,22 @@ class CodeComplete(Helper):
 
     ###ENDPRODUKT###
 
-    def rasterize_shape_restriction(self, energy: str):
+    def prepare_shape_restriction_numerical(
+        self,
+        energy: str,
+        save: bool = False,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ):
         if energy not in self.energy:
             raise ValueError(
                 f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
             )
-        save_fn = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical.tif"
-        self.check_existing_directory(save_fn)
+        save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_restriction_numerical.shp"
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
+            shp = gpd.read_file(save_fn)
+            return shp
 
         start_time = time.perf_counter()
         shp_restrictions = self.read_shape(energy, "merged", "full")
@@ -3763,19 +3776,103 @@ class CodeComplete(Helper):
             "potentially free": 300,
         }
 
-        shp_complete["status"] = shp_complete["status"].map(numerical_dict)
+        shp_restrictions["status"] = shp_restrictions["status"].map(numerical_dict)
 
-        aoi = gpd.read_file(self.filepaths["aoi"])
+        if save:
+            self.check_existing_directory(save_fn)
+            shp_restrictions.to_file(save_fn, driver="ESRI Shapefile", mode="w")
 
-        raster_restriction = self.create_raster(
-            shp_complete, "status", save_fn, aoi, 100, self.crs
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
         )
+
+        return shp_restrictions
+
+    def rasterize_shape_restrictions(
+        self,
+        energy: str,
+        save: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ):
+        save_fn = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical.tif"
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
+            with rio.open(save_fn) as src:
+                raster = src.read(1)
+            return raster
+
+        start_time = time.perf_counter()
+        aoi = gpd.read_file(self.filepaths["aoi"])
+        shp_complete = self.prepare_shape_restriction_numerical(
+            energy,
+            save=True,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+
+        if save:
+            self.check_existing_directory(save_fn)
+            raster_restriction = self.create_raster(
+                shp_complete, "status", save_fn, aoi, 100, self.crs
+            )
 
         print(
             f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
         )
 
         return raster_restriction
+
+    def endprodukt(
+        self,
+        energy: str,
+        save: bool = False,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ):
+        save_fn = f"{self.outpaths['raster']}raster_endprodukt/{self.short}_{energy}_endprodukt.tif"
+
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
+            with rio.open(save_fn) as src:
+                raster = src.read(1)
+            return raster
+
+        start_time = time.perf_counter()
+        raster_survey = self.raster_mean(
+            group="landscapes",
+            energy_to_create=energy,
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )[energy]
+        raster_restrictions = self.rasterize_shape_restrictions(
+            energy=energy,
+            save=True,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+
+        # Add the two rasters
+        raster_combined = raster_survey + raster_restrictions
+
+        # Get the meta from one of the source rasters
+        with rio.open(
+            f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
+        ) as src:
+            meta = src.meta.copy()
+
+        if save:
+            self.check_existing_directory(save_fn)
+            with rio.open(save_fn, "w", **meta) as dst:
+                dst.write(raster_combined, 1)
+
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return raster_combined
 
 
 filepaths_ingo = {
@@ -3797,7 +3894,7 @@ outpaths_ingo = {
     "shape": "X:/SmartArea/python/gis_export/ingo/survey/shapes/",
     "raster": "X:/SmartArea/python/gis_export/ingo/survey/raster/",
     "plots": "X:/SmartArea/python/plots/ingo/",
-    "restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/shapes/",
+    "restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/",
 }
 
 ingo = CodeComplete(
@@ -3840,4 +3937,12 @@ lauspree = CodeComplete(
     outpaths=outpaths_lauspree,
 )
 
-lauspree.rasterize_shape_restriction("wind")
+# lauspree.endprodukt("wind", True, True, True, False)
+
+lauspree.plot(
+    input_data="raster",
+    energy="wind",
+    comparison=True,
+    plot_texc=True,
+    plot_wea_zones=False,
+)
