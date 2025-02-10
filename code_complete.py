@@ -19,6 +19,7 @@ from matplotlib.lines import Line2D
 import matplotlib.image as img
 import matplotlib.patheffects as path_effects
 import matplotlib.lines as mlines
+import matplotlib.colors as mcolors
 import pandas as pd
 import numpy as np
 import geopandas as gpd
@@ -2288,22 +2289,25 @@ class CodeComplete(Helper):
     def raster_mean(
         self,
         group: str,
-        energy_to_create: List[str] = None,
-        id_to_create: List[str] = None,
+        energy_to_create: Union[str, List[str]] = None,
+        id_to_create: Union[str, List[str]] = None,
         slice_name: str = "landscapes",
         save: bool = False,
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
         overwrite_all: bool = False,
-    ) -> None:
-
+    ) -> Dict[str, np.ndarray]:
+        energy_to_create = self.convert_string_to_list(energy_to_create)
+        id_to_create = self.convert_string_to_list(id_to_create)
         start_time = time.perf_counter()
         valid_groups = ["landscapes", "id"]
         if group not in valid_groups:
             raise ValueError(
                 f"Invalid value for energy: {group}.\n\nExpected one of {valid_groups}"
             )
+
+        rasters_output = {}
 
         if group == "landscapes":
             raster_dir = f"{self.outpaths['raster']}raster_landscape/*.tif"
@@ -2320,11 +2324,12 @@ class CodeComplete(Helper):
                 save_fn = f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
                 plot_title = f"Suitability map for {energy} in {self.short}"
 
-                if not self.overwrite_check(save_fn, silent, overwrite):
+                if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                     with rio.open(save_fn) as src:
                         raster = src.read(1)
                     if plotter:
                         self.quick_plot("raster", raster, plot_title, self.cmap_raster)
+                    rasters_output[energy] = raster
                     continue
 
                 # actually creating file from here
@@ -2370,6 +2375,8 @@ class CodeComplete(Helper):
                     f"file '{save_fn}' written to directory in {end_time_loop - start_time_loop:0.2f} seconds\n"
                 )
 
+                rasters_output[energy] = out_mean
+
         if group == "id":
             raster_dir = f"{self.outpaths['raster']}raster_id/single_value_raster/*.tif"
             raster_pathlist = glob.glob(raster_dir)
@@ -2406,6 +2413,7 @@ class CodeComplete(Helper):
                             self.quick_plot(
                                 "raster", raster, plot_title, self.cmap_raster
                             )
+                        rasters_output[energy] = raster
                         continue
 
                     # actually creating file from here
@@ -2464,10 +2472,9 @@ class CodeComplete(Helper):
                         f"file '{save_fn}' written to directory in {end_time_loop - start_time_loop:0.2f} seconds\n"
                     )
 
-        end_time = time.perf_counter()
-        print(
-            f"+++ raster mean for {group} in region {self.region} completed in {end_time - start_time:0.2f} seconds +++"
-        )
+                    rasters_output[energy] = out_mean
+
+        return rasters_output
 
     def raster_mean_subset_by_id(
         self,
@@ -2600,6 +2607,7 @@ class CodeComplete(Helper):
         field: str = None,
         id_nr: int = None,
         cluster: int = None,
+        comparison: bool = False,
     ) -> Union[
         np.ndarray,
         Tuple[float, float, float, float],
@@ -2612,10 +2620,10 @@ class CodeComplete(Helper):
             )
 
         # Ensure only one of category, field, id_number, or cluster is not None
-        provided_args = [category, field, id_nr, cluster]
-        if sum(arg is not None for arg in provided_args) > 1:
+        provided_args = [category, field, id_nr, cluster, comparison]
+        if sum(arg is not None and arg is not False for arg in provided_args) > 1:
             raise ValueError(
-                "At most one of landscape, category, field, id_number, or cluster must be provided."
+                "At most one of landscape, category, field, id_number, cluster, or comparison must be provided."
             )
 
         if landscape is not None and landscape not in self.valid_ls_survey:
@@ -2649,6 +2657,8 @@ class CodeComplete(Helper):
             raster_path = f"{self.outpaths["raster"]}raster_id/{self.short}_ID{str(id_nr)}_{energy}_mean.tif"
         elif cluster is not None:
             raster_path = f"{self.outpaths["raster"]}raster_cluster/{self.short}_cluster{str(cluster)}_{energy}_mean.tif"
+        elif comparison:
+            raster_path = f"{self.outpaths['raster']}raster_endprodukt/{self.short}_{energy}_endprodukt.tif"
         else:
             raster_path = f"{self.outpaths["raster"]}raster_final/{self.short}_landscapes_{energy}_mean.tif"
 
@@ -2660,15 +2670,45 @@ class CodeComplete(Helper):
 
         return self.raster, self.bounds, self.maxval, self.minval
 
-    def plot_raster(self) -> None:
+    def define_combined_colormap(self):
+        N = 128  # Number of colors per segment (adjustable)
+        # Define the colormaps for different value ranges
+        cmap_texc = plt.get_cmap("Greys")  # 0-100 (Gray)
+        cmap_exc = plt.get_cmap("Reds")  # 101-200 (White → Red)
+        cmap_res = plt.get_cmap("Purples")  # 201-300 (White → Orange)
+        cmap_free = plt.get_cmap("Greens")  # 301-400 (White → Green)
+
+        # Extract color samples for each segment
+        colors_texc = cmap_texc(np.linspace(0.25, 0.75, N))  # Gray (avoid pure black)
+        colors_exc = cmap_exc(np.linspace(0.1, 1, N))  # White → Red
+        colors_res = cmap_res(np.linspace(0.1, 1, N))  # White → Orange
+        colors_free = cmap_free(np.linspace(0.1, 1, N))  # White → Green
+
+        # Combine all colors
+        combined_colors = np.vstack((colors_texc, colors_exc, colors_res, colors_free))
+
+        # Create the new colormap
+        combined_cmap = mcolors.ListedColormap(combined_colors, name="combined_cmap")
+
+        # Define the boundaries for the colormaps
+        boundaries = [0, 100, 200, 300, 400]
+        norm = mcolors.Normalize(vmin=0, vmax=400)
+
+        return combined_cmap, norm
+
+    def plot_raster(self, comparison: bool = False) -> None:
+        if comparison:
+            cmap, norm = self.define_combined_colormap()
+        else:
+            cmap = self.cmap_raster
+            norm = mpl.colors.Normalize(vmin=0, vmax=100)
         # plot the raster file as an image
         self.ax.imshow(
             self.raster,
             extent=self.bounds,  # use the bounds as extent for image plot
-            cmap=self.cmap_raster,  # apply colormap to raster
-            vmin=0,
-            vmax=100,
-        )  # apply colormap and range to raster
+            cmap=cmap,  # apply colormap to raster
+            norm=norm,  # apply norm to raster
+        )
 
     def read_shape(
         self,
@@ -2906,10 +2946,17 @@ class CodeComplete(Helper):
             spine.set_linewidth(1)  # Set the desired linewidth here
             spine.set_edgecolor("black")  # Set the desired color here
 
-    def colorbar(self) -> None:
-        norm = mpl.colors.Normalize(
-            vmin=0, vmax=100
-        )  # set colorbar range from 0 to 100
+    def colorbar(self, comparison: bool = False) -> None:
+        if comparison:
+            cmap, norm = self.define_combined_colormap()
+            ticks = [0, 100, 200, 300, 400]
+        else:
+            cmap = self.cmap_raster
+            vmin = 0
+            vmax = 100
+            ticks = [0, 20, 40, 60, 80, 100]
+            norm = mpl.colors.Normalize(vmin=vmin, vmax=vmax)
+
         label = self.translations[self.language]["map_general"]["colorbar"]
         borderpad = -3
         pad = 10
@@ -2923,14 +2970,14 @@ class CodeComplete(Helper):
         )
 
         self.cbar = self.fig.colorbar(
-            mpl.cm.ScalarMappable(norm=norm, cmap=self.cmap_raster),
+            mpl.cm.ScalarMappable(norm=norm, cmap=cmap),
             cax=cbax,
             orientation="horizontal",
             label=label,
         )
 
         # Manually set the tick positions
-        self.cbar.set_ticks([0, 20, 40, 60, 80, 100])
+        self.cbar.set_ticks(ticks)
 
         cbax.tick_params(
             which="major",
@@ -3112,11 +3159,14 @@ class CodeComplete(Helper):
         field: str = None,
         id_nr: int = None,
         cluster: int = None,
+        comparison: bool = False,
         restriction: str = None,
         level: str = None,
         language: str = "en",
         plot_county: bool = False,
+        plot_texc: bool = True,
         plot_wea: bool = False,
+        plot_wea_zones: bool = True,
         save: bool = False,
     ):
         self.handles = (
@@ -3128,8 +3178,10 @@ class CodeComplete(Helper):
         self.subplot()
 
         if input_data == "raster":
-            self.read_raster(energy, landscape, category, field, id_nr, cluster)
-            self.plot_raster()
+            self.read_raster(
+                energy, landscape, category, field, id_nr, cluster, comparison
+            )
+            self.plot_raster(comparison)
         elif input_data == "shape":
             self.read_shape(energy, restriction, level)
             self.plot_shape()
@@ -3144,11 +3196,13 @@ class CodeComplete(Helper):
             self.plot_aoi_county()
 
         # plot the wind energy suitability zones for wind energy in Lausitz-Spreewald
-        if energy == "wind" and self.short == "lauspree":
-            self.plot_wind_zones()
+        if plot_wea_zones:
+            if energy == "wind" and self.short == "lauspree":
+                self.plot_wind_zones()
 
         # plot the excluded areas (built up areas, water bodies, relief)
-        self.plot_texc()
+        if plot_texc:
+            self.plot_texc()
 
         # plot capital cities of counties
         self.plot_cities()
@@ -3164,7 +3218,7 @@ class CodeComplete(Helper):
         self.inset_map()
         if input_data == "raster":
             # add colorbar
-            self.colorbar()
+            self.colorbar(comparison)
         # add scalebar
         self.scalebar()
         # add crs annotation as text
@@ -3360,6 +3414,7 @@ class CodeComplete(Helper):
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> gpd.GeoDataFrame:
         restrictions = self.convert_string_to_list(restrictions)
         self.validate_inputs(energy=energy, restrictions=restrictions)
@@ -3368,7 +3423,7 @@ class CodeComplete(Helper):
         for restriction in restrictions:
             save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_base.shp"
             plot_title = f"Shape for {energy} {restriction} in {self.region}"
-            if not self.overwrite_check(save_fn, silent, overwrite):
+            if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot("shape", shp, plot_title)
@@ -3397,9 +3452,10 @@ class CodeComplete(Helper):
         save: bool = False,
         silent: bool = True,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> gpd.GeoSeries:
         save_fn = f"{self.outpaths['lq']}EXC_dissolved.shp"
-        if not self.overwrite_check(save_fn, silent, overwrite):
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             shp_texc = gpd.read_file(save_fn)
             return shp_texc
 
@@ -3436,7 +3492,7 @@ class CodeComplete(Helper):
         for restriction in restrictions:
             save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_dissolved.shp"
             plot_title = f"Dissolved shape for {energy} {restriction} in {self.region}"
-            if not self.overwrite_check(save_fn, silent, overwrite):
+            if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot("shape", shp, plot_title)
@@ -3506,7 +3562,7 @@ class CodeComplete(Helper):
         for restriction in restrictions:
             save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_overlay.shp"
             plot_title = f"Overlayed shape for {energy} {restriction} in {self.region}"
-            if not self.overwrite_check(save_fn, silent, overwrite):
+            if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot("shape", shp, plot_title)
@@ -3575,7 +3631,7 @@ class CodeComplete(Helper):
         save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_merged_full.shp"
         self.check_existing_directory(save_fn)
         plot_title = f"Restriction map for {energy} in {self.region}"
-        if not self.overwrite_check(save_fn, silent, overwrite):
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             shp = gpd.read_file(save_fn)
             if plotter:
                 self.quick_plot("shape", shp, plot_title, color_shape=True, texc=True)
@@ -3678,6 +3734,8 @@ class CodeComplete(Helper):
             self.quick_plot("shape", centroids_gdf, f"{energy} {restriction} centroids")
             self.quick_plot("shape", shp_filtered, f"{energy} {restriction} filtered")
         if save:
+            self.check_existing_directory(save_fn_centroid)
+            self.check_existing_directory(save_fn_filtered)
             shp_filtered = shp_filtered.drop(columns=["centroid"])
             centroids_gdf.to_file(save_fn_centroid, driver="ESRI Shapefile", mode="w")
             shp_filtered.to_file(save_fn_filtered, driver="ESRI Shapefile", mode="w")
@@ -3689,39 +3747,135 @@ class CodeComplete(Helper):
 
     ###ENDPRODUKT###
 
-    def rasterize_shape_restriction(self, energy: str):
+    def prepare_shape_restriction_numerical(
+        self,
+        energy: str,
+        save: bool = False,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ):
         if energy not in self.energy:
             raise ValueError(
                 f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
             )
-        save_fn = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical.tif"
-        self.check_existing_directory(save_fn)
+        save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_restriction_numerical.shp"
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
+            shp = gpd.read_file(save_fn)
+            return shp
 
         start_time = time.perf_counter()
-        shp_restrictions = self.read_shape(energy, "merged", "full")
-        shp_texc = self.dissolve_texc()
-        shp_complete = gpd.pd.concat([shp_restrictions, shp_texc])
+        shp_restrictions = self.merge_full_restriction_map(
+            energy=energy,
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )
 
         numerical_dict = {
-            "technical exclusion": -999,
             "excluded": 100,
             "restricted": 200,
             "potentially free": 300,
         }
 
-        shp_complete["status"] = shp_complete["status"].map(numerical_dict)
+        shp_restrictions["status"] = shp_restrictions["status"].map(numerical_dict)
 
-        aoi = gpd.read_file(self.filepaths["aoi"])
+        if save:
+            self.check_existing_directory(save_fn)
+            shp_restrictions.to_file(save_fn, driver="ESRI Shapefile", mode="w")
 
-        raster_restriction = self.create_raster(
-            shp_complete, "status", save_fn, aoi, 100, self.crs
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
         )
+
+        return shp_restrictions
+
+    def rasterize_shape_restrictions(
+        self,
+        energy: str,
+        save: bool = True,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ):
+        save_fn = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical.tif"
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
+            with rio.open(save_fn) as src:
+                raster = src.read(1)
+            return raster
+
+        start_time = time.perf_counter()
+        aoi = gpd.read_file(self.filepaths["aoi"])
+        shp_complete = self.prepare_shape_restriction_numerical(
+            energy,
+            save=True,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+
+        if save:
+            self.check_existing_directory(save_fn)
+            raster_restriction = self.create_raster(
+                shp_complete, "status", save_fn, aoi, 100, self.crs
+            )
 
         print(
             f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
         )
 
         return raster_restriction
+
+    def endprodukt(
+        self,
+        energy: str,
+        save: bool = False,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ):
+        save_fn = f"{self.outpaths['raster']}raster_endprodukt/{self.short}_{energy}_endprodukt.tif"
+
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
+            with rio.open(save_fn) as src:
+                raster = src.read(1)
+            return raster
+
+        start_time = time.perf_counter()
+        raster_survey = self.raster_mean(
+            group="landscapes",
+            energy_to_create=energy,
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=overwrite_all,
+        )[energy]
+        raster_restrictions = self.rasterize_shape_restrictions(
+            energy=energy,
+            save=True,
+            silent=True,
+            overwrite=overwrite_all,
+        )
+
+        # Add the two rasters
+        raster_combined = raster_survey + raster_restrictions
+
+        # Get the meta from one of the source rasters
+        with rio.open(
+            f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
+        ) as src:
+            meta = src.meta.copy()
+
+        if save:
+            self.check_existing_directory(save_fn)
+            with rio.open(save_fn, "w", **meta) as dst:
+                dst.write(raster_combined, 1)
+
+        print(
+            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        )
+
+        return raster_combined
 
 
 filepaths_ingo = {
@@ -3743,7 +3897,7 @@ outpaths_ingo = {
     "shape": "X:/SmartArea/python/gis_export/ingo/survey/shapes/",
     "raster": "X:/SmartArea/python/gis_export/ingo/survey/raster/",
     "plots": "X:/SmartArea/python/plots/ingo/",
-    "restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/shapes/",
+    "restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/",
 }
 
 ingo = CodeComplete(
@@ -3786,4 +3940,12 @@ lauspree = CodeComplete(
     outpaths=outpaths_lauspree,
 )
 
-lauspree.rasterize_shape_restriction("wind")
+# lauspree.endprodukt("wind", True, True, True, False)
+
+lauspree.plot(
+    input_data="raster",
+    energy="wind",
+    comparison=True,
+    plot_texc=True,
+    plot_wea_zones=False,
+)
