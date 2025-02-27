@@ -15,7 +15,9 @@ class Helper:
         pass
 
     def convert_string_to_list(self, input_string) -> List[str]:
-        if isinstance(input_string, str):
+        if input_string is None:
+            return None
+        elif isinstance(input_string, str):
             return [input_string]
         elif isinstance(input_string, list):
             return input_string
@@ -35,8 +37,9 @@ class Helper:
         filepath: str,
         silent: bool,
         overwrite: bool,
+        overwrite_all: bool,
     ) -> bool:
-        if not overwrite and os.path.isfile(filepath):
+        if not overwrite and not overwrite_all and os.path.isfile(filepath):
             if silent:
                 print(f"Loading existing file {filepath.split('/')[-1]}...")
                 return False
