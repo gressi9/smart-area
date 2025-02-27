@@ -34,8 +34,11 @@ from sklearn.decomposition import PCA
 from sklearn.impute import KNNImputer
 from textwrap import wrap
 from rasterio.plot import plotting_extent
+from rasterio.mask import mask
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 from matplotlib_scalebar.scalebar import ScaleBar
+from matplotlib.colors import ListedColormap, BoundaryNorm
+from shapely.geometry import mapping
 
 from helper import Helper
 
@@ -107,6 +110,9 @@ class CodeComplete(Helper):
             *self.area_codes_restriction[self.energy[0]].keys()
         ]
 
+        self.valid_levels = ["base", "dissolved", "overlay", "full"]
+        self.valid_restrictions_plot = ["exc", "res", "free", "merged"]
+
     ###CLASS VARIABLES###
 
     dpi: int = 1200
@@ -175,41 +181,52 @@ class CodeComplete(Helper):
                 "wind zones": "Designated wind areas",
                 "wea": "Wind turbines",
                 "colorbar": "mean suitability of landscape",
+                "colorbar_negotiation": "Degree of agreement",
                 "landscape": "Landscape",
                 "category": "Category",
                 "field": "Field",
             },
             "map_all": {
-                "title": """Stakeholder perspectives (n={samplesize}) on the suitability\nof landscapes for {energy_name}\nin the {region} region"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Stakeholder perspectives (n={samplesize}) on the suitability\nof landscapes for {energy_name}\nin the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_landscapes_survey": {
-                "title": """Stakeholder perspectives (n={samplesize}) on the suitability\nof landscape 
-                '{landscape_name}' for {energy_name}\nin the {region} region"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Stakeholder perspectives (n={samplesize})\non the suitability of landscape '{landscape_name}' for {energy_name}\nin the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_id": {
-                "title": """Stakeholder perspective (ID {id_nr}) on the suitability 
-                of landscapes for {energy_name} in the {region} region"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Stakeholder perspective (ID {id_nr})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_field": {
-                "title": """Perspective of {field_name} (n={n_field}) on the suitability
-                of landscapes for {energy_name} in the {region} region"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Perspective of '{field_name}' (n={n_field})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_category": {
-                "title": """Perspective of {category_name} (n={n_category}) on the suitability
-                of landscapes for {energy_name} in the {region} region"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Perspective of {category_name} (n={n_category})\non the suitability of landscapes for {energy_name}\nin the {region} region \n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_cluster": {
-                "title": """Perspective of cluster {cluster_name} (n={n_cluster}) on the suitability 
-                of landscapes for {energy_name} in the {region} region"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Perspective of cluster {cluster_name} (n={n_cluster})\non the suitability of landscapes for {energy_name}\n in the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
-            "map_restriction": {
-                "title": """Restrictions for {energy_name} in the {region} region"""
+            "map_negotiation_merged": {
+                "title": "Degree of agreement between stakeholder perspectives (n={samplesize})\nand the planning law for {energy_name}\nin the {region} region",
+                "tick_labels": ["Excluded", "Restricted", "Free"],
+            },
+            "map_negotiation_exc": {
+                "title": "Degree of agreement between stakeholder perspectives (n={samplesize})\nand the planning law category of excluded areas\nfor {energy_name} in the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})",
+                "tick_labels": ["High", "Medium", "Low"],
+            },
+            "map_negotiation_res": {
+                "title": "Degree of agreement between stakeholder perspectives (n={samplesize})\nand the planning law category of restricted areas\nfor {energy_name} in the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})",
+                "tick_labels": ["Low", "High", "Low"],
+            },
+            "map_negotiation_free": {
+                "title": "Degree of agreement between stakeholder perspectives (n={samplesize})\nand the planning law category of potentially restriction-free areas\nfor {energy_name} in the {region} region\n(min={minval:0.2f}, max={maxval:0.2f})",
+                "tick_labels": ["Low", "Medium", "High"],
+            },
+            "map_comparison": {
+                "title": "Comparison of stakeholder perspectives (n={samplesize})\nwith the planning law for {energy_name}\nin the {region} region",
+                "tick_labels": ["No match", "Match"],
+            },
+            "map_difference": {
+                "title": "Categorical comparison of stakeholder perspectives (n={samplesize})\nwith the planning law for {energy_name}\n in the {region} region",
+                "colorbar_label": "Compared categories",
             },
         },
         "de": {
@@ -236,46 +253,53 @@ class CodeComplete(Helper):
                 "wind zones": "Windenergieeignungsgebiete",
                 "wea": "Windenergieanlagen",
                 "colorbar": "mittlerer Eignungswert der Landschaft",
+                "colorbar_negotiation": "Grad der Übereinstimmung",
                 "landscape": "Landschaft",
                 "category": "Kategorie",
                 "field": "Feld",
             },
             "map_all": {
-                "title": """Akteursperspektiven (n={samplesize}) zur Eignung von 
-                Landschaften für {energy_name} in der Region {region}"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Akteursperspektiven (n={samplesize})\nzur Eignung von Landschaften für {energy_name}\n in der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_landscapes_survey": {
-                "title": """Akteursperspektiven (n={samplesize}) zur Eignung von
-                Landschaft '{landscape_name}' für {energy_name} in der Region {region}"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Akteursperspektiven (n={samplesize}) zur Eignung von Landschaft '{landscape_name}' für {energy_name} in der Region {region}"
+                "" + "\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_id": {
-                "title": """Akteursperspektive (ID {id_nr}) zur Eignung von 
-                Landschaften für {energy_name} 
-                in der Region {region}"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Akteursperspektive (ID {id_nr})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_field": {
-                "title": """Perspektive der Gruppe '{field_name}' (n={n_field})
-                zur Eignung von Landschaften
-                für {energy_name} in der Region {region}"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Perspektive der Gruppe '{field_name}' (n={n_field})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_category": {
-                "title": """Perspektive der Gruppe '{category_name}' (n={n_category})
-                zur Eignung von Landschaften
-                für {energy_name} in der Region {region}"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Perspektive der Gruppe '{category_name}' (n={n_category})\nzur Eignung von Landschaften für {energy_name} in der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
             "map_cluster": {
-                "title": """Perspektive des Cluster {cluster_name} (n={n_cluster}) zur Eignung von
-                Landschaften für {energy_name} in der Region {region}"""
-                + "\n(min={minval:0.2f}, max={maxval:0.2f})"
+                "title": "Perspektive des Cluster {cluster_name} (n={n_cluster})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})"
             },
-            "map_lq": {"title": """Landschaftsleistungen der Region {region}"""},
-            "map_restriction": {
-                "title": """Restriktionen für {energy_name} in der Region {region}"""
+            "map_negotiation_merged": {
+                "title": "Grad der Übereinstimmung zwischen den Akteursperspektiven (n={samplesize})\nund dem Planungsrecht für {energy_name}\nin der Region {region}",
+                "tick_labels": ["Ausschluss", "Restriktion", "Frei"],
+            },
+            "map_negotiation_exc": {
+                "title": "Grad der Übereinstimmung zwischen den Akteursperspektiven (n={samplesize})\nund der planungsrechtlichen Kategorie der Ausschlussgebiete\n für {energy_name} in der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})",
+                "tick_labels": ["Hoch", "Mittel", "Niedrig"],
+            },
+            "map_negotiation_res": {
+                "title": "Grad der Übereinstimmung zwischen den Akteursperspektiven (n={samplesize})\nund der planungsrechtlichen Kategorie der Restriktionsgebiete\nfür {energy_name} in der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})",
+                "tick_labels": ["Niedrig", "Hoch", "Niedrig"],
+            },
+            "map_negotiation_free": {
+                "title": "Grad der Übereinstimmung der Akteursperspektiven (n={samplesize})\nund der planungsrechtlichen Kategorie der\npotenziell restriktionsfreien Gebiete für {energy_name}\nin der Region {region}\n(min={minval:0.2f}, max={maxval:0.2f})",
+                "tick_labels": ["Niedrig", "Mittel", "Hoch"],
+            },
+            "map_comparison": {
+                "title": "Vergleich der Akteursperspektiven (n={samplesize})\nmit dem Planungsrecht für {energy_name}\nin der Region {region}",
+                "tick_labels": ["keine Übereinstimmung", "Übereinstimmung"],
+            },
+            "map_difference": {
+                "title": "Kategorieller Vergleich der Akteursperspektiven (n={samplesize})\nmit dem Planungsrecht für {energy_name}\n in der Region {region}",
+                "colorbar_label": "Verglichene Kategorien",
             },
         },
     }
@@ -283,40 +307,40 @@ class CodeComplete(Helper):
     translations_columns: Dict[str, Dict[str, Dict[str, str]]] = {
         "en": {
             "category": {
-                "Zivilgesellschaft": "civil society",
-                "Interessenvertretung": "interest groups",
-                "Kommunalpolitik": "local politics",
-                "Kommunalverwaltung": "municipal administration",
-                "Landesverwaltung": "state administration",
-                "Landespolitik": "state politics",
-                "Regionalpolitik": "regional politics",
-                "Wirtschaft": "economy",
+                "Zivilgesellschaft": "Civil society",
+                "Interessenvertretung": "Interest groups",
+                "Kommunalpolitik": "Local politics",
+                "Kommunalverwaltung": "Municipal administration",
+                "Landesverwaltung": "State administration",
+                "Landespolitik": "State politics",
+                "Regionalpolitik": "Regional politics",
+                "Wirtschaft": "Economy",
             },
             "field": {
-                "Bürgerinitiative": "citizens' initiative",
-                "Wirtschaftsverband": "industry body",
-                "Bürgermeister": "mayors",
-                "Wasserwirtschaft": "water management",
-                "Natur- und Artenschutz": "nature and species conservation",
-                "Landwirtschaft": "agriculture",
-                "Sportverein": "sports club",
-                "Landschaftspflege": "landscape conservation",
-                "Regionalmanagement": "regionalmanagement",
-                "Umwelt- und Klimaschutz": "environmental and climate protection",
-                "Windenergie": "wind energy associations",
-                "Projektentwicklung": "project development",
-                "Fraktionssprecher Energie": "spokesman for energy of a parliamentary group",
-                "Denkmalschutz": "monument protection",
-                "Tourismus": "tourism",
-                "Agrargenossenschaft": "agricultural co-operatives",
-                "Forstwirtschaft": "forestry",
-                "Wirtschaftsförderung": "economic promotion",
-                "Energieversorgung": "energy suppliers",
-                "Regionalsprecher": "regional spokesperson",
-                "Bauleitplanung": "land use planning",
-                "Energiegenossenschaft": "energy co-operatives",
-                "Energiewirtschaft": "energy industry",
-                "Solarenergie": "solar energy associations",
+                "Bürgerinitiative": "Citizens' initiative",
+                "Wirtschaftsverband": "Industry body",
+                "Bürgermeister": "Mayors",
+                "Wasserwirtschaft": "Water management",
+                "Natur- und Artenschutz": "Nature and species conservation",
+                "Landwirtschaft": "Agriculture",
+                "Sportverein": "Sports club",
+                "Landschaftspflege": "Landscape conservation",
+                "Regionalmanagement": "Regionalmanagement",
+                "Umwelt- und Klimaschutz": "Environmental and climate protection",
+                "Windenergie": "Wind energy associations",
+                "Projektentwicklung": "Project development",
+                "Fraktionssprecher Energie": "Spokesman for energy of a parliamentary group",
+                "Denkmalschutz": "Monument protection",
+                "Tourismus": "Tourism",
+                "Agrargenossenschaft": "Agricultural co-operatives",
+                "Forstwirtschaft": "Forestry",
+                "Wirtschaftsförderung": "Economic promotion",
+                "Energieversorgung": "Energy suppliers",
+                "Regionalsprecher": "Regional spokesperson",
+                "Bauleitplanung": "Land use planning",
+                "Energiegenossenschaft": "Energy co-operatives",
+                "Energiewirtschaft": "Energy industry",
+                "Solarenergie": "Solar energy associations",
             },
             "landscapes": {
                 "RTL": "provision of space for recreation,\ntourism, and leisure",
@@ -354,7 +378,7 @@ class CodeComplete(Helper):
                 "Landschaftspflege": "Landschaftspflege",
                 "Regionalmanagement": "Regionalmanagement",
                 "Umwelt- und Klimaschutz": "Umwelt- und Klimaschutz",
-                "Windenergie": "Windenergie",
+                "Windenergie": "Windenergieverbände",
                 "Projektentwicklung": "Projektentwicklung",
                 "Fraktionssprecher Energie": "Fraktionssprecher Energie",
                 "Denkmalschutz": "Denkmalschutz",
@@ -366,8 +390,8 @@ class CodeComplete(Helper):
                 "Regionalsprecher": "Regionalsprecher",
                 "Bauleitplanung": "Bauleitplanung",
                 "Energiegenossenschaft": "Energiegenossenschaft",
-                "Energiewirtschaft": "energy industry",
-                "Solarenergie": "solar energy associations",
+                "Energiewirtschaft": "Energiewirtschaft",
+                "Solarenergie": "Solarenergieverbände",
             },
             "landscapes": {
                 "RTL": "Bereitstellung von Raum\nfür Erholung, Tourismus und Freizeit",
@@ -876,6 +900,7 @@ class CodeComplete(Helper):
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> None:
         if shapes_to_create and not set(shapes_to_create).issubset(self.valid_ls):
             invalid_shapes = [
@@ -893,7 +918,7 @@ class CodeComplete(Helper):
                     continue
                 save_fn = f"{self.outpaths['ls']}{ls}.shp"
                 title = f"{ls} in {self.region}"
-                if not self.overwrite_check(save_fn, silent, overwrite):
+                if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                     shp = gpd.read_file(save_fn)
                     if plotter:
                         self.quick_plot("shape", shp, title)
@@ -924,6 +949,7 @@ class CodeComplete(Helper):
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> None:
         if shapes_to_create and not set(shapes_to_create).issubset(self.valid_lq):
             invalid_shapes = [
@@ -940,7 +966,12 @@ class CodeComplete(Helper):
                 continue
             save_fn = f"{self.outpaths['lq']}{lq}.shp"
             title = f"{lq} in {self.region}"
-            if not self.overwrite_check(save_fn, silent, overwrite):
+            if not self.overwrite_check(
+                save_fn,
+                silent,
+                overwrite,
+                overwrite_all,
+            ):
                 shp = gpd.read_file(save_fn)
                 if plotter:
                     self.quick_plot("shape", shp, title)
@@ -971,10 +1002,11 @@ class CodeComplete(Helper):
         plotter: bool = True,
         silent: bool = False,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> None:
         save_fn = f"{self.outpaths['full']}LQ.shp"
         title = f"LQ for {self.region}"
-        if not self.overwrite_check(save_fn, silent, overwrite):
+        if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             shp = gpd.read_file(save_fn)
             if plotter:
                 self.quick_plot("shape", shp, title)
@@ -1008,6 +1040,7 @@ class CodeComplete(Helper):
         plotter: bool = False,
         silent: bool = True,
         overwrite: bool = False,
+        overwrite_all: bool = False,
     ) -> None:
         start_time = time.perf_counter()
         self.create_ls(
@@ -1016,6 +1049,7 @@ class CodeComplete(Helper):
             plotter=plotter,
             silent=silent,
             overwrite=overwrite,
+            overwrite_all=overwrite_all,
         )
         self.create_lq(
             shapes_to_create=None,
@@ -1023,12 +1057,14 @@ class CodeComplete(Helper):
             plotter=plotter,
             silent=silent,
             overwrite=overwrite,
+            overwrite_all=overwrite_all,
         )
         self.create_full_lq(
-            save,
-            plotter,
-            silent,
-            overwrite,
+            save=save,
+            plotter=plotter,
+            silent=silent,
+            overwrite=overwrite,
+            overwrite_all=overwrite_all,
         )
         end_time = time.perf_counter()
         print(f"{self.short} completed in: {end_time - start_time:0.2f}s")
@@ -1051,6 +1087,7 @@ class CodeComplete(Helper):
     def get_count(
         self,
         column: str,
+        index_column: str = None,
         printer: bool = False,
     ) -> Optional[pd.Series]:
         """Returns the value counts for a specified column."""
@@ -1058,8 +1095,16 @@ class CodeComplete(Helper):
             raise ValueError(
                 f"Invalid value for column: {column}.\n\nExpected one of {self.valid_columns}"
             )
+
+        if index_column is not None and index_column not in self.valid_columns:
+            raise ValueError(
+                f"Invalid value for index_column: {index_column}.\n\nExpected one of {self.valid_columns}"
+            )
         if self.df_survey is not None:
-            count = self.df_survey[column].value_counts()
+            if index_column:
+                count = self.df_survey.groupby(index_column)[column].value_counts()
+            else:
+                count = self.df_survey[column].value_counts()
             if printer:
                 print(
                     f"Value count for column '{column}' in region {self.region}:\n{count}"
@@ -1191,6 +1236,37 @@ class CodeComplete(Helper):
                 f"ID list for {subset_value} in column '{column}': {subset_id_list}\n"
             )
         return df_subset, subset_id_list
+
+    def get_mean_per_landscape_and_energy(
+        self,
+        group_by: str,
+        printer: bool = False,
+        save: bool = False,
+    ) -> Optional[pd.DataFrame]:
+        """Returns the mean value per landscape and energy grouped by the specified column."""
+        if group_by not in ["field", "category"]:
+            raise ValueError(
+                f"Invalid value for group_by: {group_by}.\n\nExpected 'field' or 'category'"
+            )
+
+        df = self.melt_data("landscapes")
+        # Group by the specified column, landscape, and energy, then calculate the mean
+        mean_values = (
+            df.groupby([group_by, "landscapes", "energy"])["values"]
+            .mean()
+            .reset_index()
+        )
+
+        if printer:
+            print(
+                f"Mean values per landscape and energy grouped by '{group_by}' in region {self.region}:\n{mean_values}"
+            )
+        if save:
+            mean_values.to_excel(
+                f"{self.outpaths['excel']}{self.short}_mean_values_landscape_energy.xlsx"
+            )
+
+        return mean_values
 
     ###STATISTICAL ANALYSIS###
 
@@ -2232,7 +2308,9 @@ class CodeComplete(Helper):
                             f"Mean value for {landscape} and {energy} in {self.short}"
                         )
 
-                    if not self.overwrite_check(save_fn, silent, overwrite):
+                    if not self.overwrite_check(
+                        save_fn, silent, overwrite, overwrite_all
+                    ):
                         with rio.open(save_fn) as src:
                             raster = src.read(1)
                         if plotter:
@@ -2246,7 +2324,8 @@ class CodeComplete(Helper):
                         save=True,
                         plotter=False,
                         silent=True,
-                        overwrite=overwrite_all,
+                        overwrite=False,
+                        overwrite_all=False,
                     )
                     gdf = gpd.read_file(f"{self.outpaths['ls']}{landscape}.shp")
                     if landscape == "TIF":
@@ -2334,14 +2413,14 @@ class CodeComplete(Helper):
 
                 # actually creating file from here
                 start_time_loop = time.perf_counter()
-                if overwrite_all:
-                    self.rasterize(
-                        group=group,
-                        save=True,
-                        plotter=False,
-                        silent=True,
-                        overwrite=overwrite_all,
-                    )
+                self.rasterize(
+                    group=group,
+                    save=True,
+                    plotter=False,
+                    silent=True,
+                    overwrite=overwrite_all,
+                    overwrite_all=overwrite_all,
+                )
                 check, missing = self.check_substring_list(
                     self.valid_ls_survey, paths_list
                 )
@@ -2406,7 +2485,9 @@ class CodeComplete(Helper):
                         f"Suitability map for ID{i} and {energy} in {self.short}"
                     )
 
-                    if not self.overwrite_check(save_fn, silent, overwrite):
+                    if not self.overwrite_check(
+                        save_fn, silent, overwrite, overwrite_all
+                    ):
                         with rio.open(save_fn) as src:
                             raster = src.read(1)
                         if plotter:
@@ -2421,14 +2502,6 @@ class CodeComplete(Helper):
                     paths_list = [
                         k for k in paths_list if energy in k and f"_ID{i}_" in k
                     ]
-                    if overwrite_all:
-                        self.rasterize(
-                            group=group,
-                            save=True,
-                            plotter=False,
-                            silent=True,
-                            overwrite=overwrite_all,
-                        )
                     check, missing = self.check_substring_list(
                         self.valid_ls_survey, paths_list
                     )
@@ -2541,7 +2614,7 @@ class CodeComplete(Helper):
                     save_fn = f"{self.outpaths['raster']}raster_subset/{column}/{self.short}_{subset}_{energy}_mean.tif"
                     plot_title = f"Suitability map for group {subset} and {energy} in {self.short}"
 
-                if not self.overwrite_check(save_fn, silent, overwrite):
+                if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
                     with rio.open(save_fn) as src:
                         raster = src.read(1)
                     if plotter:
@@ -2550,14 +2623,7 @@ class CodeComplete(Helper):
 
                 # actually creating file from here
                 start_time_loop = time.perf_counter()
-                if overwrite_all:
-                    self.raster_mean(
-                        group="id",
-                        save=True,
-                        plotter=False,
-                        silent=True,
-                        overwrite=overwrite_all,
-                    )
+
                 check_list = ["_ID" + k + "_" for k in id_lists[subsets.index(subset)]]
                 check, missing = self.check_substring_list(check_list, paths_list)
                 missing = [re.sub(r"_ID(\d+)_", r"\1", k) for k in missing]
@@ -2607,7 +2673,9 @@ class CodeComplete(Helper):
         field: str = None,
         id_nr: int = None,
         cluster: int = None,
+        negotiation: str = None,
         comparison: bool = False,
+        difference: bool = False,
     ) -> Union[
         np.ndarray,
         Tuple[float, float, float, float],
@@ -2620,10 +2688,18 @@ class CodeComplete(Helper):
             )
 
         # Ensure only one of category, field, id_number, or cluster is not None
-        provided_args = [category, field, id_nr, cluster, comparison]
+        provided_args = [
+            category,
+            field,
+            id_nr,
+            cluster,
+            negotiation,
+            comparison,
+            difference,
+        ]
         if sum(arg is not None and arg is not False for arg in provided_args) > 1:
             raise ValueError(
-                "At most one of landscape, category, field, id_number, cluster, or comparison must be provided."
+                "At most one of landscape, category, field, id_number, cluster, or negotiation must be provided."
             )
 
         if landscape is not None and landscape not in self.valid_ls_survey:
@@ -2646,6 +2722,10 @@ class CodeComplete(Helper):
             raise ValueError(
                 f"Invalid value for cluster: {cluster}.\n\nExpected one of {self.valid_clusters}"
             )
+        if negotiation is not None and negotiation not in self.valid_restrictions_plot:
+            raise ValueError(
+                f"Invalid value for negotiation: {negotiation}.\n\nExpected one of {self.valid_restrictions_plot}"
+            )
 
         if landscape is not None:
             raster_path = f"{self.outpaths["raster"]}raster_landscape/{self.short}_{energy}_{landscape}_mean.tif"
@@ -2657,8 +2737,12 @@ class CodeComplete(Helper):
             raster_path = f"{self.outpaths["raster"]}raster_id/{self.short}_ID{str(id_nr)}_{energy}_mean.tif"
         elif cluster is not None:
             raster_path = f"{self.outpaths["raster"]}raster_cluster/{self.short}_cluster{str(cluster)}_{energy}_mean.tif"
+        elif negotiation is not None:
+            raster_path = f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_{negotiation}_negotiation.tif"
         elif comparison:
-            raster_path = f"{self.outpaths['raster']}raster_endprodukt/{self.short}_{energy}_endprodukt.tif"
+            raster_path = f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_comparison_categorical.tif"
+        elif difference:
+            raster_path = f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_difference_categorical.tif"
         else:
             raster_path = f"{self.outpaths["raster"]}raster_final/{self.short}_landscapes_{energy}_mean.tif"
 
@@ -2667,48 +2751,210 @@ class CodeComplete(Helper):
             self.bounds = plotting_extent(src)
             self.maxval = np.nanmax(self.raster).astype(float)
             self.minval = np.nanmin(self.raster).astype(float)
+            self.nodata = src.nodata
 
-        return self.raster, self.bounds, self.maxval, self.minval
+        return self.raster, self.bounds, self.maxval, self.minval, self.nodata
 
-    def define_combined_colormap(self):
-        N = 128  # Number of colors per segment (adjustable)
-        # Define the colormaps for different value ranges
-        cmap_texc = plt.get_cmap("Greys")  # 0-100 (Gray)
-        cmap_exc = plt.get_cmap("Reds")  # 101-200 (White → Red)
-        cmap_res = plt.get_cmap("Purples")  # 201-300 (White → Orange)
-        cmap_free = plt.get_cmap("Greens")  # 301-400 (White → Green)
+    def define_custom_colormap(
+        self,
+        energy: str,
+        negotiation: bool = False,
+        difference: bool = False,
+    ):
+        if negotiation:
+            N = 128  # Number of colors per segment (adjustable)
+            # Define the colormaps for different value ranges
+            cmap_exc = plt.get_cmap("Reds")  # 101-200 (White → Red)
+            cmap_res = plt.get_cmap(
+                "twilight"
+            ).reversed()  # 201-300 (light blue → light brown)
+            cmap_free = plt.get_cmap("Greens")  # 301-400 (White → Green)
 
-        # Extract color samples for each segment
-        colors_texc = cmap_texc(np.linspace(0.25, 0.75, N))  # Gray (avoid pure black)
-        colors_exc = cmap_exc(np.linspace(0.1, 1, N))  # White → Red
-        colors_res = cmap_res(np.linspace(0.1, 1, N))  # White → Orange
-        colors_free = cmap_free(np.linspace(0.1, 1, N))  # White → Green
+            # Extract color samples for each segment
+            colors_exc = cmap_exc(np.linspace(1, 0.2, N))  # Red → white
+            colors_res = cmap_res(np.linspace(0, 1, N))  # light blue → light brown
+            colors_free = cmap_free(np.linspace(0.2, 1, N))  # White → Green
 
-        # Combine all colors
-        combined_colors = np.vstack((colors_texc, colors_exc, colors_res, colors_free))
+            # Combine all colors
+            combined_colors = np.vstack((colors_exc, colors_res, colors_free))
 
-        # Create the new colormap
-        combined_cmap = mcolors.ListedColormap(combined_colors, name="combined_cmap")
+            # Create the new colormap
+            custom_cmap = mcolors.ListedColormap(combined_colors, name="combined_cmap")
 
-        # Define the boundaries for the colormaps
-        boundaries = [0, 100, 200, 300, 400]
-        norm = mcolors.Normalize(vmin=0, vmax=400)
+            # Define the boundaries for the colormaps
+            norm = mcolors.Normalize(vmin=100, vmax=400)
 
-        return combined_cmap, norm
+            return custom_cmap, norm
 
-    def plot_raster(self, comparison: bool = False) -> None:
-        if comparison:
-            cmap, norm = self.define_combined_colormap()
+        if difference:
+            cmap = plt.get_cmap("tab10")
+            with rio.open(
+                f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_difference_categorical.tif"
+            ) as src:
+                encoded_raster = src.read(1)
+
+            unique_values = np.unique(encoded_raster)
+            unique_values = unique_values[
+                unique_values != src.nodata
+            ]  # remove nodata from list
+            # Add one more boundary than the number of unique values
+            boundaries = np.append(unique_values, unique_values[-1] + 1)
+
+            custom_cmap = ListedColormap(cmap(np.linspace(0, 1, len(unique_values))))
+            norm = BoundaryNorm(boundaries, custom_cmap.N, clip=True)
+            ticks = unique_values
+
+            return custom_cmap, norm, ticks
+
+    def plot_raster(
+        self,
+        energy: str,
+        negotiation: str = None,
+        comparison: bool = False,
+        difference: bool = False,
+    ) -> None:
+        if negotiation == "merged":
+            cmap, norm = self.define_custom_colormap(energy=energy, negotiation=True)
+        elif negotiation == "exc":
+            cmap = plt.get_cmap("Reds").reversed()
+            norm = mpl.colors.Normalize(vmin=0, vmax=100)
+        elif negotiation == "res":
+            cmap = plt.get_cmap("twilight").reversed()
+            norm = mpl.colors.Normalize(vmin=0, vmax=100)
+        elif negotiation == "free":
+            cmap = plt.get_cmap("Greens")
+            norm = mpl.colors.Normalize(vmin=0, vmax=100)
+        elif comparison:
+            cmap = ListedColormap(
+                ["none", "red", "green"]
+            )  # 0=Transparent, 1=Red, 2=Green
+            norm = mpl.colors.Normalize(vmin=0, vmax=2)
+        elif difference:
+            cmap, norm, ticks = self.define_custom_colormap(
+                energy=energy, difference=True
+            )
         else:
             cmap = self.cmap_raster
             norm = mpl.colors.Normalize(vmin=0, vmax=100)
+
+        # Mask nodata values
+        masked_data = np.ma.masked_equal(self.raster, self.nodata)
+
         # plot the raster file as an image
         self.ax.imshow(
-            self.raster,
+            masked_data,
             extent=self.bounds,  # use the bounds as extent for image plot
             cmap=cmap,  # apply colormap to raster
             norm=norm,  # apply norm to raster
         )
+
+    def colorbar(
+        self,
+        energy: str,
+        negotiation: str = None,
+        comparison: bool = False,
+        difference: bool = False,
+    ) -> None:
+        language = self.language
+        if negotiation == "merged":
+            cmap, norm = self.define_custom_colormap(energy=energy, negotiation=True)
+            ticks = [150, 250, 350]
+            tick_labels = self.translations[language]["map_negotiation_merged"][
+                "tick_labels"
+            ]
+            label = self.translations[language]["map_general"]["colorbar_negotiation"]
+        elif negotiation == "exc":
+            cmap = plt.get_cmap("Reds").reversed()
+            norm = mpl.colors.Normalize(vmin=0, vmax=100)
+            ticks = [0, 50, 100]
+            tick_labels = self.translations[language]["map_negotiation_exc"][
+                "tick_labels"
+            ]
+            label = self.translations[language]["map_general"]["colorbar_negotiation"]
+        elif negotiation == "res":
+            cmap = plt.get_cmap("twilight").reversed()
+            norm = mpl.colors.Normalize(vmin=0, vmax=100)
+            ticks = [0, 50, 100]
+            tick_labels = self.translations[language]["map_negotiation_res"][
+                "tick_labels"
+            ]
+            label = self.translations[language]["map_general"]["colorbar_negotiation"]
+        elif negotiation == "free":
+            cmap = plt.get_cmap("Greens")
+            norm = mpl.colors.Normalize(vmin=0, vmax=100)
+            ticks = [0, 50, 100]
+            tick_labels = self.translations[language]["map_negotiation_free"][
+                "tick_labels"
+            ]
+            label = self.translations[language]["map_general"]["colorbar_negotiation"]
+        elif comparison:
+            cmap = ListedColormap(["red", "green"])  # 0=Transparent, 1=Red, 2=Green
+            norm = mpl.colors.Normalize(vmin=1, vmax=2)
+            ticks = [1.25, 1.75]
+            tick_labels = self.translations[language]["map_comparison"]["tick_labels"]
+            label = ""
+        elif difference:
+            cmap, norm, ticks = self.define_custom_colormap(
+                energy=energy, difference=True
+            )
+            tick_labels = ticks
+            ticks = np.array(ticks)
+            midpoints = (ticks[:-1] + ticks[1:]) / 2
+            midpoints = np.append(midpoints, ticks[-1] + 0.5)
+            ticks = midpoints
+            label = self.translations[language]["map_difference"]["colorbar_label"]
+        else:
+            cmap = self.cmap_raster
+            vmin = 0
+            vmax = 100
+            ticks = [0, 20, 40, 60, 80, 100]
+            tick_labels = [str(x) for x in ticks]
+            norm = mpl.colors.Normalize(vmin=vmin, vmax=vmax)
+            label = self.translations[self.language]["map_general"]["colorbar"]
+
+        borderpad = -3
+        pad = 10
+
+        cbax = inset_axes(
+            self.ax,
+            width="100%",
+            height="2.5%",
+            loc="lower center",
+            borderpad=borderpad,
+        )
+
+        self.cbar = self.fig.colorbar(
+            mpl.cm.ScalarMappable(norm=norm, cmap=cmap),
+            cax=cbax,
+            orientation="horizontal",
+            label=label,
+        )
+
+        # Manually set the tick positions
+        self.cbar.set_ticks(ticks)
+        self.cbar.set_ticklabels(tick_labels)
+
+        cbax.tick_params(
+            which="major",
+            labelsize=self.fontsizes_map["colorbar_ticks"],
+            length=7,
+            width=1,
+        )
+        cbax.tick_params(
+            which="minor",
+            labelsize=self.fontsizes_map["colorbar_ticks"],
+            length=4,
+            width=1,
+        )
+
+        self.cbar.set_label(
+            label, fontsize=self.fontsizes_map["colorbar_label"], labelpad=pad
+        )
+
+        # Set the linewidth and color of the colorbar frame
+        for spine in cbax.spines.values():
+            spine.set_linewidth(1)  # Set the desired linewidth here
+            spine.set_edgecolor("black")  # Set the desired edge color here
 
     def read_shape(
         self,
@@ -2720,27 +2966,68 @@ class CodeComplete(Helper):
             raise ValueError(
                 f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
             )
-        list_restrictions = self.key_list_restrictions + ["merged"]
-        if restriction not in list_restrictions:
+        if restriction not in self.valid_restrictions_plot:
             raise ValueError(
-                f"Invalid value for restriction: {restriction}.\n\nExpected one of {list_restrictions}"
+                f"Invalid value for restriction: {restriction}.\n\nExpected one of {self.valid_restrictions_plot}"
             )
-        valid_levels = ["base", "dissolved", "overlay", "full"]
-        if level not in valid_levels:
+        if level not in self.valid_levels:
             raise ValueError(
-                f"Invalid value for level: {level}.\n\nExpected one of {valid_levels}"
+                f"Invalid value for level: {level}.\n\nExpected one of {self.valid_levels}"
             )
         self.shp = gpd.read_file(
             f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_{level}.shp"
         )
         return self.shp
 
-    def plot_shape(self):
+    def plot_shape(self, restriction: str):
+        if restriction == "free":
+            color = "green"
+        elif restriction == "res":
+            color = "orange"
+        elif restriction == "exc":
+            color = "red"
+        else:
+            color = self.shp["status"].map(self.cmap_shape)
+
         self.shp.plot(
             ax=self.ax,
             lw=0,
-            color=self.shp["status"].map(self.cmap_shape),
+            color=color,
         )
+
+    def plot_over_restrictions(self, energy: str):
+        shp_restrictions = gpd.read_file(
+            f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_merged_full.shp"
+        )
+        hatches = {
+            "excluded": "////",
+            "restricted": "\\\\",
+            "potentially free": "",
+        }
+
+        for status, hatch in hatches.items():
+            if status == "potentially free":
+                facecolor = "blue"
+            else:
+                facecolor = "none"
+            shp_restrictions[shp_restrictions["status"] == status].plot(
+                ax=self.ax,
+                hatch=hatch,
+                edgecolor="black",
+                facecolor=facecolor,
+                linewidth=0,
+                label=status,
+            )
+            # Create legend handle for each hatch pattern
+            handle = mpl.patches.Patch(
+                edgecolor="black",
+                facecolor=facecolor,
+                linewidth=0,
+                hatch=hatch,
+                label=status,
+            )
+            # Add the handle to self.handles
+            self.handles.append(handle)
 
     def subplot(self) -> Union[mpl.figure.Figure, mpl.axes._axes.Axes]:
         self.fig, self.ax = plt.subplots(figsize=(10, 10))
@@ -2946,61 +3233,6 @@ class CodeComplete(Helper):
             spine.set_linewidth(1)  # Set the desired linewidth here
             spine.set_edgecolor("black")  # Set the desired color here
 
-    def colorbar(self, comparison: bool = False) -> None:
-        if comparison:
-            cmap, norm = self.define_combined_colormap()
-            ticks = [0, 100, 200, 300, 400]
-        else:
-            cmap = self.cmap_raster
-            vmin = 0
-            vmax = 100
-            ticks = [0, 20, 40, 60, 80, 100]
-            norm = mpl.colors.Normalize(vmin=vmin, vmax=vmax)
-
-        label = self.translations[self.language]["map_general"]["colorbar"]
-        borderpad = -3
-        pad = 10
-
-        cbax = inset_axes(
-            self.ax,
-            width="100%",
-            height="2.5%",
-            loc="lower center",
-            borderpad=borderpad,
-        )
-
-        self.cbar = self.fig.colorbar(
-            mpl.cm.ScalarMappable(norm=norm, cmap=cmap),
-            cax=cbax,
-            orientation="horizontal",
-            label=label,
-        )
-
-        # Manually set the tick positions
-        self.cbar.set_ticks(ticks)
-
-        cbax.tick_params(
-            which="major",
-            labelsize=self.fontsizes_map["colorbar_ticks"],
-            length=7,
-            width=1,
-        )
-        cbax.tick_params(
-            which="minor",
-            labelsize=self.fontsizes_map["colorbar_ticks"],
-            length=4,
-            width=1,
-        )
-
-        self.cbar.set_label(
-            label, fontsize=self.fontsizes_map["colorbar_label"], labelpad=pad
-        )
-
-        # Set the linewidth and color of the colorbar frame
-        for spine in cbax.spines.values():
-            spine.set_linewidth(1)  # Set the desired linewidth here
-            spine.set_edgecolor("black")  # Set the desired edge color here
-
     def scalebar(self) -> None:
         # Create a FontProperties object with the desired fontsize
         font_properties = {"size": self.fontsizes_map["scalebar"]}
@@ -3052,6 +3284,9 @@ class CodeComplete(Helper):
         field: str = None,
         id_nr: int = None,
         cluster: int = None,
+        negotiation: str = None,
+        comparison: bool = False,
+        difference: bool = False,
     ) -> None:
         language = self.language
 
@@ -3078,7 +3313,9 @@ class CodeComplete(Helper):
                 category
             ]
             translation_vars = {
-                "category_name": category_name,
+                "category_name": (
+                    category_name.lower() if self.language == "en" else category_name
+                ),
                 "n_category": n_category,
             }
         elif field is not None:
@@ -3086,7 +3323,9 @@ class CodeComplete(Helper):
             n_field = self.get_count("field")[field]
             field_name = self.translations_columns[self.language]["field"][field]
             translation_vars = {
-                "field_name": field_name,
+                "field_name": (
+                    field_name.lower() if self.language == "en" else field_name
+                ),
                 "n_field": n_field,
             }
         elif id_nr is not None:
@@ -3101,6 +3340,24 @@ class CodeComplete(Helper):
                 "cluster_name": cluster_name,
                 "n_cluster": n_cluster,
             }
+        elif negotiation == "merged":
+            label_set = "map_negotiation_merged"
+            translation_vars = {"samplesize": self.samplesize}
+        elif negotiation == "exc":
+            label_set = "map_negotiation_exc"
+            translation_vars = {"samplesize": self.samplesize}
+        elif negotiation == "res":
+            label_set = "map_negotiation_res"
+            translation_vars = {"samplesize": self.samplesize}
+        elif negotiation == "free":
+            label_set = "map_negotiation_free"
+            translation_vars = {"samplesize": self.samplesize}
+        elif comparison:
+            label_set = "map_comparison"
+            translation_vars = {"samplesize": self.samplesize}
+        elif difference:
+            label_set = "map_difference"
+            translation_vars = {"samplesize": self.samplesize}
         else:
             label_set = "map_all"
             translation_vars = {"samplesize": self.samplesize}
@@ -3116,9 +3373,9 @@ class CodeComplete(Helper):
 
         self.ax.set_title(
             self.translate(label_set, "title", **translation_vars),
-            weight="bold",
+            # weight="bold",
             size=self.fontsizes_map["title"],
-            pad=30,
+            pad=25,
             loc="center",
         )
 
@@ -3130,6 +3387,9 @@ class CodeComplete(Helper):
         field: str = None,
         id_nr: int = None,
         cluster: int = None,
+        negotiation: str = None,
+        comparison: bool = False,
+        difference: bool = False,
         save: bool = False,
     ) -> None:
 
@@ -3143,11 +3403,17 @@ class CodeComplete(Helper):
             save_fn = f"{self.outpaths['plots']}maps_id/{self.short}_ID{str(id_nr)}_{energy}_{self.language}.png"
         elif cluster is not None:
             save_fn = f"{self.outpaths['plots']}maps_cluster/{self.short}_cluster{str(cluster)}_{energy}_{self.language}.png"
+        elif negotiation is not None:
+            pass
+        elif comparison:
+            pass
+        elif difference:
+            pass
         else:
             save_fn = f"{self.outpaths['plots']}maps_all/{self.short}_{energy}_{self.language}.png"
 
-        self.check_existing_directory(save_fn)
         if save:
+            self.check_existing_directory(save_fn)
             plt.savefig(save_fn, dpi=self.dpi)
 
     def plot(
@@ -3159,7 +3425,9 @@ class CodeComplete(Helper):
         field: str = None,
         id_nr: int = None,
         cluster: int = None,
+        negotiation: str = None,
         comparison: bool = False,
+        difference: bool = False,
         restriction: str = None,
         level: str = None,
         language: str = "en",
@@ -3167,6 +3435,7 @@ class CodeComplete(Helper):
         plot_texc: bool = True,
         plot_wea: bool = False,
         plot_wea_zones: bool = True,
+        plot_over_restrictions: bool = False,
         save: bool = False,
     ):
         self.handles = (
@@ -3179,12 +3448,20 @@ class CodeComplete(Helper):
 
         if input_data == "raster":
             self.read_raster(
-                energy, landscape, category, field, id_nr, cluster, comparison
+                energy,
+                landscape,
+                category,
+                field,
+                id_nr,
+                cluster,
+                negotiation,
+                comparison,
+                difference,
             )
-            self.plot_raster(comparison)
+            self.plot_raster(energy, negotiation, comparison, difference)
         elif input_data == "shape":
             self.read_shape(energy, restriction, level)
-            self.plot_shape()
+            self.plot_shape(restriction)
         else:
             raise ValueError(f"Invalid value for input_data: {input_data}")
 
@@ -3210,6 +3487,9 @@ class CodeComplete(Helper):
         if plot_wea:
             self.plot_wea()
 
+        if plot_over_restrictions:
+            self.plot_over_restrictions(energy)
+
         # remove ticks and labels of map
         self.xy_labels_ticks()
         # add north arrow as image
@@ -3218,14 +3498,24 @@ class CodeComplete(Helper):
         self.inset_map()
         if input_data == "raster":
             # add colorbar
-            self.colorbar(comparison)
+            self.colorbar(energy, negotiation, comparison, difference)
         # add scalebar
         self.scalebar()
         # add crs annotation as text
         self.annotate_crs()
         if input_data == "raster":
             # set title for plot
-            self.set_title(energy, landscape, category, field, id_nr, cluster)
+            self.set_title(
+                energy,
+                landscape,
+                category,
+                field,
+                id_nr,
+                cluster,
+                negotiation,
+                comparison,
+                difference,
+            )
         # add legend
         self.add_legend()
 
@@ -3287,9 +3577,9 @@ class CodeComplete(Helper):
             self.fig = fig
 
             energy_names = {
-                ("wind", "en"): "wind energy",
+                ("wind", "en"): "Wind energy",
                 ("wind", "de"): "Windenergie",
-                ("pv", "en"): "photovoltaic energy",
+                ("pv", "en"): "Photovoltaic energy",
                 ("pv", "de"): "Freiflächenphotovoltaik",
             }
 
@@ -3317,16 +3607,18 @@ class CodeComplete(Helper):
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_landscape/comparison_{self.short}_{landscape}_{self.language}.png"
             elif category is not None:
+                n_category = self.get_count("category")[category]
                 title_text = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["category"]} {self.translations_columns[self.language]["category"][category]}"
+                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["category"]}: {self.translations_columns[self.language]["category"][category]} (n={n_category})"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_field/comparison_{self.short}_{category}_{self.language}.png"
 
             elif field is not None:
+                n_field = self.get_count("field")[field]
                 title_text = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["field"]} {self.translations_columns[self.language]["field"][field]}"
+                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["field"]}: {self.translations_columns[self.language]["field"][field]} (n={n_field})"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_field/comparison_{self.short}_{field}_{self.language}.png"
 
@@ -3338,16 +3630,18 @@ class CodeComplete(Helper):
                 save_fn = f"{self.outpaths['plots']}/maps_id/comparison_{self.short}_{str(id_nr)}_{self.language}.png"
 
             elif cluster is not None:
+                cluster_id_dict = self.get_cluster_ids()
+                n_cluster = len(cluster_id_dict[str(cluster)])
                 title_text = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\nCluster {str(cluster+1)}"
+                    + f"{self.region} - {energy_name}\nCluster {str(cluster+1)} (n={n_cluster})"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_cluster/comparison_{self.short}_{str(cluster+1)}_{self.language}.png"
 
             else:
                 title_text = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}"
+                    + f"{self.region} - {energy_name} (n={self.samplesize})"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_all/comparison_{self.short}_{self.language}.png"
 
@@ -3366,10 +3660,17 @@ class CodeComplete(Helper):
             self.add_legend()
             self.ax.spines[:].set_visible(False)
 
+            if self.short == "ingo":
+                x = 0.05
+                y = 1.06
+            if self.short == "lauspree":
+                x = 0
+                y = 1.06
+
             self.fig.suptitle(
                 f"{self.translations[self.language]["figure"]["fig_title"]} {str(fig_nr)}",
-                x=0.05,
-                y=1.069,
+                x=x,
+                y=y,
                 ha="left",
                 fontsize=self.fontsizes_map["suptitle"],
                 weight="bold",
@@ -3383,6 +3684,7 @@ class CodeComplete(Helper):
 
         end_time = time.perf_counter()
         print(f"Comparison plot completed in {end_time - start_time:0.2f} seconds")
+        print(f"minval = {self.minval}\nmaxval = {self.maxval}")
 
     ###RESTRICTIONS###
 
@@ -3507,7 +3809,8 @@ class CodeComplete(Helper):
                 save=True,
                 plotter=False,
                 silent=True,
-                overwrite=overwrite or overwrite_all,
+                overwrite=overwrite_all,
+                overwrite_all=overwrite_all,
             )[restriction]
             shp_dissolved = shp.dissolve()
             if plotter:
@@ -3551,12 +3854,14 @@ class CodeComplete(Helper):
             save=True,
             plotter=False,
             silent=True,
-            overwrite=overwrite or overwrite_all,
+            overwrite=overwrite_all,
+            overwrite_all=overwrite_all,
         )
         texc = self.dissolve_texc(
             save=True,
             silent=True,
             overwrite=False,
+            overwrite_all=False,
         )
 
         for restriction in restrictions:
@@ -3653,6 +3958,7 @@ class CodeComplete(Helper):
             plotter=False,
             silent=True,
             overwrite=overwrite_all,
+            overwrite_all=overwrite_all,
         )
         shp_list = []
         for restriction, status in restrictions.items():
@@ -3697,7 +4003,7 @@ class CodeComplete(Helper):
         save_fn_filtered = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restriction}_filtered_centroids.shp"
         self.check_existing_directory(save_fn_filtered)
 
-        if not self.overwrite_check(save_fn_filtered, silent, overwrite):
+        if not self.overwrite_check(save_fn_filtered, silent, overwrite, overwrite_all):
             centroids = gpd.read_file(save_fn_centroid)
             filtered = gpd.read_file(save_fn_filtered)
             if plotter:
@@ -3715,6 +4021,7 @@ class CodeComplete(Helper):
             plotter=False,
             silent=True,
             overwrite=overwrite_all,
+            overwrite_all=overwrite_all,
         )
         # explode shapefile to get unique polygons again
         shp_exploded = shp.explode(index_parts=False).reset_index(drop=True)
@@ -3750,6 +4057,7 @@ class CodeComplete(Helper):
     def prepare_shape_restriction_numerical(
         self,
         energy: str,
+        how: Literal["100", "1"],
         save: bool = False,
         silent: bool = False,
         overwrite: bool = False,
@@ -3759,44 +4067,65 @@ class CodeComplete(Helper):
             raise ValueError(
                 f"Invalid value for energy: {energy}.\n\nExpected one of {self.energy}"
             )
-        save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_restriction_numerical.shp"
+        save_fn = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_restriction_numerical_{how}.shp"
         if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             shp = gpd.read_file(save_fn)
             return shp
 
         start_time = time.perf_counter()
-        shp_restrictions = self.read_shape(energy, "merged", "full")
-        shp_texc = self.dissolve_texc()
+        shp_restrictions = self.merge_full_restriction_map(
+            energy=energy,
+            save=True,
+            plotter=False,
+            silent=True,
+            overwrite=False,
+            overwrite_all=False,
+        )
+        shp_texc = self.dissolve_texc(
+            save=True,
+            silent=True,
+            overwrite=False,
+            overwrite_all=False,
+        )
         shp_complete = gpd.pd.concat([shp_restrictions, shp_texc])
 
-        numerical_dict = {
-            "technical exclusion": -999,
-            "excluded": 100,
-            "restricted": 200,
-            "potentially free": 300,
-        }
+        if how == "100":
+            numerical_dict = {
+                "technical exclusion": 0,
+                "excluded": 100,
+                "restricted": 200,
+                "potentially free": 300,
+            }
+        elif how == "1":
+            numerical_dict = {
+                "technical exclusion": 0,
+                "excluded": 1,
+                "restricted": 2,
+                "potentially free": 3,
+            }
 
-        shp_restrictions["status"] = shp_restrictions["status"].map(numerical_dict)
+        shp_complete["status"] = shp_complete["status"].map(numerical_dict)
 
         if save:
             self.check_existing_directory(save_fn)
-            shp_restrictions.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+            shp_complete.to_file(save_fn, driver="ESRI Shapefile", mode="w")
 
         print(
             f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
         )
 
-        return shp_restrictions
+        return shp_complete
 
     def rasterize_shape_restrictions(
         self,
         energy: str,
+        how: Literal["100", "1"],
         save: bool = True,
         silent: bool = False,
         overwrite: bool = False,
         overwrite_all: bool = False,
     ):
-        save_fn = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical.tif"
+        save_fn = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical_{how}.tif"
         if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             with rio.open(save_fn) as src:
                 raster = src.read(1)
@@ -3806,9 +4135,11 @@ class CodeComplete(Helper):
         aoi = gpd.read_file(self.filepaths["aoi"])
         shp_complete = self.prepare_shape_restriction_numerical(
             energy,
+            how=how,
             save=True,
             silent=True,
             overwrite=overwrite_all,
+            overwrite_all=overwrite_all,
         )
 
         if save:
@@ -3831,7 +4162,7 @@ class CodeComplete(Helper):
         overwrite: bool = False,
         overwrite_all: bool = False,
     ):
-        save_fn = f"{self.outpaths['raster']}raster_endprodukt/{self.short}_{energy}_endprodukt.tif"
+        save_fn = f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_merged_negotiation.tif"
 
         if not self.overwrite_check(save_fn, silent, overwrite, overwrite_all):
             with rio.open(save_fn) as src:
@@ -3839,29 +4170,34 @@ class CodeComplete(Helper):
             return raster
 
         start_time = time.perf_counter()
-        raster_survey = self.raster_mean(
-            group="landscapes",
-            energy_to_create=energy,
-            save=True,
-            plotter=False,
-            silent=True,
-            overwrite=overwrite_all,
-        )[energy]
-        raster_restrictions = self.rasterize_shape_restrictions(
-            energy=energy,
-            save=True,
-            silent=True,
-            overwrite=overwrite_all,
-        )
+        raster_survey_path = f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
+        raster_restriction_path = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical_100.tif"
+        with rio.open(raster_survey_path) as src1, rio.open(
+            raster_restriction_path
+        ) as src2:
+            raster_survey = src1.read(1)
+            raster_restrictions = src2.read(1)
+            nodata_survey = src1.nodata
+            nodata_restrictions = src2.nodata
 
-        # Add the two rasters
-        raster_combined = raster_survey + raster_restrictions
+            # Create the combined raster with the desired logic
+            raster_combined = np.where(
+                (raster_survey == nodata_survey)
+                | (raster_restrictions == nodata_restrictions),
+                nodata_survey,  # If either raster is nodata → assign nodata
+                np.where(
+                    raster_restrictions == 0,
+                    0,  # If raster_restrictions is 0 → assign 0
+                    raster_survey + raster_restrictions,  # Otherwise, add the values
+                ),
+            )
 
         # Get the meta from one of the source rasters
         with rio.open(
             f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
         ) as src:
             meta = src.meta.copy()
+            meta.update({"nodata": 0})
 
         if save:
             self.check_existing_directory(save_fn)
@@ -3873,6 +4209,155 @@ class CodeComplete(Helper):
         )
 
         return raster_combined
+
+    def cutout_raster(
+        self,
+        energy: str,
+        restrictions: str,
+        save: bool = False,
+        silent: bool = False,
+        overwrite: bool = False,
+        overwrite_all: bool = False,
+    ):
+        save_fn = f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_{restrictions}_negotiation.tif"
+        self.check_existing_directory(save_fn)
+        raster_path = f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
+        shape_path = f"{self.outpaths['restriction']}shapes/{self.short}_{energy}_{restrictions}_overlay.shp"
+
+        gdf = gpd.read_file(shape_path)
+
+        with rio.open(raster_path) as src:
+            shapes = [
+                mapping(geom) for geom in gdf.geometry
+            ]  # convert the geometry to GeoJSON format
+            out_image, out_transform = mask(src, shapes, crop=True)  # clip the raster
+            out_meta = src.meta.copy()
+            out_meta.update(
+                {
+                    "driver": "GTiff",
+                    "height": out_image.shape[1],
+                    "width": out_image.shape[2],
+                    "transform": out_transform,
+                }
+            )
+        with rio.open(save_fn, "w", **out_meta) as dest:
+            dest.write(out_image)
+
+    def classify_raster_survey(
+        self,
+        energy: str,
+    ):
+        save_fn = f"{self.outpaths['raster']}raster_endprodukt/{self.short}_landscapes_{energy}_classified.tif"
+        self.check_existing_directory(save_fn)
+        raster_path = f"{self.outpaths['raster']}raster_final/{self.short}_landscapes_{energy}_mean.tif"
+
+        # Define classification bins (thresholds)
+        bins = [33.33, 66.66, 100]  # Values at bin edges
+        class_values = [1, 2, 3]  # Class labels
+
+        with rio.open(raster_path) as src:
+            raster = src.read(1)
+            classified_raster = np.digitize(raster, bins, right=True) + 1
+
+            # Ensure NoData is correctly assigned
+            classified_raster[np.isnan(raster)] = 0  # Replace NaNs with nodata value
+
+            out_meta = src.meta.copy()
+            out_meta.update({"dtype": "uint8", "nodata": 0})
+
+        with rio.open(save_fn, "w", **out_meta) as dest:
+            dest.write(classified_raster, 1)
+
+    def compare_restrictions_survey_categorical(self, energy: str):
+        save_fn_compare = f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_comparison_categorical.tif"
+        save_fn_difference = f"{self.outpaths['restriction']}raster/raster_endprodukt/{self.short}_{energy}_difference_categorical.tif"
+        self.check_existing_directory(save_fn_compare)
+        # File paths
+        raster_survey_path = f"{self.outpaths['raster']}raster_endprodukt/{self.short}_landscapes_{energy}_classified.tif"  # Contains values [1,2,3]
+        raster_restrictions_path = f"{self.outpaths['restriction']}raster/{self.short}_{energy}_restriction_numerical_1.tif"  # Contains values [0,1,2,3]
+
+        # Open both rasters
+        with rio.open(raster_survey_path) as src1, rio.open(
+            raster_restrictions_path
+        ) as src2:
+            # Read raster data
+            raster1 = src1.read(1)  # First raster
+            raster2 = src2.read(1)  # Second raster
+
+            # Get nodata values
+            nodata1 = src1.nodata if src1.nodata is not None else 0
+            nodata2 = src2.nodata if src2.nodata is not None else 0
+
+        # Ensure both rasters have the same shape
+        if raster1.shape != raster2.shape:
+            raise ValueError("Rasters have different dimensions!")
+
+        # Create result raster with the classification logic
+        result_raster = np.where(
+            (raster1 == nodata1) | (raster2 == nodata2),
+            nodata1,  # If either raster is nodata → assign nodata
+            np.where(
+                raster2 == 0,
+                0,  # If raster2 is 0 → assign 0
+                np.where(raster1 == raster2, 2, 1),  # If values match → assign 2
+            ),  # If values don't match → assign 1
+        )
+
+        encoded_values = np.where(
+            (raster1 == nodata1) | (raster2 == nodata2),
+            nodata1,  # If either raster is nodata → assign nodata
+            np.where(
+                raster2 == 0,
+                nodata1,
+                raster1 * 10 + raster2,  # If raster2 is 0 → assign 0
+            ),
+        )  # Example: 12 means r1=1, r2=2
+
+        # Copy metadata from one raster
+        out_meta = src1.meta.copy()
+        out_meta.update({"dtype": "uint8", "nodata": 0})  # Ensure proper datatype
+
+        # Save the result raster with match values
+        with rio.open(save_fn_compare, "w", **out_meta) as dest:
+            dest.write(result_raster.astype(np.uint8), 1)
+        with rio.open(save_fn_difference, "w", **out_meta) as dest:
+            dest.write(encoded_values.astype(np.uint8), 1)
+
+        # save differences as table
+        # Flatten arrays
+        flat_r1 = raster1.flatten()
+        flat_r2 = raster2.flatten()
+        # Filter out NoData and (0, 0) values
+        valid_mask = (
+            (flat_r1 != nodata1)
+            & (flat_r2 != nodata2)
+            & ~((flat_r1 == 0) & (flat_r2 == 0))
+        )
+        # Count unique value combinations
+        unique_pairs = Counter(zip(flat_r1[valid_mask], flat_r2[valid_mask]))
+
+        # Convert to DataFrame for easier analysis
+        df = pd.DataFrame(list(unique_pairs.items()), columns=["Value Pair", "Count"])
+        df[["Raster_Survey_Value", "Raster_Restriction_Value"]] = pd.DataFrame(
+            df["Value Pair"].tolist(), index=df.index
+        )
+        df = df.drop(columns=["Value Pair"])  # Remove tuple column
+
+        # **Remove remaining NaN values**
+        df = df.dropna()  # Drops rows with NaN
+        df = df.astype(
+            {"Raster_Survey_Value": int, "Raster_Restriction_Value": int}
+        )  # Convert back to int
+
+        # **Remove rows where restriction value is 0**
+        df = df[df["Raster_Restriction_Value"] != 0]
+        df.reset_index(inplace=True, drop=True)
+        print(df)
+
+        df.to_csv(
+            f"{self.outpaths['excel']}{self.short}_{energy}_comparison_difference_survey_restriction.csv",
+            index=False,
+        )
 
 
 filepaths_ingo = {
@@ -3937,12 +4422,44 @@ lauspree = CodeComplete(
     outpaths=outpaths_lauspree,
 )
 
-# lauspree.endprodukt("wind", True, True, True, False)
 
-lauspree.plot(
-    input_data="raster",
-    energy="wind",
-    comparison=True,
-    plot_texc=True,
-    plot_wea_zones=False,
-)
+# lauspree.endprodukt("wind", save=True, overwrite=True)
+# lauspree.compare_restrictions_survey_categorical(energy="wind")
+
+# lauspree.plot(
+#     input_data="raster",
+#     energy="wind",
+#     # difference=True,
+#     # comparison=True,
+#     negotiation="free",
+#     plot_texc=False,
+#     plot_wea_zones=False,
+#     language="en",
+# )
+# lauspree.plot(input_data="shape", energy="wind", restriction="free", level="overlay")
+# lauspree.plot(
+#     input_data="raster",
+#     energy="wind",
+#     plot_over_restrictions=True,
+#     plot_wea_zones=False,
+# )
+
+# lauspree.classify_raster_survey("wind")
+
+# lauspree.raster_mean_subset_by_id("cluster", save=True, plotter=True, silent=True, overwrite=True)
+# ingo.raster_mean_subset_by_id("cluster", save=True, plotter=True, silent=True, overwrite=True)
+# lauspree.raster_mean_subset_by_id(
+#     "columns", "field", save=True, plotter=True, silent=True, overwrite=True
+# )
+# ingo.raster_mean_subset_by_id(
+#     "columns", "field", save=True, plotter=True, silent=True, overwrite=True
+# )
+# lauspree.raster_mean_subset_by_id(
+#     "columns", "category", save=True, plotter=True, silent=True, overwrite=True
+# )
+# ingo.raster_mean_subset_by_id(
+#     "columns", "category", save=True, plotter=True, silent=True, overwrite=True
+# )
+
+ingo.get_mean_per_landscape_and_energy("field", True, True)
+lauspree.get_mean_per_landscape_and_energy("field", True, True)
