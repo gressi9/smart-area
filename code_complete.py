@@ -4585,7 +4585,7 @@ class CodeComplete(Helper):
             self.annotate_categories()
             self.add_category_coding_legend()
 
-        # plot excluded areas and aoi shapefile
+        # plot aoi shapefile
         self.plot_aoi()
 
         # plot county boundaries (Landkreisgrenzen) if necessary
@@ -4670,6 +4670,7 @@ class CodeComplete(Helper):
 
     def plot_energy_comparison(
         self,
+        input_data: Literal["raster", "shape"],
         landscape: str = None,
         category: str = None,
         field: str = None,
@@ -4677,8 +4678,11 @@ class CodeComplete(Helper):
         cluster: int = None,
         restriction: str = None,
         level: str = None,
+        plot_county: bool = False,
+        plot_texc: bool = True,
         plot_wea: bool = False,
         plot_wea_zones: bool = False,
+        region_title: bool = True,
         language: str = "en",
         save: bool = False,
     ) -> None:
@@ -4686,17 +4690,13 @@ class CodeComplete(Helper):
 
         # Temporarily enable LaTeX rendering for this plot
         rcParams["text.usetex"] = True  # Turn on LaTeX rendering
-
-        rcParams["font.family"] = (
-            "sans-serif"  # Font family (e.g., 'serif', 'sans-serif')
-        )
+        rcParams["font.family"] = "sans-serif"
         rcParams["font.serif"] = ["DejaVu Sans"]  # Specific sans font
 
         self.set_language(language)
         start_time = time.perf_counter()
 
         fig, axes = plt.subplots(1, 2, figsize=(20, 10), constrained_layout=True)
-
         titles_letter = iter(string.ascii_uppercase)
 
         for ax, energy in zip(axes, ["wind", "pv"]):
@@ -4713,68 +4713,83 @@ class CodeComplete(Helper):
 
             energy_name = energy_names[(energy, language)]
 
-            self.read_raster(energy, landscape, category, field, id_nr, cluster)
+            if input_data == "raster":
+                self.read_raster(energy, landscape, category, field, id_nr, cluster)
+                self.plot_raster(energy=energy)
+            if input_data == "shape":
+                self.read_shape(energy, restriction, level)
+                self.plot_shape(restriction)
 
-            # Plot raster as an image
-            self.plot_raster(energy=energy)
             self.plot_aoi()
-            self.plot_texc()
+            if plot_county:
+                self.plot_aoi_county()
+            if plot_texc:
+                self.plot_texc()
+            if plot_wea:
+                self.plot_wea()
             self.plot_cities()
 
             # Additional plots or overlays specific to wind energy
             if energy == "wind" and self.short == "lauspree":
-                self.plot_wind_zones()
+                if plot_wea_zones:
+                    self.plot_wind_zones()
 
             # Remove ticks and labels of map
             self.xy_labels_ticks()
             # Add title for each subplot
+
+            title_prefix = (
+                f"{self.region} - {energy_name}" if region_title else f"{energy_name}"
+            )
             if landscape is not None:
-                title_text = (
+                title = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["landscape"]} {landscape}"
+                    + f"{title_prefix}\n{self.translations[self.language]["map_general"]["landscape"]} {landscape}"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_landscape/comparison_{self.short}_{landscape}_{self.language}.png"
             elif category is not None:
                 n_category = self.get_count("category")[category]
-                title_text = (
+                title = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["category"]}: {self.translations_columns[self.language]["category"][category]} (n={n_category})"
+                    + f"{title_prefix}\n{self.translations[self.language]["map_general"]["category"]}: {self.translations_columns[self.language]["category"][category]} (n={n_category})"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_field/comparison_{self.short}_{category}_{self.language}.png"
 
             elif field is not None:
                 n_field = self.get_count("field")[field]
-                title_text = (
+                title = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\n{self.translations[self.language]["map_general"]["field"]}: {self.translations_columns[self.language]["field"][field]} (n={n_field})"
+                    + f"{title_prefix}\n{self.translations[self.language]["map_general"]["field"]}: {self.translations_columns[self.language]["field"][field]} (n={n_field})"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_field/comparison_{self.short}_{field}_{self.language}.png"
 
             elif id_nr is not None:
-                title_text = (
+                title = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\nID{str(id_nr)}"
+                    + f"{title_prefix}\nID{str(id_nr)}"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_id/comparison_{self.short}_{str(id_nr)}_{self.language}.png"
 
             elif cluster is not None:
                 cluster_id_dict = self.get_cluster_ids()
                 n_cluster = len(cluster_id_dict[str(cluster)])
-                title_text = (
+                title = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{self.region} - {energy_name}\nCluster {str(cluster+1)} (n={n_cluster})"
+                    + f"{title_prefix}\nCluster {str(cluster+1)} (n={n_cluster})"
                 )
                 save_fn = f"{self.outpaths['plots']}/maps_cluster/comparison_{self.short}_{str(cluster+1)}_{self.language}.png"
 
             else:
                 title_text = (
-                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{energy_name} (N = {self.samplesize})"
+                    f"{title_prefix} (N = {self.samplesize})"
+                    if input_data == "raster"
+                    else f"{title_prefix}"
                 )
-                save_fn = f"{self.outpaths['plots']}/maps_all/comparison_{self.short}_{self.language}.png"
+                title = rf"$\mathbf{{{next(titles_letter)}\ }}$" + title_text
+                save_fn = f"{self.outpaths['plots']}/maps_all/comparison_{self.short}_{input_data}_{self.language}.png"
 
             self.ax.set_title(
-                title_text,
+                title,
                 loc="left",
                 size=self.fontsizes_map["title"],
                 pad=25,
@@ -4782,7 +4797,8 @@ class CodeComplete(Helper):
 
             self.north_arrow()
             self.inset_map()
-            self.colorbar(energy=energy)
+            if input_data == "raster":
+                self.colorbar(energy=energy)
             self.scalebar()
             self.annotate_crs()
             self.add_legend()
@@ -4795,7 +4811,8 @@ class CodeComplete(Helper):
                 x = 0
                 y = 1.06
 
-            print(f"{energy}:\nminval = {self.minval}\nmaxval = {self.maxval}")
+            if input_data == "raster":
+                print(f"{energy}:\nminval = {self.minval}\nmaxval = {self.maxval}")
 
         if save:
             self.check_existing_directory(save_fn)
@@ -5612,4 +5629,10 @@ lauspree = CodeComplete(
 #     language="en",
 # )
 
-ingo.plot_energy_comparison(save=True)
+ingo.plot_energy_comparison(
+    input_data="shape",
+    restriction="merged",
+    level="full",
+    region_title=False,
+    save=True,
+)
