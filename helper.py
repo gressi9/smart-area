@@ -3,6 +3,7 @@ import sys
 from typing import Dict, Any, List, Optional, Tuple
 
 from matplotlib import pyplot as plt
+import matplotlib.colors as mcolors
 import numpy as np
 import geopandas as gpd
 import rasterio as rio
@@ -140,13 +141,13 @@ class Helper:
         if type == "shape":
             fig, ax = plt.subplots(figsize=(12, 8)) if ax is None else (None, ax)
             if texc:
-                texc_shape = gpd.read_file(self.filepaths["texc"])
+                texc_shape = gpd.read_file(f"{self.outpaths['lq']}EXC.shp")
                 texc_shape.plot(ax=ax, color="grey", lw=0)
             if color_shape:
                 color_map = {
-                    "excluded": "red",
-                    "restricted": "orange",
-                    "potentially free": "green",
+                    "exc": "red",
+                    "res": "orange",
+                    "free": "green",
                 }
                 colors = file["status"].map(
                     color_map
