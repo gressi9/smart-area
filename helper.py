@@ -173,6 +173,7 @@ class Helper:
         aoi: gpd.GeoSeries,  # The GeoSeries containing the area of interest
         res: int,  # The resolution of the raster
         crs: str,  # The CRS of the raster
+        all_touched: bool = False,  # If True, all pixels touched by geometries will be burned in. If false, only pixels whose center is within the polygon or that are selected by Bresenham’s line algorithm will be burned in.
     ) -> np.ndarray:
         xmin, ymin, xmax, ymax = (
             aoi.total_bounds
@@ -198,7 +199,11 @@ class Helper:
                 (geom, value) for geom, value in zip(gdf.geometry, gdf[value_column])
             )
             burned = features.rasterize(
-                shapes=shapes, fill=0, out=out_arr, transform=out.transform
+                shapes=shapes,
+                fill=0,
+                out=out_arr,
+                transform=out.transform,
+                all_touched=all_touched,
             )
             out.write_band(1, burned)
 
