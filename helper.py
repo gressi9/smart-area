@@ -208,3 +208,81 @@ class Helper:
             out.write_band(1, burned)
 
         return out_arr
+
+    def format_p(self, p):
+        """Format p-value with significance stars.
+
+        Args:
+            p (float or str): p-value to format
+
+        Returns:
+            str: Formatted p-value with significance indicators
+        """
+        try:
+            p_value = float(p)
+            if p_value < 0.001:
+                return "< .001 ***"
+            elif p_value < 0.01:
+                return f"{p_value:.3f} **".lstrip("0")
+            elif p_value < 0.05:
+                return f"{p_value:.3f} *".lstrip("0")
+            elif p_value == 1:
+                return int(p)
+            else:
+                return f"{p_value:.3f}".lstrip("0")
+        except (ValueError, TypeError):
+            return str(p)
+
+    def colormap_agreement(
+        self,
+        style: str,
+    ):
+        colors = [
+            (0.5, 0.0, 0.0),  # Dark red (101)
+            (1.0, 0.4, 0.4),  # Light red (150)
+            (0.9, 0.9, 0.9),  # Light gray (200)
+            (0.247, 0.0, 0.49),  # Black (250 - center, darkest)
+            (0.9, 0.9, 0.9),  # Light gray (300)
+            (0.5, 1.0, 0.5),  # Light green (350)
+            (0.0, 0.5, 0.0),  # Dark green (400)
+        ]
+
+        if style == "merged":
+            colors = colors
+            positions = [
+                0.0,
+                (150 - 100) / 300,
+                (200 - 100) / 300,
+                (250 - 100) / 300,
+                (300 - 100) / 300,
+                (350 - 100) / 300,
+                1.0,
+            ]
+            cmap = mcolors.LinearSegmentedColormap.from_list(
+                style, list(zip(positions, colors))
+            )
+            norm = mcolors.TwoSlopeNorm(vmin=100, vcenter=250, vmax=400)
+        elif style == "exc":
+            colors = colors[0:2]
+            positions = [0.0, 1.0]
+            cmap = mcolors.LinearSegmentedColormap.from_list(
+                style, list(zip(positions, colors))
+            )
+            norm = mcolors.Normalize(vmin=0, vmax=100)
+        elif style == "res":
+            colors = colors[2:5]
+            positions = [0.0, 0.5, 1.0]
+            cmap = mcolors.LinearSegmentedColormap.from_list(
+                style, list(zip(positions, colors))
+            )
+            norm = mcolors.TwoSlopeNorm(vmin=0, vcenter=50, vmax=100)
+        elif style == "free":
+            colors = colors[5:7]
+            print(colors)
+            positions = [0.0, 1.0]
+            cmap = mcolors.LinearSegmentedColormap.from_list(
+                style, list(zip(positions, colors))
+            )
+            norm = mcolors.Normalize(vmin=0, vmax=100)
+
+        return cmap, norm
