@@ -1,8 +1,9 @@
 import os
 import sys
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple, Union
 
-from matplotlib import pyplot as plt
+import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 import matplotlib.colors as mcolors
 import numpy as np
 import geopandas as gpd
@@ -12,10 +13,13 @@ from rasterio.plot import show
 
 
 class Helper:
-    def __init__(self):
-        pass
+    def __init__(
+        self,
+        outpaths: Optional[Dict[str, str]] = None,
+    ):
+        self.outpaths = outpaths if outpaths is not None else {}
 
-    def convert_string_to_list(self, input_string) -> List[str]:
+    def convert_string_to_list(self, input_string) -> Union[List[str], None]:
         if input_string is None:
             return None
         elif isinstance(input_string, str):
@@ -135,7 +139,7 @@ class Helper:
         title: str,  # The title of the plot
         cmap: Optional[str] = None,  # The colormap to be used for rasters
         color_shape: bool = False,  # Whether to color the shapes based on their status
-        ax: Optional[plt.Axes] = None,  # The matplotlib axes to plot on, optional
+        ax: Optional[Axes] = None,  # The matplotlib axes to plot on, optional
         texc: bool = False,  # Whether to plot the excluded area shape
     ) -> None:
         if type == "shape":
