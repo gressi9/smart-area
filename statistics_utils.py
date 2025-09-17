@@ -1091,8 +1091,8 @@ class StatisticsUtils:
                         fill_value=0,
                     )
                 )
-                count1 = pivot_counts.loc[landscape, pairs["pair1"]]
-                count2 = pivot_counts.loc[landscape, pairs["pair2"]]
+                count1 = int(pivot_counts.loc[landscape, pairs["pair1"]])  # type: ignore
+                count2 = int(pivot_counts.loc[landscape, pairs["pair2"]])  # type: ignore
 
                 label = (
                     f"{landscape}\n"
