@@ -1,0 +1,108 @@
+# plotting_constants.py
+
+from typing import Dict, Tuple, Union
+import matplotlib.colors as mcolors
+
+# resolution for plots
+dpi: int = 1200
+
+# colors and colormaps for plots
+color_wind: str = "#1B58E9"  # blue color for wind
+color_pv: str = "#E9AC1A"  # orange color for pv
+cmap_raster: str = "RdYlGn"  # colormap for raster plots
+cmap_shape = {
+    "exc": "#C00505",
+    "res": "#FDC000",
+    "free": "#09B054",
+}
+
+category_colors = {
+    11: "#ad1007",  # red
+    12: "#ec7741",  # orange
+    13: "#f7ce5d",  # yellow-orange
+    21: "#0b3b79",  # dark blue
+    22: "#349adf",  # medium blue
+    23: "#94e1f8",  # very light blue
+    31: "#048039",  # dark green
+    32: "#5fdd5b",  # medium green
+    33: "#caf0a0",  # lime green
+}
+
+# filepaths for plotting
+fp_north_arrow: str = "X:/SmartArea/python/gis_source/north_arrow.png"
+fp_shape_ger: str = "X:/SmartArea/python/gis_source/ger.shp"
+
+# fontsizes
+fontsizes_cluster: Dict[str, int] = {
+    "title": 10,
+    "suptitle": 11,
+    "yticks": 9,
+    "ylabel": 9,
+    "legend": 9,
+}
+
+fontsizes_map: Dict[str, int] = {
+    "title": 20,
+    "suptitle": 22,
+    "legend": 16,
+    "colorbar_ticks": 16,
+    "colorbar_label": 16,
+    "scalebar": 16,
+    "crs_annotate": 9,
+    "city_labels": 16,
+}
+
+
+# colormap creation function
+def colormap_agreement(
+    style: str,
+) -> Tuple[mcolors.LinearSegmentedColormap, mcolors.Normalize]:
+    colors = [
+        (0.5, 0.0, 0.0),  # Dark red (101)
+        (1.0, 0.4, 0.4),  # Light red (150)
+        (0.9, 0.9, 0.9),  # Light gray (200)
+        (0.247, 0.0, 0.49),  # Black (250 - center, darkest)
+        (0.9, 0.9, 0.9),  # Light gray (300)
+        (0.5, 1.0, 0.5),  # Light green (350)
+        (0.0, 0.5, 0.0),  # Dark green (400)
+    ]
+
+    if style == "merged":
+        colors = colors
+        positions = [
+            0.0,
+            (150 - 100) / 300,
+            (200 - 100) / 300,
+            (250 - 100) / 300,
+            (300 - 100) / 300,
+            (350 - 100) / 300,
+            1.0,
+        ]
+        cmap = mcolors.LinearSegmentedColormap.from_list(
+            style, list(zip(positions, colors))
+        )
+        norm = mcolors.TwoSlopeNorm(vmin=100, vcenter=250, vmax=400)
+    elif style == "exc":
+        colors = colors[0:2]
+        positions = [0.0, 1.0]
+        cmap = mcolors.LinearSegmentedColormap.from_list(
+            style, list(zip(positions, colors))
+        )
+        norm = mcolors.Normalize(vmin=0, vmax=100)
+    elif style == "res":
+        colors = colors[2:5]
+        positions = [0.0, 0.5, 1.0]
+        cmap = mcolors.LinearSegmentedColormap.from_list(
+            style, list(zip(positions, colors))
+        )
+        norm = mcolors.TwoSlopeNorm(vmin=0, vcenter=50, vmax=100)
+    elif style == "free":
+        colors = colors[5:7]
+        print(colors)
+        positions = [0.0, 1.0]
+        cmap = mcolors.LinearSegmentedColormap.from_list(
+            style, list(zip(positions, colors))
+        )
+        norm = mcolors.Normalize(vmin=0, vmax=100)
+
+    return cmap, norm

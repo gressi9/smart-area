@@ -1,6 +1,12 @@
 # config.py
 
-filepaths_ingo = {
+from typing import Dict, List
+
+energy: List[str] = ["wind", "pv"]
+
+# Ingolstadt
+
+filepaths_ingo: Dict[str, str] = {
     "lq_table": "X:/SmartArea/Tabellen/LQ_ingo.xlsx",
     "shapes": "X:/SmartArea/Shapes/lauspree/*.shp",
     "csv": "X:/SmartArea/Tabellen/ingo_complete.csv",
@@ -11,7 +17,7 @@ filepaths_ingo = {
     "cities": "X:/SmartArea/python/gis_source/ingo/cities.shp",
 }
 
-outpaths_ingo = {
+outpaths_ingo: Dict[str, str] = {
     "lq": "X:/SmartArea/python/gis_export/ingo/lq/shapes_lq/",
     "ls": "X:/SmartArea/python/gis_export/ingo/lq/shapes_ls/",
     "full": "X:/SmartArea/python/gis_export/ingo/lq/",
@@ -23,7 +29,9 @@ outpaths_ingo = {
     "restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/",
 }
 
-filepaths_lauspree = {
+# Lausitz-Spreewald
+
+filepaths_lauspree: Dict[str, str] = {
     "lq_table": "X:/SmartArea/Tabellen/LQ_lauspree.xlsx",
     "shapes": "X:/SmartArea/Shapes/lauspree/*.shp",
     "csv": "X:/SmartArea/Tabellen/lauspree_complete.csv",
@@ -34,7 +42,7 @@ filepaths_lauspree = {
     "cities": "X:/SmartArea/python/gis_source/lauspree/cities.shp",
 }
 
-outpaths_lauspree = {
+outpaths_lauspree: Dict[str, str] = {
     "lq": "X:/SmartArea/python/gis_export/lauspree/lq/shapes_lq/",
     "ls": "X:/SmartArea/python/gis_export/lauspree/lq/shapes_ls/",
     "full": "X:/SmartArea/python/gis_export/lauspree/lq/",
