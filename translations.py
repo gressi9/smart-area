@@ -167,12 +167,12 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
         "legend_restriction": {
             "exc": "Ausschlussgebiete",
             "res": "Restriktionsgebiete",
-            "free": "Potenziell freie Gebiete",
+            "free": "Potenziell\nrestriktionsfreie Gebiete",
         },
         "legend_restriction_single": {
             "exc": "Ausschlussgebiete",
             "res": "Restriktionsgebiete",
-            "free": "Potenziell freie Gebiete",
+            "free": "Potenziell\nrestriktionsfreie Gebiete",
         },
         "map_all": {
             "title": "Akteursperspektiven (N = {samplesize})\nzur Eignung von Landschaften für {energy_name}\n in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})"
@@ -224,7 +224,7 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             "title": "Restriktionsgebiete für {energy_name} in der Region {region} ({level})",
         },
         "map_restriction_free": {
-            "title": "Potenziell freie Gebiete für {energy_name} in der Region {region} ({level})",
+            "title": "Potenziell restriktionsfreie Gebiete für {energy_name} in der Region {region} ({level})",
         },
         "map_restriction_full": {
             "title": "Räumlicher Handlungskorridor für {energy_name} in der Region {region}"

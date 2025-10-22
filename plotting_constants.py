@@ -1,6 +1,6 @@
 # plotting_constants.py
 
-from typing import Dict, Tuple, Union
+from typing import Dict, Tuple
 import matplotlib.colors as mcolors
 
 # resolution for plots

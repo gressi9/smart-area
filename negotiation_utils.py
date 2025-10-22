@@ -8,10 +8,10 @@ from shapely.geometry import mapping
 from rasterio.mask import mask
 from collections import Counter
 import time
-from typing import Literal, TYPE_CHECKING
+from typing import Literal, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from code_complete import CodeComplete
+    from main import Main
 
 # import custom utility functions
 from utils import (
@@ -23,8 +23,8 @@ from utils import (
 
 
 class NegotiationUtils:
-    def __init__(self, main: "CodeComplete"):
-        self.main = main  # main is an instance of CodeComplete
+    def __init__(self, main: "Main"):
+        self.main = main
 
     def prepare_shape_restriction_numerical(
         self,
@@ -45,8 +45,9 @@ class NegotiationUtils:
             return shp
 
         start_time = time.perf_counter()
-        shp_restrictions = self.main.merge_full_restriction_map(
+        shp_restrictions = self.main.restrictions.merge_full_restriction_map(
             energy=energy,
+            scenario=None,  # maybe implement scenarios for negotiation maps?
             save=True,
             plotter=False,
             silent=True,
@@ -80,6 +81,7 @@ class NegotiationUtils:
     def rasterize_shape_restrictions(
         self,
         energy: str,
+        scenario: Optional[str],
         how: Literal["100", "1"],
         save: bool = True,
         silent: bool = False,

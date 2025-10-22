@@ -10,7 +10,7 @@ from geopy.distance import geodesic  # type: ignore
 import matplotlib.patheffects as path_effects
 from matplotlib.lines import Line2D  # Import Line2D for custom legend symbols
 
-# Load shapefiles
+# paths to shapefiles
 germany_shp = "X:/SmartArea/python/gis_source/ger.shp"
 lauspree_shp = "X:/SmartArea/python/gis_source/lauspree/aoi.shp"
 fp_cities_lauspree = "X:/SmartArea/python/gis_source/lauspree/cities_berlin.shp"

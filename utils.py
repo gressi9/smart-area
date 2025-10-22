@@ -3,12 +3,15 @@
 import os
 import sys
 import time
-from typing import List, Optional, Tuple, Union
+from typing import Any, List, Optional, Tuple, Union
+from matplotlib import pyplot as plt
+from matplotlib.axes import Axes
 import pandas as pd
 import geopandas as gpd
 import numpy as np
 import rasterio as rio
 from rasterio import features, transform
+from rasterio.plot import show
 
 
 def print_save_message(
@@ -33,6 +36,21 @@ def convert_string_to_list(
         return input_string
     else:
         raise ValueError("Input is neither a string or list of strings.")
+
+
+def validate_inputs(
+    input_value: Union[str, List[str]],
+    valid_options: List[str],
+    input_name: str,
+) -> None:
+    input_list = convert_string_to_list(
+        input_value
+    )  # Convert input_value to list if needed
+    for item in input_list:
+        if item not in valid_options:
+            raise ValueError(
+                f"Invalid {input_name} '{item}'. Valid options are: {valid_options}"
+            )
 
 
 def check_existing_directory(filepath: str) -> None:
@@ -186,6 +204,43 @@ def create_raster(
         out.write_band(1, burned)
 
     return out_arr
+
+
+def quick_plot(
+    type: str,  # The type of plot, either "shape" or "raster"
+    file: Any,  #  The file to be plotted, which can be a GeoDataFrame for shapes or a NumPy array for rasters
+    title: str,  # The title of the plot
+    texc_file: Optional[
+        str
+    ] = None,  # The file containing the exclusion zones to be plotted, optional
+    cmap: Optional[str] = None,  # The colormap to be used for rasters
+    color_shape: bool = False,  # Whether to color the shapes based on their status
+    ax: Optional[Axes] = None,  # The matplotlib axes to plot on, optional
+) -> None:
+    if type == "shape":
+        fig, ax = plt.subplots(figsize=(12, 8)) if ax is None else (None, ax)
+        if texc_file:
+            texc_shape = gpd.read_file(texc_file)
+            texc_shape.plot(ax=ax, color="grey", lw=0)
+        if color_shape:
+            color_map = {
+                "exc": "red",
+                "res": "orange",
+                "free": "green",
+            }
+            colors = file["status"].map(color_map)  # Map the status to the color_map
+            file.plot(color=colors, lw=0, ax=ax)
+        else:
+            file.plot(ax=ax, lw=0)
+        ax.set_title(title)
+        plt.show() if fig else None
+    if type == "raster":
+        plt.figure(figsize=(12, 8))
+        plt.title(
+            title
+            + f"\nmin={np.nanmin(file).astype(float).round(2)}, max={np.nanmax(file).astype(float).round(2)}"
+        )
+        show(file, cmap=cmap)
 
 
 def format_p(p):

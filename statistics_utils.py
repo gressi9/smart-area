@@ -25,28 +25,40 @@ from statannotations.Annotator import Annotator
 from typing import Any, Literal, TYPE_CHECKING, Tuple
 
 if TYPE_CHECKING:
-    from code_complete import CodeComplete
+    from main import Main
 
 # import custom utility functions
 from utils import (
     print_save_message,
     check_existing_directory,
-    create_raster,
-    overwrite_check,
     format_p,
 )
 
+# import custom data and variables
+from plotting_constants import (
+    dpi,
+)
+
+from surveydata_dicts import (
+    wind_order_questions_ls,
+    pv_order_questions_ls,
+)
+
+from translations import translations
+
 
 class StatisticsUtils:
-    def __init__(self, main: "CodeComplete"):
+    def __init__(self, main: "Main"):
         self.main = main
 
     def correlation_tests(
         self,
         region_to_compare,
     ):
-        self_df = self.main.get_clean_data_landscapes(type="long")
-        compare_df = region_to_compare.get_clean_data_landscapes(type="long")
+        self_df = self.main.data_analysis.get_clean_data_landscapes(type="long")
+        compare_df = region_to_compare.data_analysis.get_clean_data_landscapes(
+            type="long"
+        )
         df = pd.concat([self_df, compare_df])
         df["landscapes"] = pd.Categorical(df["landscapes"])
 
@@ -112,8 +124,10 @@ class StatisticsUtils:
         if input_data == "region":
             combined_df = pd.concat(
                 [
-                    self.main.get_clean_data_landscapes(type="long"),
-                    region_to_compare.get_clean_data_landscapes(type="long"),
+                    self.main.data_analysis.get_clean_data_landscapes(type="long"),
+                    region_to_compare.data_analysis.get_clean_data_landscapes(
+                        type="long"
+                    ),
                 ],
                 ignore_index=True,
             )
@@ -121,7 +135,7 @@ class StatisticsUtils:
             group_col = "region"
             group1, group2 = self.main.region, region_to_compare.region
         elif input_data == "cluster":
-            data = self.main.reshape_cluster_to_long()
+            data = self.main.clusters.reshape_cluster_to_long()
             data = data[data["energy"] == energy].copy()
             group_col = "cluster"
             group1, group2 = 0, 1
@@ -129,7 +143,7 @@ class StatisticsUtils:
             raise ValueError("Invalid input_data. Expected 'region' or 'cluster'.")
 
         # Perform Mann-Whitney U test for each landscape
-        for landscape in self.main.valid_ls_survey:
+        for landscape in self.main.landscape_services.valid_ls_survey:
             data0 = data[
                 (data[group_col] == group1) & (data["landscapes"] == landscape)
             ]["values"].dropna()
@@ -279,7 +293,7 @@ class StatisticsUtils:
     ) -> Tuple[pd.DataFrame, Any]:
         start_time = time.perf_counter()
         # Load your dataset
-        df = self.main.get_clean_data_landscapes(type="long")
+        df = self.main.data_analysis.get_clean_data_landscapes(type="long")
 
         # Pivot to wide format: one row per ID + landscape, columns for wind and pv
         pivoted = df.pivot_table(
@@ -290,7 +304,7 @@ class StatisticsUtils:
         results = []
 
         # Loop through landscapes
-        for landscape in self.main.valid_ls_survey:
+        for landscape in self.main.landscape_services.valid_ls_survey:
             subset = pivoted[pivoted["landscapes"] == landscape].dropna(
                 subset=["wind", "pv"]
             )
@@ -408,7 +422,7 @@ class StatisticsUtils:
         )
         rcParams["font.serif"] = ["DejaVu Sans"]  # Specific sans font
 
-        df = self.main.get_clean_data_landscapes("long")
+        df = self.main.data_analysis.get_clean_data_landscapes("long")
 
         # Filter for one region and one energy type
         subset = df[(df["region"] == self.main.region) & (df["energy"] == energy)]
@@ -623,7 +637,7 @@ class StatisticsUtils:
 
             if save:
                 results_df.to_excel(excel_fp, index=False)
-                plt.savefig(plot_fp, dpi=self.main.dpi, bbox_inches="tight")
+                plt.savefig(plot_fp, dpi=dpi, bbox_inches="tight")
 
             plt.show()
 
@@ -638,7 +652,7 @@ class StatisticsUtils:
 
     def shapiro_test(self) -> pd.DataFrame:
         results = []
-        df = self.main.get_clean_data_landscapes("wide")
+        df = self.main.data_analysis.get_clean_data_landscapes("wide")
         for col in df.columns:
             data = df[col]
             w, p_value = shapiro(data.dropna())
@@ -686,13 +700,15 @@ class StatisticsUtils:
         patch_artist = False
 
         # define correct landscape order(RES moved to before TIF)
-        landscapes_order = self.main.valid_ls_survey
+        landscapes_order = self.main.landscape_services.valid_ls_survey
 
         if plot_type == "single":
             # Fetch data for both regions
             data = {
-                self.main.region: self.main.get_clean_data_landscapes(type="wide"),
-                region_to_compare.region: region_to_compare.get_clean_data_landscapes(
+                self.main.region: self.main.data_analysis.get_clean_data_landscapes(
+                    type="wide"
+                ),
+                region_to_compare.region: region_to_compare.data_analysis.get_clean_data_landscapes(
                     type="wide"
                 ),
             }
@@ -715,13 +731,13 @@ class StatisticsUtils:
                 df_wind = df.loc[:, df.columns.str.startswith("W")]
                 df_pv = df.loc[:, df.columns.str.startswith("PV")]
 
-                df_wind = df_wind.loc[:, self.main.wind_order_questions_ls]
-                df_pv = df_pv.loc[:, self.main.pv_order_questions_ls]
+                df_wind = df_wind.loc[:, wind_order_questions_ls]
+                df_pv = df_pv.loc[:, pv_order_questions_ls]
 
                 # Plot wind data
                 axes[i, 0].boxplot(
                     df_wind.dropna().values,
-                    tick_labels=self.main.valid_ls_survey,
+                    tick_labels=self.main.landscape_services.valid_ls_survey,
                     patch_artist=patch_artist,
                     boxprops=boxprops,
                     whiskerprops=whiskerprops,
@@ -755,7 +771,7 @@ class StatisticsUtils:
                     axis="y", labelsize=tick_fontsize, direction="in"
                 )
                 axes[i, 0].set_ylabel(
-                    self.main.translations[language]["boxplot"]["ylabel"],
+                    translations[language]["boxplot"]["ylabel"],
                     fontsize=tick_fontsize,
                     color="black",
                 )
@@ -763,7 +779,7 @@ class StatisticsUtils:
                 # Plot PV data
                 axes[i, 1].boxplot(
                     df_pv.dropna().values,
-                    tick_labels=self.main.valid_ls_survey,
+                    tick_labels=self.main.landscape_services.valid_ls_survey,
                     patch_artist=patch_artist,
                     boxprops=boxprops,
                     whiskerprops=whiskerprops,
@@ -814,7 +830,7 @@ class StatisticsUtils:
             save_fn = f"X:/SmartArea/python/plots/charts/boxplot/boxplot_landscapes_region_single_{language}.png"
             if save:
                 check_existing_directory(save_fn)
-                plt.savefig(save_fn, dpi=self.main.dpi, bbox_inches="tight")
+                plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
             plt.show()
 
         if plot_type == "grouped":
@@ -833,8 +849,10 @@ class StatisticsUtils:
             if input_data == "region":
                 combined_df = pd.concat(
                     [
-                        self.main.get_clean_data_landscapes(type="long"),
-                        region_to_compare.get_clean_data_landscapes(type="long"),
+                        self.main.data_analysis.get_clean_data_landscapes(type="long"),
+                        region_to_compare.data_analysis.get_clean_data_landscapes(
+                            type="long"
+                        ),
                     ],
                     ignore_index=True,
                 )
@@ -851,7 +869,7 @@ class StatisticsUtils:
                 }
 
             if input_data == "cluster":
-                data = self.main.reshape_cluster_to_long()
+                data = self.main.clusters.reshape_cluster_to_long()
                 data = data[data["energy"] == energy].dropna(subset=["values"])
 
                 # define pairs for statistical tests
@@ -907,7 +925,7 @@ class StatisticsUtils:
 
             # Add annotations on the y-axis
             plt.annotate(
-                self.main.translations[language]["boxplot"][
+                translations[language]["boxplot"][
                     "low"
                 ],  # Text to display # type: ignore
                 xy=(0, 0),  # Position of the annotation (x, y)
@@ -920,7 +938,7 @@ class StatisticsUtils:
             )
 
             plt.annotate(
-                self.main.translations[language]["boxplot"][
+                translations[language]["boxplot"][
                     "high"
                 ],  # Text to display # type: ignore
                 xy=(0, 100),  # Position of the annotation (x, y)
@@ -1031,7 +1049,7 @@ class StatisticsUtils:
                     x="landscapes",
                     y="values",
                     hue=input_data,
-                    order=self.main.valid_ls_survey,
+                    order=self.main.landscape_services.valid_ls_survey,
                 )
                 annot.configure(
                     verbose=verbose,
@@ -1052,7 +1070,7 @@ class StatisticsUtils:
                     x="landscapes",
                     y="values",
                     hue=input_data,
-                    order=self.main.valid_ls_survey,
+                    order=self.main.landscape_services.valid_ls_survey,
                 )
                 annot.configure(
                     test="Mann-Whitney",
@@ -1121,8 +1139,8 @@ class StatisticsUtils:
             final_handles = []
 
             cluster_names = {
-                0: self.main.translations[language]["boxplot"]["Cluster 0"],
-                1: self.main.translations[language]["boxplot"]["Cluster 1"],
+                0: translations[language]["boxplot"]["Cluster 0"],
+                1: translations[language]["boxplot"]["Cluster 1"],
             }
             # Initialize a counter for ascending subscript numbers
             subscript_counter = 1
@@ -1198,7 +1216,7 @@ class StatisticsUtils:
 
             if save:
                 check_existing_directory(save_fn)
-                plt.savefig(save_fn, dpi=self.main.dpi, bbox_inches="tight")
+                plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
 
             plt.show()
 
