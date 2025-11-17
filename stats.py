@@ -1,4 +1,4 @@
-# statistics_utils.py
+# statistics.py
 
 import itertools
 import string
@@ -32,6 +32,7 @@ from utils import (
     print_save_message,
     check_existing_directory,
     format_p,
+    validate_inputs,
 )
 
 # import custom data and variables
@@ -47,7 +48,7 @@ from surveydata_dicts import (
 from translations import translations
 
 
-class StatisticsUtils:
+class Statistics:
     def __init__(self, main: "Main"):
         self.main = main
 
@@ -55,10 +56,8 @@ class StatisticsUtils:
         self,
         region_to_compare,
     ):
-        self_df = self.main.data_analysis.get_clean_data_landscapes(type="long")
-        compare_df = region_to_compare.data_analysis.get_clean_data_landscapes(
-            type="long"
-        )
+        self_df = self.main.data.get_clean_data_landscapes(type="long")
+        compare_df = region_to_compare.data.get_clean_data_landscapes(type="long")
         df = pd.concat([self_df, compare_df])
         df["landscapes"] = pd.Categorical(df["landscapes"])
 
@@ -117,6 +116,31 @@ class StatisticsUtils:
         p_formatter: bool = True,
         printer: bool = False,
     ) -> Tuple[pd.DataFrame, Any]:
+        """Performs Mann–Whitney U tests between two groups (regions or clusters) for each landscape.
+        Args:
+            region_to_compare (Main): The Main instance of the region to compare against.
+            energy (str): The energy type to analyze (e.g., "wind" or "pv").
+            input_data (Literal["region", "cluster"], optional): Whether to compare by region or cluster. Defaults to "region".
+            alternative (str, optional): The alternative hypothesis for the test. Defaults to "two-sided".
+            method (str, optional): The method for calculating the p-value. Defaults to "asymptotic".
+            apply_correction (bool, optional): Whether to apply p-value correction for multiple testing. Defaults to True.
+            correction_method (str, optional): The method for p-value correction. Defaults to "fdr_bh".
+            save (bool, optional): Whether to save the results to an Excel file. Defaults to True.
+            p_formatter (bool, optional): Whether to format p-values in the output DataFrame. Defaults to True.
+            printer (bool, optional): Whether to print the results to the console. Defaults to False.
+        Returns:
+            Tuple[pd.DataFrame, Any]: A DataFrame with the test results and the corrected p-values.
+        """
+        validate_inputs(
+            energy,
+            self.main.energy,
+            "energy",
+        )
+        validate_inputs(
+            input_data,
+            ["region", "cluster"],
+            "input_data",
+        )
         start_time = time.perf_counter()
         results = []
 
@@ -124,10 +148,8 @@ class StatisticsUtils:
         if input_data == "region":
             combined_df = pd.concat(
                 [
-                    self.main.data_analysis.get_clean_data_landscapes(type="long"),
-                    region_to_compare.data_analysis.get_clean_data_landscapes(
-                        type="long"
-                    ),
+                    self.main.data.get_clean_data_landscapes(type="long"),
+                    region_to_compare.data.get_clean_data_landscapes(type="long"),
                 ],
                 ignore_index=True,
             )
@@ -135,7 +157,7 @@ class StatisticsUtils:
             group_col = "region"
             group1, group2 = self.main.region, region_to_compare.region
         elif input_data == "cluster":
-            data = self.main.clusters.reshape_cluster_to_long()
+            data = self.main.cluster.reshape_cluster_to_long()
             data = data[data["energy"] == energy].copy()
             group_col = "cluster"
             group1, group2 = 0, 1
@@ -143,7 +165,7 @@ class StatisticsUtils:
             raise ValueError("Invalid input_data. Expected 'region' or 'cluster'.")
 
         # Perform Mann-Whitney U test for each landscape
-        for landscape in self.main.landscape_services.valid_ls_survey:
+        for landscape in self.main.ls.valid_ls_survey:
             data0 = data[
                 (data[group_col] == group1) & (data["landscapes"] == landscape)
             ]["values"].dropna()
@@ -293,7 +315,7 @@ class StatisticsUtils:
     ) -> Tuple[pd.DataFrame, Any]:
         start_time = time.perf_counter()
         # Load your dataset
-        df = self.main.data_analysis.get_clean_data_landscapes(type="long")
+        df = self.main.data.get_clean_data_landscapes(type="long")
 
         # Pivot to wide format: one row per ID + landscape, columns for wind and pv
         pivoted = df.pivot_table(
@@ -304,7 +326,7 @@ class StatisticsUtils:
         results = []
 
         # Loop through landscapes
-        for landscape in self.main.landscape_services.valid_ls_survey:
+        for landscape in self.main.ls.valid_ls_survey:
             subset = pivoted[pivoted["landscapes"] == landscape].dropna(
                 subset=["wind", "pv"]
             )
@@ -422,7 +444,7 @@ class StatisticsUtils:
         )
         rcParams["font.serif"] = ["DejaVu Sans"]  # Specific sans font
 
-        df = self.main.data_analysis.get_clean_data_landscapes("long")
+        df = self.main.data.get_clean_data_landscapes("long")
 
         # Filter for one region and one energy type
         subset = df[(df["region"] == self.main.region) & (df["energy"] == energy)]
@@ -652,7 +674,7 @@ class StatisticsUtils:
 
     def shapiro_test(self) -> pd.DataFrame:
         results = []
-        df = self.main.data_analysis.get_clean_data_landscapes("wide")
+        df = self.main.data.get_clean_data_landscapes("wide")
         for col in df.columns:
             data = df[col]
             w, p_value = shapiro(data.dropna())
@@ -700,15 +722,13 @@ class StatisticsUtils:
         patch_artist = False
 
         # define correct landscape order(RES moved to before TIF)
-        landscapes_order = self.main.landscape_services.valid_ls_survey
+        landscapes_order = self.main.ls.valid_ls_survey
 
         if plot_type == "single":
             # Fetch data for both regions
             data = {
-                self.main.region: self.main.data_analysis.get_clean_data_landscapes(
-                    type="wide"
-                ),
-                region_to_compare.region: region_to_compare.data_analysis.get_clean_data_landscapes(
+                self.main.region: self.main.data.get_clean_data_landscapes(type="wide"),
+                region_to_compare.region: region_to_compare.data.get_clean_data_landscapes(
                     type="wide"
                 ),
             }
@@ -737,7 +757,7 @@ class StatisticsUtils:
                 # Plot wind data
                 axes[i, 0].boxplot(
                     df_wind.dropna().values,
-                    tick_labels=self.main.landscape_services.valid_ls_survey,
+                    tick_labels=self.main.ls.valid_ls_survey,
                     patch_artist=patch_artist,
                     boxprops=boxprops,
                     whiskerprops=whiskerprops,
@@ -779,7 +799,7 @@ class StatisticsUtils:
                 # Plot PV data
                 axes[i, 1].boxplot(
                     df_pv.dropna().values,
-                    tick_labels=self.main.landscape_services.valid_ls_survey,
+                    tick_labels=self.main.ls.valid_ls_survey,
                     patch_artist=patch_artist,
                     boxprops=boxprops,
                     whiskerprops=whiskerprops,
@@ -849,10 +869,8 @@ class StatisticsUtils:
             if input_data == "region":
                 combined_df = pd.concat(
                     [
-                        self.main.data_analysis.get_clean_data_landscapes(type="long"),
-                        region_to_compare.data_analysis.get_clean_data_landscapes(
-                            type="long"
-                        ),
+                        self.main.data.get_clean_data_landscapes(type="long"),
+                        region_to_compare.data.get_clean_data_landscapes(type="long"),
                     ],
                     ignore_index=True,
                 )
@@ -869,7 +887,7 @@ class StatisticsUtils:
                 }
 
             if input_data == "cluster":
-                data = self.main.clusters.reshape_cluster_to_long()
+                data = self.main.cluster.reshape_cluster_to_long()
                 data = data[data["energy"] == energy].dropna(subset=["values"])
 
                 # define pairs for statistical tests
@@ -1049,7 +1067,7 @@ class StatisticsUtils:
                     x="landscapes",
                     y="values",
                     hue=input_data,
-                    order=self.main.landscape_services.valid_ls_survey,
+                    order=self.main.ls.valid_ls_survey,
                 )
                 annot.configure(
                     verbose=verbose,
@@ -1070,7 +1088,7 @@ class StatisticsUtils:
                     x="landscapes",
                     y="values",
                     hue=input_data,
-                    order=self.main.landscape_services.valid_ls_survey,
+                    order=self.main.ls.valid_ls_survey,
                 )
                 annot.configure(
                     test="Mann-Whitney",

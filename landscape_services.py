@@ -1,21 +1,25 @@
 # landscape_services.py
 
 import glob
-import time
+import os
 import geopandas as gpd
 import pandas as pd
 
-from typing import Dict, List, TYPE_CHECKING, Optional
+from typing import Dict, List, TYPE_CHECKING, Optional, Union
 
 if TYPE_CHECKING:
     from main import Main
 
 # import custom utility functions
 from utils import (
-    check_existing_directory,
-    overwrite_check,
     quick_plot,
+    make_path,
+    validate_inputs,
 )
+
+from config import scenarios
+
+from pipeline import pipeline_step
 
 
 class LandscapeServices:
@@ -70,14 +74,7 @@ class LandscapeServices:
         mindex: bool = False,
         printer: bool = False,
     ) -> None:
-        columns_to_fill = [
-            "Landschaftsqualitäten",
-            "LQ",
-            "LQ_TEXT",
-            "Landschaftsleistung",
-            "LS",
-            "LS_TEXT",
-        ]
+        columns_to_fill = self.lq_df.columns[:6].tolist()
         self.lq_df[columns_to_fill] = self.lq_df[
             columns_to_fill
         ].ffill()  # forward fill the columns, assign the filled columns back to original df
@@ -91,10 +88,15 @@ class LandscapeServices:
 
     def get_area_codes_restriction(
         self,
-        scenario: Optional[str],
+        scenario: Optional[str] = None,
         printer: bool = False,
     ) -> Dict[str, Dict[str, List[int]]]:
-        if scenario == "nature":
+        validate_inputs(
+            scenario,
+            scenarios,
+            "scenario",
+        )
+        if scenario:
             self.main.filepaths["lq_table"] = (
                 f"X:/SmartArea/Tabellen/LQ_ingo_scenario_{scenario}.xlsx"
             )
@@ -102,7 +104,7 @@ class LandscapeServices:
                 self.read_xlsx()
             )  # reload the DataFrame to use correct table source
         elif scenario is None:
-            # Always reload the default file
+            # Always reload the default file to avoid using a possibly modified scenario as source
             self.main.filepaths["lq_table"] = (
                 f"X:/SmartArea/Tabellen/LQ_{self.main.short}.xlsx"
             )
@@ -113,7 +115,7 @@ class LandscapeServices:
 
         area_codes = {
             e: {
-                col.split("_")[-1]: self.lq_df[self.lq_df[col].notnull()]["AREA_CODE"]
+                col.split("_")[-1]: self.lq_df[self.lq_df[col].notnull()]["AREA_CODE"]  # type: ignore
                 .unique()
                 .tolist()
                 for col in area_code_columns
@@ -162,7 +164,7 @@ class LandscapeServices:
 
         if printer:
             print(
-                f"Names for LQ from Table for region {self.main.region}: \n{ls_names_dict}\n"
+                f"Names for LS from Table for region {self.main.region}: \n{ls_names_dict}\n"
             )
 
         return ls_names_dict
@@ -178,7 +180,7 @@ class LandscapeServices:
 
         if printer:
             print(
-                f"Names for LQ from Table for region {self.main.region}: \n{ac_names_dict}\n"
+                f"Names for AC from Table for region {self.main.region}: \n{ac_names_dict}\n"
             )
 
         return ac_names_dict
@@ -187,16 +189,13 @@ class LandscapeServices:
         self,
         printer: bool = False,
     ) -> Dict[str, Dict[str, Dict[int, str]]]:
-        lq_list = self.lq_df["LQ_TEXT"].unique().tolist()
-        ls_list = self.lq_df["LS_TEXT"].unique().tolist()
-        area_codes = self.lq_df["AREA_CODE"].unique().tolist()
         color_codes_list = self.lq_df["COLOR_CODE"].astype(str).tolist()
 
         color_dict = {
             lq: {
                 ls: {
                     ac: cc
-                    for ac in area_codes
+                    for ac in self.valid_ac
                     if ac
                     in self.lq_df.loc[self.lq_df["LS_TEXT"] == ls, "AREA_CODE"]
                     .unique()  # type: ignore
@@ -207,13 +206,13 @@ class LandscapeServices:
                         self.lq_df["AREA_CODE"] == ac, "COLOR_CODE"
                     ].tolist()  # type: ignore
                 }
-                for ls in ls_list
+                for ls in self.valid_ls
                 if ls
                 in self.lq_df.loc[self.lq_df["LQ_TEXT"] == lq, "LS_TEXT"]
                 .unique()  # type: ignore
                 .tolist()
             }
-            for lq in lq_list
+            for lq in self.valid_lq
         }
 
         if printer:
@@ -227,15 +226,11 @@ class LandscapeServices:
         self,
         printer: bool = False,
     ) -> Dict[str, Dict[str, Dict[int, str]]]:
-        lq_list = self.lq_df["LQ_TEXT"].unique().tolist()
-        ls_list = self.lq_df["LS_TEXT"].unique().tolist()
-        area_codes = self.lq_df["AREA_CODE"].unique().tolist()
-
         lq_dict = {
             lq: {
                 ls: {
                     ac: shp
-                    for ac in area_codes
+                    for ac in self.valid_ac
                     if ac
                     in self.lq_df.loc[self.lq_df["LS_TEXT"] == ls, "AREA_CODE"]
                     .unique()  # type: ignore
@@ -243,199 +238,238 @@ class LandscapeServices:
                     for shp in self.shapes_list
                     if str(ac) in shp
                 }
-                for ls in ls_list
+                for ls in self.valid_ls
                 if ls
                 in self.lq_df.loc[self.lq_df["LQ_TEXT"] == lq, "LS_TEXT"]
                 .unique()  # type: ignore
                 .tolist()
             }
-            for lq in lq_list
+            for lq in self.valid_lq
         }
         if printer:
             print(f"LQ Dictionary for region {self.main.region}:\n{lq_dict}\n")
+
         return lq_dict
 
+    def _create_ls_output(
+        self,
+        ls_to_create: Optional[Union[str, List[str]]] = None,
+        **kwargs,
+    ) -> Dict[str, str]:
+        if ls_to_create:
+            validate_inputs(
+                ls_to_create,
+                self.valid_ls,
+                "ls_to_create",
+            )
+        results = {}
+        for ls_dict in self.lq_dict.values():
+            for ls in ls_dict.keys():
+                if ls_to_create and ls not in ls_to_create:
+                    continue
+                save_fn = make_path(self.main.outpaths, "ls", f"{ls}", ".shp")
+                results[ls] = save_fn
+        return results
+
+    @pipeline_step(
+        output=lambda self, **kw: self._create_ls_output(**kw),
+    )
     def create_ls(
         self,
-        shapes_to_create: Optional[List[str]] = None,
-        save: bool = True,
-        plotter: bool = True,
-        silent: bool = False,
-        overwrite: bool = False,
-        overwrite_all: bool = False,
-    ) -> None:
-        if shapes_to_create and not set(shapes_to_create).issubset(self.valid_ls):
-            invalid_shapes = [
-                shape for shape in shapes_to_create if shape not in self.valid_ls
-            ]
-            raise ValueError(
-                f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(self.valid_ls)}."
+        ls_to_create: Optional[Union[str, List[str]]] = None,
+        save: bool = False,
+        plotter: bool = False,
+    ) -> Dict[str, str]:
+        if ls_to_create:
+            validate_inputs(
+                ls_to_create,
+                self.valid_ls,
+                "ls_to_create",
             )
+        results = {}
+
+        # diagnostic: how many LS groups and total shapes
+        total_ls = sum(len(ls_dict) for ls_dict in self.lq_dict.values())
+        # print a short diagnostic so long runs are visible
+        if ls_to_create:
+            print(f"🛠️ [create_ls]: processing selected LS groups: {ls_to_create}")
+        else:
+            print(f"🛠️ [create_ls]: processing {total_ls} LS groups")
 
         for ls_dict in self.lq_dict.values():
-            # If `shapes_to_create` is None, process all shapes
-            # Otherwise, process only the shapes in `shapes_to_create`
             for ls, shape_dict in ls_dict.items():
-                if shapes_to_create and ls not in shapes_to_create:
+                if ls_to_create and ls not in ls_to_create:
                     continue
-                save_fn = f"{self.main.outpaths['ls']}{ls}.shp"
-                title = f"{ls} in {self.main.region}"
-                if not overwrite_check(save_fn, silent, overwrite, overwrite_all):
-                    shp = gpd.read_file(save_fn)
-                    if plotter:
-                        quick_plot("shape", shp, title)
+                save_fn = make_path(self.main.outpaths, "ls", f"{ls}", ".shp")
+
+                files = list(shape_dict.values())
+                if not files:
+                    # nothing to concat for this ls
                     continue
 
-                print(f"Creating file {save_fn.split('/')[-1]}...")
-                start_time = time.perf_counter()
-                shp = gpd.pd.concat(
-                    [
-                        gpd.read_file(filepath).to_crs(self.main.crs)
-                        for filepath in shape_dict.values()
-                    ]
-                )
-                shp = gpd.GeoDataFrame(
-                    shp, geometry="geometry", crs=self.main.crs
-                )  # Ensure GeoDataFrame
-                shp = shp.drop(columns=["Shape_Area", "Shape_Leng"])
+                # diagnostic: sample of files to be read
+                sample = files[:5]
+                print(f"🛠️ [create_ls]: '{ls}' -> {len(files)} files, sample: {sample}")
+
+                frames = []
+                for fp in files:
+                    if not fp or not os.path.exists(fp):
+                        print(f"🛠️ [create_ls]: skipping missing path: {fp}")
+                        continue
+                    try:
+                        g = gpd.read_file(fp).to_crs(self.main.crs)
+                    except Exception as e:
+                        print(f"🛠️ [create_ls]: failed to read '{fp}': {e}")
+                        continue
+                    frames.append(g)
+
+                if not frames:
+                    print(f"🛠️ [create_ls]: no valid frames for '{ls}', skipping")
+                    continue
+
+                # concatenate safely
+                shp = pd.concat(frames, ignore_index=True)
+                shp = gpd.GeoDataFrame(shp, geometry="geometry", crs=self.main.crs)
+                shp = shp.drop(columns=["Shape_Area", "Shape_Leng"], errors="ignore")
+
+                title = f"{ls} in {self.main.region}"
                 if plotter:
                     quick_plot("shape", shp, title)
                 if save:
-                    check_existing_directory(self.main.outpaths["ls"])
                     shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
-                print(
-                    f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
-                )
+                results[ls] = save_fn
 
+        return results
+
+    def _create_lq_output(
+        self,
+        lq_to_create: Optional[Union[str, List[str]]] = None,
+        **kwargs,
+    ) -> Dict[str, str]:
+        if lq_to_create:
+            validate_inputs(
+                lq_to_create,
+                self.valid_lq,
+                "lq_to_create",
+            )
+        results = {}
+        for lq in self.lq_dict.keys():
+            if lq_to_create and lq not in lq_to_create:
+                continue
+            save_fn = make_path(self.main.outpaths, "lq", f"{lq}", ".shp")
+            results[lq] = save_fn
+        return results
+
+    @pipeline_step(
+        output=lambda self, **kw: self._create_lq_output(**kw),
+        deps=["create_ls"],
+    )
     def create_lq(
         self,
-        shapes_to_create: Optional[List[str]] = None,
-        save: bool = True,
-        plotter: bool = True,
-        silent: bool = False,
-        overwrite: bool = False,
-        overwrite_all: bool = False,
-    ) -> None:
-        if shapes_to_create and not set(shapes_to_create).issubset(self.valid_lq):
-            invalid_shapes = [
-                shape for shape in shapes_to_create if shape not in self.valid_lq
-            ]
-            raise ValueError(
-                f"Invalid shape(s): {', '.join(invalid_shapes)}. Valid shapes are: {', '.join(self.valid_lq)}."
+        lq_to_create: Optional[Union[str, List[str]]] = None,
+        save: bool = False,
+        plotter: bool = False,
+    ) -> Dict[str, str]:
+        if lq_to_create:
+            validate_inputs(
+                lq_to_create,
+                self.valid_lq,
+                "lq_to_create",
             )
-
+        results = {}
+        # restructure lq_dict to have lq as top-level keys and shape paths as values
         for lq, ls_dict in self.lq_dict.items():
-            # If `shapes_to_create` is None, process all shapes
-            # Otherwise, process only the shapes in `shapes_to_create`
-            if shapes_to_create and lq not in shapes_to_create:
+            if lq_to_create and lq not in lq_to_create:
                 continue
-            save_fn = f"{self.main.outpaths['lq']}{lq}.shp"
-            title = f"{lq} in {self.main.region}"
-            if not overwrite_check(
-                save_fn,
-                silent,
-                overwrite,
-                overwrite_all,
-            ):
-                shp = gpd.read_file(save_fn)
-                if plotter:
-                    quick_plot("shape", shp, title)
+            for ls in ls_dict.keys():
+                self.lq_dict[lq][ls] = f"{self.main.outpaths['ls']}{ls}.shp"  # type: ignore
+        for lq, ls_dict in self.lq_dict.items():
+            # If `lq_to_create` is None, process all shapes
+            # Otherwise, process only the shapes in `lq_to_create`
+            if lq_to_create and lq not in lq_to_create:
                 continue
 
-            print(f"Creating file {save_fn.split('/')[-1]}...")
-            start_time = time.perf_counter()
-            shp = gpd.pd.concat(
-                [
-                    gpd.read_file(filepath).to_crs(self.main.crs)
-                    for shape_dict in ls_dict.values()
-                    for filepath in shape_dict.values()
-                ]
-            )
-            shp = gpd.GeoDataFrame(
-                shp, geometry="geometry", crs=self.main.crs
-            )  # Ensure GeoDataFrame
-            shp = shp.drop(columns=["Shape_Area", "Shape_Leng"])
+            files = [fp for fp in ls_dict.values()]
+            if not files:
+                # nothing to concat for this lq
+                continue
+            sample = files[:5]
+            print(f"🛠️ [create_lq]: '{lq}' -> {len(files)} files, sample: {sample}")
+
+            frames = []
+            for fp in files:
+                if not fp or not os.path.exists(fp):  # type: ignore
+                    print(f"🛠️ [create_lq]: skipping missing path: {fp}")
+                    continue
+                try:
+                    g = gpd.read_file(fp).to_crs(self.main.crs)  # type: ignore
+                except Exception as e:
+                    print(f"🛠️ [create_lq]: failed to read '{fp}': {e}")
+                    continue
+                frames.append(g)
+
+            if not frames:
+                print(f"🛠️ [create_lq]: no valid frames for '{lq}', skipping")
+                continue
+
+            shp = pd.concat(frames, ignore_index=True)
+            shp = gpd.GeoDataFrame(shp, geometry="geometry", crs=self.main.crs)
+            shp = shp.drop(columns=["Shape_Area", "Shape_Leng"], errors="ignore")
+
+            title = f"{lq} in {self.main.region}"
             if plotter:
                 quick_plot("shape", shp, title)
+            save_fn = make_path(self.main.outpaths, "lq", f"{lq}", ".shp")
             if save:
-                check_existing_directory(self.main.outpaths["lq"])
                 shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
-            print(
-                f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
-            )
+            results[lq] = save_fn
 
+        return results
+
+    @pipeline_step(
+        output="{full_path}LQ.shp",
+        deps=["create_lq"],
+    )
     def create_full_lq(
         self,
-        save: bool = True,
-        plotter: bool = True,
-        silent: bool = False,
-        overwrite: bool = False,
-        overwrite_all: bool = False,
-    ) -> gpd.GeoDataFrame:
-        save_fn = f"{self.main.outpaths['full']}LQ.shp"
-        title = f"LQ for {self.main.region}"
-        if not overwrite_check(save_fn, silent, overwrite, overwrite_all):
-            shp = gpd.read_file(save_fn)
-            if plotter:
-                quick_plot("shape", shp, title)
-            return shp
-
-        print(f"Creating file {save_fn.split('/')[-1]}...")
-        start_time = time.perf_counter()
-        shp = gpd.pd.concat(
-            [
-                gpd.read_file(filepath).to_crs(self.main.crs)
-                for ls_dict in self.lq_dict.values()
-                for shape_dict in ls_dict.values()
-                for filepath in shape_dict.values()
-                if "EXC" not in filepath
-            ]
+        save: bool = False,
+        plotter: bool = False,
+    ) -> str:
+        save_fn = make_path(
+            self.main.outpaths,
+            "full",
+            "LQ",
+            ".shp",
         )
+        for lq in self.lq_dict.keys():
+            self.lq_dict[lq] = f"{self.main.outpaths['lq']}{lq}.shp"  # type: ignore
+
+        files = [fp for fp in self.lq_dict.values() if "EXC" not in fp]
+        if not files:
+            # nothing to concat
+            raise ValueError("🛠️ [create_full_lq]: No files found to concatenate")
+        sample = files[:5]
+        print(f"🛠️ [create_full_lq]: 'FULL_LQ' -> {len(files)} files, sample: {sample}")
+        frames = []
+        for fp in files:
+            try:
+                g = gpd.read_file(fp).to_crs(self.main.crs)  # type: ignore
+            except Exception as e:
+                print(f"🛠️ [create_full_lq]: failed to read '{fp}': {e}")
+            frames.append(g)
+
+        if not frames:
+            raise ValueError("🛠️ [create_full_lq]: No valid frames found")
+
+        shp = pd.concat(frames, ignore_index=True)
         shp = gpd.GeoDataFrame(
             shp, geometry="geometry", crs=self.main.crs
         )  # Ensure GeoDataFrame
-        shp = shp.drop(columns=["Shape_Area", "Shape_Leng"])
+        shp = shp.drop(columns=["Shape_Area", "Shape_Leng"], errors="ignore")
+        title = f"LQ for {self.main.region}"
         if plotter:
             quick_plot("shape", shp, title)
         if save:
-            check_existing_directory(self.main.outpaths["full"])
             shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
-        print(
-            f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
-        )
-        return shp
 
-    def create_all(
-        self,
-        save: bool = True,
-        plotter: bool = False,
-        silent: bool = True,
-        overwrite: bool = False,
-        overwrite_all: bool = False,
-    ) -> None:
-        start_time = time.perf_counter()
-        self.create_ls(
-            shapes_to_create=None,
-            save=save,
-            plotter=plotter,
-            silent=silent,
-            overwrite=overwrite,
-            overwrite_all=overwrite_all,
-        )
-        self.create_lq(
-            shapes_to_create=None,
-            save=save,
-            plotter=plotter,
-            silent=silent,
-            overwrite=overwrite,
-            overwrite_all=overwrite_all,
-        )
-        self.create_full_lq(
-            save=save,
-            plotter=plotter,
-            silent=silent,
-            overwrite=overwrite,
-            overwrite_all=overwrite_all,
-        )
-        end_time = time.perf_counter()
-        print(f"{self.main.short} completed in: {end_time - start_time:0.2f}s")
+        return save_fn

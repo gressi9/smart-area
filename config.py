@@ -4,11 +4,13 @@ from typing import Dict, List
 
 energy: List[str] = ["wind", "pv"]
 
+scenarios: List[str] = ["nature"]
+
 # Ingolstadt
 
 filepaths_ingo: Dict[str, str] = {
     "lq_table": "X:/SmartArea/Tabellen/LQ_ingo.xlsx",
-    "shapes": "X:/SmartArea/Shapes/lauspree/*.shp",
+    "shapes": "X:/SmartArea/Shapes/ingo/*.shp",
     "csv": "X:/SmartArea/Tabellen/ingo_complete.csv",
     "aoi": "X:/SmartArea/python/gis_source/ingo/aoi.shp",
     "aoi_county": "X:/SmartArea/python/gis_source/ingo/aoi_county.shp",

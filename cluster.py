@@ -1,4 +1,4 @@
-# clusters.py
+# cluster.py
 
 import string
 import numpy as np
@@ -13,14 +13,15 @@ from sklearn.impute import KNNImputer
 from collections import Counter
 from textwrap import wrap
 
-from typing import Any, TYPE_CHECKING, Set, List, Dict
+from typing import Any, TYPE_CHECKING, List, Dict
 
 if TYPE_CHECKING:
     from main import Main
 
 # import custom utility functions
 from utils import (
-    check_existing_directory,
+    validate_inputs,
+    make_path,
 )
 
 # import custom data and variables
@@ -40,7 +41,7 @@ from surveydata_dicts import (
 from translations import translations
 
 
-class Clusters:
+class Cluster:
     def __init__(self, main: "Main"):
         self.main = main
 
@@ -48,7 +49,7 @@ class Clusters:
     def valid_clusters(self):
         return np.unique(self.clustering()).tolist()
 
-    valid_linkage_methods: Set[str] = {
+    valid_linkage_methods: List[str] = [
         "single",
         "complete",
         "average",
@@ -56,13 +57,13 @@ class Clusters:
         "median",
         "ward",
         "weighted",
-    }
+    ]
 
     def fill_missing_values(
         self,
         slice_name: str = "landscapes",
     ) -> np.ndarray:
-        df_sliced = self.main.data_analysis.slice_data(slice_name)
+        df_sliced = self.main.data.slice_data(slice_name)
 
         # only use numeric columns in input df
         X = df_sliced._get_numeric_data()
@@ -91,12 +92,12 @@ class Clusters:
         slice_name: str = "landscapes",
         linkage: str = "ward",
     ) -> None:
+        validate_inputs(
+            linkage,
+            self.valid_linkage_methods,
+            "linkage",
+        )
         X = self.fill_missing_values(slice_name)
-
-        if linkage not in self.valid_linkage_methods:
-            raise ValueError(
-                f"Invalid value for linkage: {linkage}.\n\n Expected one of {self.valid_linkage_methods}"
-            )
 
         # plot dendrogram for best number of clusters
         fig, ax = plt.subplots(figsize=(6, 4))
@@ -119,12 +120,12 @@ class Clusters:
         threshold: int = 600,
         printer: bool = False,
     ) -> List[int]:
+        validate_inputs(
+            linkage,
+            self.valid_linkage_methods,
+            "linkage",
+        )
         X = self.fill_missing_values(slice_name)
-
-        if linkage not in self.valid_linkage_methods:
-            raise ValueError(
-                f"Invalid value for linkage: {linkage}.\n\n Expected one of {self.valid_linkage_methods}"
-            )
 
         # fit model with best number of k from dendrogram
         cluster = AgglomerativeClustering(
@@ -154,8 +155,13 @@ class Clusters:
         linkage: str = "ward",
         printer: bool = False,
     ) -> pd.DataFrame:
+        validate_inputs(
+            linkage,
+            self.valid_linkage_methods,
+            "linkage",
+        )
         cluster_labels = self.clustering(slice_name, linkage)
-        df_sliced_cluster = self.main.data_analysis.slice_data(slice_name)
+        df_sliced_cluster = self.main.data.slice_data(slice_name)
         df_sliced_cluster = df_sliced_cluster.set_index(
             pd.Index(cluster_labels, name="cluster"), append=True
         )
@@ -218,6 +224,11 @@ class Clusters:
         linkage: str = "ward",
         printer: bool = False,
     ) -> Dict[str, List[Any]]:
+        validate_inputs(
+            linkage,
+            self.valid_linkage_methods,
+            "linkage",
+        )
         df_sliced_cluster = self.assign_clustering_to_df(slice_name, linkage)
         grouped_cluster = df_sliced_cluster.groupby(level=1)
         cluster_id_dict = {
@@ -236,6 +247,11 @@ class Clusters:
         linkage: str = "ward",
         printer: bool = False,
     ) -> dict[str, dict[int, float]]:
+        validate_inputs(
+            linkage,
+            self.valid_linkage_methods,
+            "linkage",
+        )
         df_sliced_cluster = self.assign_clustering_to_df(slice_name, linkage)
         n_clusters = df_sliced_cluster.index.get_level_values(1).unique().tolist()
 
@@ -292,13 +308,18 @@ class Clusters:
         linkage: str = "ward",
         printer: bool = False,
     ) -> None:
+        validate_inputs(
+            column,
+            self.main.data.valid_columns,
+            "column",
+        )
+        validate_inputs(
+            linkage,
+            self.valid_linkage_methods,
+            "linkage",
+        )
         df_sliced_cluster = self.assign_clustering_to_df(slice_name, linkage)
         n_clusters = df_sliced_cluster.index.get_level_values(1).unique().tolist()
-
-        if column not in self.main.data_analysis.valid_columns:
-            raise ValueError(
-                f"Invalid value for 'column': {column}.\n\nExpected one of {self.main.data_analysis.valid_columns}"
-            )
 
         for cluster_id in n_clusters:
             cluster_df = df_sliced_cluster.xs(
@@ -326,6 +347,11 @@ class Clusters:
         language: str = "en",
         save: bool = False,
     ) -> None:
+        validate_inputs(
+            language,
+            list(translations.keys()),
+            "language",
+        )
         label_set = "cluster_plot"
         self.cluster_means()
         other_region.clusters.cluster_means()
@@ -526,9 +552,13 @@ class Clusters:
 
         plt.tight_layout()
 
-        save_fn = f"X:/SmartArea/python/plots/charts/cluster/cluster_{language}.png"
+        save_fn = make_path(
+            self.main.outpaths,
+            "charts",
+            f"cluster/cluster_{language}",
+            "png",
+        )
 
         if save:
-            check_existing_directory(save_fn)
             plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
         plt.show()

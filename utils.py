@@ -3,10 +3,9 @@
 import os
 import sys
 import time
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, List, Optional, Sequence, Tuple, Union
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
-import pandas as pd
 import geopandas as gpd
 import numpy as np
 import rasterio as rio
@@ -39,120 +38,86 @@ def convert_string_to_list(
 
 
 def validate_inputs(
-    input_value: Union[str, List[str]],
-    valid_options: List[str],
+    input_value: Union[str, List[str], None],
+    valid_options: Sequence[Any],
     input_name: str,
 ) -> None:
+    """
+    Validate that input_value (string or list) contains only items in valid_options.
+    - If input_value is None and None is allowed in valid_options, it's accepted.
+    - Error messages safely stringify valid_options so None won't break join().
+    """
+    # None handling: accept if None explicitly allowed, otherwise nothing to validate
+    if input_value is None:
+        if any(v is None for v in valid_options):
+            return
+        return
+
     input_list = convert_string_to_list(
         input_value
-    )  # Convert input_value to list if needed
+    )  # converts str->list, leaves list as-is
+
+    # create a set of stringified valid options for robust comparison and a separate check for literal None
+    valid_strs = {str(v) for v in valid_options if v is not None}
+
     for item in input_list:
-        if item not in valid_options:
+        # allow literal None only if present in valid_options (rare since convert_string_to_list won't produce None)
+        if item is None and any(v is None for v in valid_options):
+            continue
+        if str(item) not in valid_strs:
             raise ValueError(
-                f"Invalid {input_name} '{item}'. Valid options are: {valid_options}"
+                f"Invalid {input_name} '{item}'. Valid options are: {', '.join(map(str, valid_options))}"
             )
+
+
+def make_path(
+    paths_dict: dict,
+    key: str,
+    name: str,
+    suffix: str,
+) -> str:
+    """
+    Construct, validate, and normalize an output path.
+
+    Args:
+        paths_dict: Dict containing base paths (e.g. main.outpaths)
+        key: Key in paths_dict (e.g. "restriction" or "plots")
+        name: Subpath or filename (can include folders, e.g. "shapes/myfile")
+        suffix: File suffix (e.g. ".shp", ".tif"). Suffix will be normalized to start with a dot.
+
+    Returns:
+        str: Normalized absolute path
+    """
+    # validation
+    if not isinstance(paths_dict, dict):
+        raise TypeError("paths_dict must be a dictionary.")
+    if key not in paths_dict:
+        raise KeyError(f"Key '{key}' not found in paths_dict.")
+    if not isinstance(name, str) or not isinstance(suffix, str):
+        raise TypeError("Both 'name' and 'suffix' must be strings.")
+    # normalize suffix
+    if suffix and not suffix.startswith("."):
+        suffix = "." + suffix
+
+    # build and normalize path
+    base_path = paths_dict[key]
+    full_path = os.path.join(base_path, name + suffix)
+
+    # normalize and resolve redundant separators, etc.
+    full_path = os.path.normpath(full_path)
+    full_path = os.path.abspath(full_path)
+
+    # create  dirs
+    if not os.path.exists(os.path.dirname(full_path)):
+        os.makedirs(os.path.dirname(full_path), exist_ok=True)
+
+    return full_path
 
 
 def check_existing_directory(filepath: str) -> None:
     directory = os.path.dirname(filepath)
     if not os.path.exists(directory):
         os.makedirs(directory)
-
-
-def overwrite_check(
-    filepath: str, silent: bool, overwrite: bool, overwrite_all: bool
-) -> bool:
-    if not overwrite and not overwrite_all and os.path.isfile(filepath):
-        if silent:
-            print(f"Loading existing file {filepath.split('/')[-1]}...")
-            return False
-        print(f"File {filepath.split('/')[-1]} already exists")
-        try:
-            # Attempt to get valid user input
-            user_input = input(
-                f"Do you want to overwrite the existing file {filepath.split('/')[-1]}? [y/n]"
-            ).lower()
-            # If user presses ESC or doesn't provide input, it will be an empty string
-            if user_input == "":
-                print("\nOperation aborted by user.")
-                sys.exit()  # Exits the program
-            if user_input == "n":
-                print(f"Loading existing file {filepath.split('/')[-1]}...")
-                return False
-            elif user_input == "y":
-                print(f"Creating file {filepath.split('/')[-1]}...")
-                return True
-            else:
-                # If input is invalid
-                print("Invalid input. Please enter 'y' or 'n'.")
-                sys.exit()
-        except KeyboardInterrupt:
-            # Handle the case when the user presses ESC or interrupts input
-            print("\nOperation aborted by user.")
-            sys.exit()  # Exits the program
-        except EOFError:
-            # Handle the case of an empty input (in case ESC or similar key is pressed)
-            print("\nOperation aborted by user.")
-            sys.exit()  # Exits the program
-    return True
-
-
-def check_substring_list(
-    to_check: List[str],  # A list of strings representing the codes to check
-    check_against: List[
-        str
-    ],  # A list of strings representing the paths to check against
-    verbose: bool = True,  # A boolean flag to enable verbose output, default is True
-) -> Tuple[
-    bool, List[str]
-]:  # The function returns a tuple containing a boolean and a list of strings. The boolean indicates if all codes are present exactly once, and the list contains any missing codes.
-
-    # handle empty codes list
-    if not to_check:
-        if verbose:
-            print("List check: Warning: 'codes' list is empty. Nothing to check.")
-        return True, []
-    # handle empty paths list
-    if not check_against:
-        if verbose:
-            print(
-                "List check: Warning: 'paths' list is empty. All codes are considered missing. Creating needed files..."
-            )
-        return False, to_check
-
-    # Track occurrences of each code in check_against
-    occurrences = {
-        code: [path for path in check_against if code in path] for code in to_check
-    }
-
-    # Find missing codes (no occurrences)
-    missing_codes = [code for code, files in occurrences.items() if not files]
-
-    # Find duplicate paths (codes with more than one occurrence)
-    duplicate_paths = [files for files in occurrences.values() if len(files) > 1]
-
-    # Exit early if duplicates exist
-    if duplicate_paths:
-        if verbose:
-            print(
-                f"List check: Error: Duplicate paths detected: {duplicate_paths}.\nExiting."
-            )
-            sys.exit()
-
-    # Check if there are missing codes
-    if missing_codes:
-        if verbose:
-            print(
-                f"List check: Warning: Missing codes: {missing_codes}. Creating needed files..."
-            )
-        return False, missing_codes
-
-    # If no duplicates and no missing codes, all are exactly once
-    if verbose:
-        print(
-            f"List check: All elements of 'codes' are present exactly once in 'paths'. Continuing..."
-        )
-    return True, []
 
 
 def create_raster(

@@ -1,5 +1,6 @@
 # main.py
 
+import inspect
 from typing import Dict
 
 # custom data imports
@@ -11,14 +12,17 @@ from config import (
     energy,
 )
 
+# pipeline import
+from pipeline import Pipeline
+
 # custom class imports
-from negotiation_utils import NegotiationUtils
-from statistics_utils import StatisticsUtils
-from clusters import Clusters
-from rasters_survey import RastersSurvey
+from negotiation import Negotiation
+from stats import Statistics
+from cluster import Cluster
+from raster import Raster
 from plotting import Plotting
-from restrictions_utils import RestrictionsUtils
-from data_analysis import DataAnalysis
+from restrictions import Restrictions
+from data import Data
 from landscape_services import LandscapeServices
 
 
@@ -41,14 +45,63 @@ class Main:
         self.outpaths = outpaths  # Output filepaths for the region
 
         # custom class functions
-        self.negotiation_utils = NegotiationUtils(self)
-        self.statistics_utils = StatisticsUtils(self)
-        self.clusters = Clusters(self)
-        self.rasters_survey = RastersSurvey(self)
-        self.plotting = Plotting(self)
-        self.restrictions = RestrictionsUtils(self)
-        self.data_analysis = DataAnalysis(self)
-        self.landscape_services = LandscapeServices(self)
+        self.neg = Negotiation(self)
+        self.stats = Statistics(self)
+        self.cluster = Cluster(self)
+        self.raster = Raster(self)
+        self.plot = Plotting(self)
+        self.res = Restrictions(self)
+        self.data = Data(self)
+        self.ls = LandscapeServices(self)
+
+        # include all attributes from Main in pipeline kwargs for resolving placeholders from main.py
+        defaults = {
+            "region": self.region,
+            "short": self.short,
+            "crs": self.crs,
+            "crs_name": self.crs_name,
+        }
+        # flatten outpaths entries like "restriction"
+        defaults.update({f"{k}_path": v for k, v in self.outpaths.items()})
+        defaults.update({f"{k}_path": v for k, v in self.filepaths.items()})
+        self.pipeline = Pipeline(default_kwargs=defaults)
+
+        self.register_pipeline_steps()
+
+    def register_pipeline_steps(self):
+        """Automatically finds and registers decorated pipeline methods."""
+        for module_name, module in inspect.getmembers(self):
+            # Skip non-objects or built-in attributes
+            if module_name.startswith("__"):
+                continue
+
+            # Check if the object has at least one @pipeline_step method
+            pipeline_methods = [
+                (attr_name, getattr(module, attr_name))
+                for attr_name in dir(module)
+                if getattr(getattr(module, attr_name), "_is_pipeline_step", False)
+            ]
+
+            if not pipeline_methods:
+                continue  # Skip if module has no pipeline steps
+
+            # Register each step
+            for attr_name, method in pipeline_methods:
+                step_name = f"{module_name}.{attr_name}"
+                output = method._pipeline_output
+                deps = method._pipeline_deps
+                resolved_deps = []
+                for d in deps:
+                    dep_name = d["name"]
+
+                    # ✅ Only prefix if dependency is local (no dot)
+                    if "." not in dep_name:
+                        dep_name = f"{module_name}.{dep_name}"
+
+                    resolved_deps.append({"name": dep_name, "args": d.get("args")})
+                self.pipeline.add_step(
+                    step_name, method, output=output, deps=resolved_deps
+                )
 
     ### CLASS VARIABLES ###
     energy = energy
@@ -72,86 +125,30 @@ lauspree = Main(
     outpaths=outpaths_lauspree,
 )
 
-# lauspree.statistics_utils.boxplot_landscapes(
-#     region_to_compare=ingo,
+# print(ingo.pipeline.steps.keys())
+
+# ingo.pipeline.summary()
+
+# ingo.pipeline.dep_tree()
+
+# lauspree.pipeline.run(
+#     "raster.raster_mean_subset_by_id",
+#     data="columns",
+#     column="field",
 #     energy="pv",
-#     save=False,
-#     language="en",
-#     correction_method="fdr_bh",
-#     plot_type="grouped",
-# )
-
-# lauspree.plotting.plot_energy_comparison(
-#     input_data="shape",
-#     restriction="merged",
-#     level="full",
-#     region_title=False,
-#     save=False,
-#     language="de",
-# )
-
-# lauspree.plotting.plot("raster", "wind", language="de", save=True)
-# ingo.plotting.plot(
-#     "shape", "pv", restriction="res", level="overlay", language="de", save=True
-# )
-# ingo.plotting.plot(
-#     "shape", "pv", restriction="exc", level="overlay", language="de", save=True
-# )
-# ingo.plotting.plot(
-#     "shape", "pv", restriction="merged", level="full", language="de", save=True
-# )
-
-
-# ingo.get_area_codes_restriction(scenario="nature", printer=True)
-
-# ingo.select_restrictions_shape(
-#     energy="pv",
-#     scenario="nature",
-#     restrictions=["exc", "res", "free"],
+#     # group="id",
+#     # ls_to_create="WAT",
+#     # data="columns",
+#     # column="category",
 #     save=True,
-#     plotter=True,
-#     silent=False,
 #     overwrite=True,
-#     overwrite_all=False,
 # )
 
-# ingo.dissolve_shp(
-#     energy="pv",
-#     scenario="nature",
-#     restrictions=["exc", "res", "free"],
-#     save=True,
-#     plotter=True,
-#     silent=False,
-#     overwrite=True,
-#     overwrite_all=False,
-# )
+lauspree.raster.raster_mean_subset_by_id(
+    data="columns",
+    column="category",
+    energy="pv",
+    save=True,
+)
 
-# ingo.overlay_shapes_restriction(
-#     energy="pv",
-#     scenario="nature",
-#     restrictions=["exc", "res", "free"],
-#     save=True,
-#     plotter=True,
-#     silent=False,
-#     overwrite=True,
-#     overwrite_all=False,
-# )
-
-# ingo.merge_full_restriction_map(
-#     energy="pv",
-#     scenario="nature",
-#     save=True,
-#     plotter=True,
-#     silent=False,
-#     overwrite=True,
-#     overwrite_all=False,
-# )
-# ingo.create_pv_centroids(
-#     scenario="nature",
-#     save=True,
-#     plotter=True,
-# )
-
-ingo.data_analysis.subset_id(column="field", printer=True)
-
-ingo.data_analysis.samplesize
+# lauspree.plot.plot("raster", "wind", comparison=True)

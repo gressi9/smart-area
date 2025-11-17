@@ -1,4 +1,4 @@
-# data_analysis.py
+# data.py
 
 from typing import Any, Dict, List, TYPE_CHECKING, Optional, Tuple, Union
 
@@ -16,10 +16,11 @@ from utils import (
 )
 
 # import custom data and variables
+import surveydata_dicts as sd
 from surveydata_dicts import attributes_dict, slices, gis_dict
 
 
-class DataAnalysis:
+class Data:
     def __init__(self, main: "Main"):
         self.main = main
         self.df_survey = self.read_csv()
@@ -124,6 +125,12 @@ class DataAnalysis:
         drop_na: bool = False,
     ) -> pd.DataFrame:
         """Melts the data for the specified slice name."""
+        validate_inputs(
+            slice_name,
+            list(slices.keys()),
+            "slice_name",
+        )
+
         df_survey_sliced = self.slice_data(slice_name)
         df_melted = pd.melt(
             df_survey_sliced.reset_index(),
@@ -137,7 +144,7 @@ class DataAnalysis:
             np.where(df_melted[slice_name].str.contains("PV"), "pv", ""),
         )
         df_melted[slice_name] = df_melted[slice_name].map(
-            getattr(self, slice_name + "_dict")
+            getattr(sd, slice_name + "_dict")
         )
         if printer:
             print(
@@ -152,6 +159,12 @@ class DataAnalysis:
         self,
         type: str,
     ) -> Union[pd.DataFrame, pd.Series]:
+        """Returns cleaned data for landscapes in either wide or long format."""
+        validate_inputs(
+            type,
+            ["wide", "long"],
+            "type",
+        )
         if type == "wide":
             return self.slice_data("landscapes").drop(
                 columns=[k for k in list(attributes_dict.values()) if "ID" not in k]
@@ -205,11 +218,17 @@ class DataAnalysis:
             self.valid_columns,
             "column",
         )
-        valid_subset_values = self.df_survey[column].unique()
-        if subset_value not in valid_subset_values:
-            raise ValueError(
-                f"Invalid value for subset_value: {subset_value}.\n\nExpected one of {valid_subset_values}"
-            )
+        valid_subset_values = self.df_survey[column].unique().tolist()
+        validate_inputs(
+            subset_value,
+            valid_subset_values,
+            "subset_value",
+        )
+        validate_inputs(
+            slice_name,
+            list(slices.keys()),
+            "slice_name",
+        )
 
         df_melted = self.melt_data(slice_name)
         df_subset = df_melted[df_melted[column] == subset_value]
@@ -231,10 +250,11 @@ class DataAnalysis:
         save: bool = False,
     ) -> Optional[pd.DataFrame]:
         """Returns the mean value per landscape and energy grouped by the specified column."""
-        if group_by not in ["field", "category"]:
-            raise ValueError(
-                f"Invalid value for group_by: {group_by}.\n\nExpected 'field' or 'category'"
-            )
+        validate_inputs(
+            group_by,
+            ["field", "category"],
+            "group_by",
+        )
 
         df = self.melt_data("landscapes")
         # Group by the specified column, landscape, and energy, then calculate the mean

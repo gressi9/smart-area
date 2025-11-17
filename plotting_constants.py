@@ -52,6 +52,9 @@ fontsizes_map: Dict[str, int] = {
     "city_labels": 16,
 }
 
+valid_levels = ["base", "dissolved", "overlay", "full"]
+valid_restrictions_plotting = ["exc", "res", "free", "merged"]
+
 
 # colormap creation function
 def colormap_agreement(
