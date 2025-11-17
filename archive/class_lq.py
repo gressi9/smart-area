@@ -179,7 +179,7 @@ class LQ(Translate):
                 if not self.overwrite_check(save_fn, silent, overwrite):
                     shp = gpd.read_file(save_fn)
                     if plotter:
-                        self.quick_plot(shp, title)
+                        self.quick_plot("shape", shp, title)
                     continue
                 
                 print(f"Creating file {save_fn.split('/')[-1]}...")
@@ -188,8 +188,9 @@ class LQ(Translate):
                     [gpd.read_file(filepath).to_crs(self.crs)
                     for filepath in shape_dict.values()]
                     )
+                shp = shp.drop(columns=["Shape_Area", "Shape_Leng"])
                 if plotter:
-                    self.quick_plot_shape(shp, title)
+                    self.quick_plot("shape", shp, title)
                 if save:
                     self.check_existing_directory(self.outpaths['ls'])
                     shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
@@ -210,7 +211,7 @@ class LQ(Translate):
             if not self.overwrite_check(save_fn, silent, overwrite):
                 shp = gpd.read_file(save_fn)
                 if plotter:
-                    self.quick_plot_shape(shp, title)
+                    self.quick_plot("shape", shp, title)
                 continue
             
             print(f"Creating file {save_fn.split('/')[-1]}...")
@@ -220,8 +221,9 @@ class LQ(Translate):
                      for shape_dict in ls_dict.values() 
                      for filepath in shape_dict.values()]
                     )
+            shp = shp.drop(columns=["Shape_Area", "Shape_Leng"])
             if plotter:
-                self.quick_plot_shape(shp, title)            
+                self.quick_plot("shape", shp, title)            
             if save:
                 self.check_existing_directory(self.outpaths['lq'])
                 shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
@@ -233,7 +235,7 @@ class LQ(Translate):
         if not self.overwrite_check(save_fn, silent, overwrite):
             shp = gpd.read_file(save_fn)
             if plotter:
-                self.quick_plot(shp, title)
+                self.quick_plot("shape", shp, title)
             return shp
         
         print(f"Creating file {save_fn.split('/')[-1]}...")
@@ -243,8 +245,9 @@ class LQ(Translate):
                             for shape_dict in ls_dict.values() 
                             for filepath in shape_dict.values() 
                             if 'EXC' not in filepath])
+        shp = shp.drop(columns=["Shape_Area", "Shape_Leng"])
         if plotter:
-            self.quick_plot(shp, title)
+            self.quick_plot("shape", shp, title)
         if save:
             self.check_existing_directory(self.outpaths['full'])
             shp.to_file(save_fn, driver='ESRI Shapefile', mode='w')
