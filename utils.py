@@ -11,6 +11,7 @@ import numpy as np
 import rasterio as rio
 from rasterio import features, transform
 from rasterio.plot import show
+import keyboard
 
 
 def print_save_message(
@@ -231,3 +232,114 @@ def format_p(p):
             return f"{p_value:.3f}".lstrip("0")
     except (ValueError, TypeError):
         return str(p)
+
+    ################################################################Toni
+
+
+def ask(question: str, valid_list: List[str], v_name: str, silent: bool = False):
+    # Check that list elements in valid_list are either str or int and change int to str for answer to work
+    for e in valid_list:
+        if not isinstance(e, str) or isinstance(e, int):
+            raise TypeError(f"List elements of valid_list have to be str or int.")
+    valid_list = [str(e) for e in valid_list]
+
+    a = input(f"{question}. Valid input: {valid_list}")
+
+    if keyboard.is_pressed("esc"):
+        print(f"\nOperation aborted by user.")
+        sys.exit()
+
+    if a in valid_list:
+        if not silent:
+            print(f"{a} was chosen.")
+        return a
+    else:
+        print(
+            f"Invalid Input: The variable {v_name} has to be one of {valid_list}, not {a}."
+        )
+        sys.exit()
+
+
+def check_input(
+    input_list: List[Any],
+    name: str,
+    input_v: Any = None,
+    question: str = None,
+    ask_again: bool = False,
+    include_all: bool = True,
+    silent: bool = False,
+    none_ok: bool = False,
+    convert_to_str: bool = False,
+):
+    # If input_variable is None, ask user to choose one from input_list
+    # If ask_again is True (and silent is False), ask user again after input (does not work, if silent is True)
+    # If 'all' is in input_list and chosen, return all elements of input_list
+    # If input_v is 'all' or contains 'all', return all elements of input_list
+    answer = []
+    valid_list = [str(e) for e in input_list]
+
+    if not question:
+        question = f"Which {name} do you want to choose?"
+
+    if include_all:
+        if "all" not in input_list:
+            valid_list = [*valid_list, "all"]
+
+    if not input_v and not none_ok:
+        while True:
+            a = ask(
+                question=question, valid_list=valid_list, v_name=name, silent=silent
+            )
+
+            if a == "all":
+                answer = input_list
+                break
+            else:
+                answer.append(a)
+
+            if ask_again == True:
+                a = ask(
+                    question=f"Do you want to choose another option for {name}?",
+                    valid_list=["y", "n"],
+                    v_name="ask_again",
+                    silent=True,
+                )
+                if a == "n":
+                    break
+            else:
+                break
+        if convert_to_str:
+            answer = convert_list_to_str(answer)
+        return answer
+
+    # If input_variable has a value, check, if the value is valid (in the input_list)
+    else:
+        if input_v is None:
+            print(f"{name} is None.")
+            return input_v
+
+        if type(input_v) != list:
+            input_v = [input_v]
+
+        for i in input_v:
+            if i not in valid_list:
+                print(
+                    f"Invalid input: {i} is not a valid input for {name}. Input has to be one or more of: {valid_list}."
+                )
+                sys.exit()
+            if "all" in input_v:
+                input_v = input_list
+        if convert_to_str:
+            input_v = convert_list_to_str(input_v)
+        return input_v
+
+
+def convert_list_to_str(input_list: list[any]) -> str:
+    if not input_list:
+        raise ValueError("Cannot convert an empty list to string.")
+    if len(input_list) == 1:
+        return str(input_list[0])
+    else:
+        raise ValueError(
+            f"Cannot convert input to string because its length is greater than 1."
+        )
