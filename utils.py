@@ -343,3 +343,13 @@ def convert_list_to_str(input_list: list[any]) -> str:
         raise ValueError(
             f"Cannot convert input to string because its length is greater than 1."
         )
+
+
+def check_existing_directory(self, filepath: str) -> None:
+    directory = os.path.dirname(filepath)
+    if not os.path.exists(directory):
+        try:
+            os.makedirs(directory)
+        except OSError as e:
+            print(f"Error creating directory {directory}: {e}")
+            sys.exit(1)

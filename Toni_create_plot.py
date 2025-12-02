@@ -12,7 +12,7 @@ import matplotlib.image as img
 import textwrap
 import math
 from pathlib import Path
-from utils import check_input
+from utils import check_input, check_existing_directory
 from plotting_constants import fp_north_arrow, fp_shape_ger, dpi, fontsizes_lq_plots
 from translations import translate, translations
 
@@ -746,7 +746,7 @@ class Plotting:
         self.ax.set_title(title, loc="center", size=fontsizes_lq_plots["title"], pad=30)
 
     def save_fig(self, save_fn):
-        self.main.check_existing_directory(save_fn)
+        check_existing_directory(save_fn)
         plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
 
     def plot(
