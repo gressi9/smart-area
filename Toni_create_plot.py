@@ -437,65 +437,6 @@ class Plotting:
 
         return major_list, minor_list
 
-    # def colorbar(
-    #     self, raster_type: Literal["suitability", "overlay_general", "overlay_res"]
-    # ) -> None:
-    #     norm = mpl.colors.Normalize(
-    #         vmin=self.minval, vmax=self.maxval
-    #     )  # set colorbar range from 0 to 100
-    #     label = self.main.translations[self.main.language]["map_raster"]["colorbar"][
-    #         raster_type
-    #     ]
-    #     borderpad = -3
-    #     pad = 10
-
-    #     self.cbax = inset_axes(
-    #         self.ax,
-    #         width="100%",
-    #         height="2.5%",
-    #         loc="lower center",
-    #         borderpad=borderpad,
-    #     )
-
-    #     self.cbar = self.fig.colorbar(
-    #         mpl.cm.ScalarMappable(norm=norm, cmap=self.main.cmap),
-    #         cax=self.cbax,
-    #         orientation="horizontal",
-    #         label=label,
-    #     )
-
-    # # Manually set the tick positions
-    # major_ticks, minor_ticks = self.tick_frequencies(
-    #     self.main.minval,
-    #     self.main.maxval,
-    #     (self.minval + (self.main.maxval - self.main.minval) / 2),
-    #     1,
-    # )
-    # self.cbar.set_ticks(major_ticks)
-    # self.cbar.set_ticks(minor_ticks, minor=True)
-
-    # self.cbax.tick_params(
-    #     which="major",
-    #     labelsize=self.main.fontsizes_lq_plots["colorbar_ticks"],
-    #     length=7,
-    #     width=1,
-    # )
-    # self.cbax.tick_params(
-    #     which="minor",
-    #     labelsize=8,
-    #     length=4,
-    #     width=1,
-    # )
-
-    # self.cbar.set_label(
-    #     label, fontsize=self.main.fontsizes_lq_plots["colorbar_label"], labelpad=pad
-    # )
-
-    # # Set the linewidth and color of the colorbar frame
-    # for spine in self.cbax.spines.values():
-    #     spine.set_linewidth(1)  # Set the desired linewidth here
-    #     spine.set_edgecolor("black")  # Set the desired edge color here
-
     def add_legend(
         self,
         form: Literal["raster", "shapefile"],
@@ -609,23 +550,6 @@ class Plotting:
                 )
                 self.fig.gca().add_artist(legend_aoi)
 
-    # def plot_raster(self, raster: np.ndarray):
-    #     if type(raster) != np.ndarray:
-    #         raster = np.array(raster.GetRasterBand(1).ReadAsArray())
-
-    #     self.maxval = np.nanmax(raster).astype(float)
-    #     self.minval = np.nanmin(raster).astype(float)
-
-    #     # plot the raster file as an image
-    #     self.ax.imshow(
-    #         raster,
-    #         # left, right, bottom, top
-    #         extent=[self.main.xmin, self.main.xmax, self.main.ymin, self.main.ymax],
-    #         cmap=self.main.cmap,
-    #         vmin=0,
-    #         vmax=self.maxval,
-    #     )  # apply colormap and range to raster
-
     def plot_shp(
         self,
         shp: gpd.GeoDataFrame,
@@ -659,31 +583,6 @@ class Plotting:
                         label=textwrap.fill(self.main.ls.ac_names_dict[ac], width=25),
                     )
                     self.handles.append(handle)
-
-        # if plot_type == "restriction":
-        #     shp_status = [*shp["status"]]
-        #     for r in shp_status:
-        #         if r == "excluded":
-        #             row_color = "red"
-        #             z_order = 1
-        #         if r == "restricted":
-        #             row_color = "yellow"
-        #             z_order = 2
-        #         if r == "potentially free":
-        #             row_color = "green"
-        #             z_order = 3
-
-        # row_shp = shp.loc[shp["status"] == r]
-        # row_shp.plot(color=row_color, ax=self.ax, lw=lw, zorder=z_order)
-        # handle = mpl.patches.Patch(
-        #     color=row_color,
-        #     lw=1,
-        #     fill=True,
-        #     label=textwrap.fill(
-        #         self.main.translate("map_restriction", r), width=25
-        #     ),
-        # )
-        # self.handles.append(handle)
 
     def set_title(
         self,
@@ -775,26 +674,6 @@ class Plotting:
 
         self.subplot()
 
-        # if form == "raster":
-        #     raster_to_plot = self.main.create_raster_instance.selection_overlay_raster(
-        #         overlay_type=plot_type,
-        #         restriction=restriction,
-        #         energy=energy,
-        #         # ac_list=AC,
-        #     )
-        #     print(type(raster_to_plot))
-        #     # plot raster as image
-        #     self.plot_raster(raster_to_plot)
-        #     # add colorbar
-        #     self.colorbar(plot_type)
-        #     # set title for plot
-        #     self.set_title(
-        #         form=form,
-        #         plot_type=plot_type,
-        #         energy=energy,
-        #         restriction=restriction,
-        #     )
-
         if form == "shapefile":
             if plot_type == "general":
                 self.plot_shp(shp=shp, plot_type=plot_type)
@@ -839,24 +718,6 @@ class Plotting:
 
         end_time = time.perf_counter()
         print(f"plot completed in {end_time - start_time:0.2f} seconds")
-
-    # def plot_naked(self, energy: str, save: bool = False):
-    #     self.read_raster(energy)
-    #     self.subplot()
-
-    #     # plot raster as image
-    #     self.plot_raster()
-
-    #     # plot excluded areas and aoi shapefile
-    #     self.plot_aoi()
-
-    #     # remove spines from map layout
-    #     self.ax.spines[:].set_visible(False)
-
-    #     # remove ticks and labels of map
-    #     self.xy_labels_ticks()
-
-    #     self.save_fig(save=save)
 
     def plotting_general(
         self,
@@ -979,81 +840,6 @@ class Plotting:
                         save_fn=save_fn,
                     )
 
-    # def plotting_restriction(
-    #     self,
-    #     energy: list[str] = None,
-    #     restriction: list[str] = None,
-    #     all: bool = False,
-    #     save: bool = False,
-    #     overwrite_all: bool = False,
-    #     overwrite_merged: bool = False,
-    # ):
-    #     plot_type = "restriction"
-    #     # Checking selection for restrictions
-    #     if all == False:
-    #         restriction_list = [*self.restrictions_dict.keys(), "complete", "all"]
-    #         if type(restriction) != list:
-    #             restriction = self.check_input(
-    #                 input_v=restriction,
-    #                 input_list=restriction_list,
-    #                 name="restriction",
-    #             )
-    #     else:
-    #         restriction = [*self.restrictions_dict.keys(), "complete"]
-
-    #     # Checking if restriction files exist and plotting
-    #     for e in energy:
-    #         shp_name = f"{e}_restriction_map.geojson"
-    #         save_fn = self.outpaths["shapes_restriction"] + self.short + "_" + shp_name
-    #         print("Check if file exists")
-    #         shp = self.create_restrictions_instance.merge_full_restriction_map(
-    #             energy=e,
-    #             silent=True,
-    #             overwrite_merged=overwrite_merged,
-    #             overwrite_all=overwrite_all,
-    #             plotter=False,
-    #         )
-    #         print("Check complete")
-
-    #         for r in restriction:
-    #             print(f"\nStart plotting {r} for energy {e}.")
-    #             if r == "complete":
-    #                 save_fn = (
-    #                     self.outpaths_maps["restriction"]
-    #                     + self.short
-    #                     + "_"
-    #                     + e
-    #                     + "_full_restriction_map.png"
-    #                 )
-    #                 self.plot(
-    #                     form="shapefile",
-    #                     plot_type=plot_type,
-    #                     restriction=r,
-    #                     shp=shp,
-    #                     energy=e,
-    #                     save=save,
-    #                     save_fn=save_fn,
-    #                 )
-    #             else:
-    #                 temp_shp = shp.loc[shp["status"] == self.restrictions_dict[r]]
-    #                 save_fn = (
-    #                     self.outpaths_maps["restriction"]
-    #                     + self.short
-    #                     + "_"
-    #                     + e
-    #                     + "_"
-    #                     + r
-    #                     + "_restriction_map.png"
-    #                 )
-    #                 self.plot(
-    #                     plot_type=plot_type,
-    #                     shp=temp_shp,
-    #                     restriction=r,
-    #                     energy=e,
-    #                     save=save,
-    #                     save_fn=save_fn,
-    #                 )
-
     # Plotting-function for GUI
     def start_plotting(
         self,
@@ -1130,29 +916,6 @@ class Plotting:
                     overwrite_all=overwrite_all,
                     silent=silent,
                 )
-
-            # Plotting restriction shapefiles
-            # if plot_type == "restriction":
-            #     if all == True:
-            #         energy = self.energy
-            #     else:
-            #         energy = self.check_input(
-            #             input_v=energy,
-            #             input_list=self.energy,
-            #             name="energy",
-            #             ask_again=True,
-            #         )
-
-            #         if type(energy) != list:
-            #             energy = [energy]
-            #     self.plotting_restriction(
-            #         all=all,
-            #         energy=energy,
-            #         restriction=restriction,
-            #         save=save,
-            #         overwrite_all=overwrite_all,
-            #         overwrite_merged=overwrite_merged,
-            #     )
 
         print(
             "\n\nPlotting complete."
