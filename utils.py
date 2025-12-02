@@ -345,7 +345,7 @@ def convert_list_to_str(input_list: list[any]) -> str:
         )
 
 
-def check_existing_directory(self, filepath: str) -> None:
+def check_existing_directory(filepath: str) -> None:
     directory = os.path.dirname(filepath)
     if not os.path.exists(directory):
         try:
