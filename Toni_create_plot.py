@@ -13,7 +13,7 @@ import textwrap
 import math
 from pathlib import Path
 from utils import check_input
-from plotting_constants import fp_north_arrow, fp_shape_ger, dpi
+from plotting_constants import fp_north_arrow, fp_shape_ger, dpi, fontsizes_lq_plots
 from translations import translate, translations
 
 from typing import Literal, TYPE_CHECKING, Tuple
@@ -27,6 +27,10 @@ class Plotting:
         self.main = main
         self.position_north_arrow = "upper right"
         self.position_inset_map = "upper left"
+        self.energy_dict = {
+            "wind": "Windenergie",
+            "pv": "Photovoltaik",
+        }
 
     def get_shp_list(self) -> List[str]:
         # Extracts list of input shapes and converts them to GeoJSON format.
@@ -505,12 +509,12 @@ class Plotting:
             legend1 = self.cbax.legend(
                 handles=self.handles_aoi,
                 title=translations[language]["map"]["aoi"],
-                title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                title_fontsize=fontsizes_lq_plots["legend"],
                 bbox_to_anchor=(0, -10),
                 loc="lower left",
                 alignment="left",
                 frameon=False,
-                fontsize=self.main.fontsizes_lq_plots["legend"],
+                fontsize=fontsizes_lq_plots["legend"],
                 ncol=2,
             )
 
@@ -521,24 +525,24 @@ class Plotting:
                 if length < 4:
                     legend_aoi = plt.legend(
                         handles=self.handles_aoi,
-                        title=self.main.translations[language]["map"]["aoi"],
-                        title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                        title=translations[language]["map"]["aoi"],
+                        title_fontsize=fontsizes_lq_plots["legend"],
                         bbox_to_anchor=(1, 0),
                         loc="upper right",
                         alignment="left",
                         frameon=False,
-                        fontsize=self.main.fontsizes_lq_plots["legend"],
+                        fontsize=fontsizes_lq_plots["legend"],
                     )
 
                     legend1 = self.ax.legend(
                         handles=legend_handles,
                         title=legend_title,
-                        title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                        title_fontsize=fontsizes_lq_plots["legend"],
                         alignment="left",
                         bbox_to_anchor=(0, 0),
                         loc="upper left",
                         frameon=False,
-                        fontsize=self.main.fontsizes_lq_plots["legend"],
+                        fontsize=fontsizes_lq_plots["legend"],
                     )
                     self.ax.add_artist(legend_aoi)
 
@@ -546,23 +550,23 @@ class Plotting:
                     legend_shp = self.fig.legend(
                         handles=legend_handles,
                         title=legend_title,
-                        title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                        title_fontsize=fontsizes_lq_plots["legend"],
                         bbox_to_anchor=(0.9, 0.99),
                         alignment="left",
                         loc="upper left",
                         frameon=False,
-                        fontsize=self.main.fontsizes_lq_plots["legend"],
+                        fontsize=fontsizes_lq_plots["legend"],
                     )
 
                     self.ax.legend(
                         handles=self.handles_aoi,
-                        title=self.main.translations[self.main.language]["map"]["aoi"],
-                        title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                        title=translations[language]["map"]["aoi"],
+                        title_fontsize=fontsizes_lq_plots["legend"],
                         alignment="left",
                         bbox_to_anchor=(0, 0),
                         loc="upper left",
                         frameon=False,
-                        fontsize=self.main.fontsizes_lq_plots["legend"],
+                        fontsize=fontsizes_lq_plots["legend"],
                         ncol=2,
                     )
 
@@ -573,35 +577,35 @@ class Plotting:
                     self.fig.legend(
                         handles=legend_handles,
                         title=legend_title,
-                        title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                        title_fontsize=fontsizes_lq_plots["legend"],
                         alignment="left",
                         bbox_to_anchor=(0.88, 0.88),
                         loc="upper left",
                         frameon=False,
-                        fontsize=self.main.fontsizes_lq_plots["legend"],
+                        fontsize=fontsizes_lq_plots["legend"],
                     )
                 else:
                     self.fig.legend(
                         handles=legend_handles,
                         title=legend_title,
-                        title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                        title_fontsize=fontsizes_lq_plots["legend"],
                         alignment="left",
                         bbox_to_anchor=(0.88, 0.88),
                         loc="upper left",
                         frameon=False,
-                        fontsize=self.main.fontsizes_lq_plots["legend"],
+                        fontsize=fontsizes_lq_plots["legend"],
                         ncol=2,
                     )
 
                 legend_aoi = self.fig.legend(
                     handles=self.handles_aoi,
-                    title=self.main.translations[self.main.language]["map"]["aoi"],
-                    title_fontsize=self.main.fontsizes_lq_plots["legend"],
+                    title=translations[language]["map"]["aoi"],
+                    title_fontsize=fontsizes_lq_plots["legend"],
                     bbox_to_anchor=(0.88, 1),
                     alignment="left",
                     loc="upper left",
                     frameon=False,
-                    fontsize=self.main.fontsizes_lq_plots["legend"],
+                    fontsize=fontsizes_lq_plots["legend"],
                 )
                 self.fig.gca().add_artist(legend_aoi)
 
@@ -632,12 +636,12 @@ class Plotting:
         lw = 0
 
         if order_list == None:
-            order_list = self.main.valid_ac
+            order_list = self.main.ls.valid_ac
 
         if plot_type == "general":
             for ac in order_list:
                 if ac in [*shp["AREA_CODE"]]:
-                    row_color = self.main.cc_dict[ac]
+                    row_color = self.main.ls.cc_dict[ac]
                     row_shp = shp.loc[shp["AREA_CODE"] == ac]
                     if type(row_color) == float:
                         if math.isnan(row_color):
@@ -652,7 +656,7 @@ class Plotting:
                         color=row_color,
                         lw=1,
                         fill=True,
-                        label=textwrap.fill(self.main.ac_names_dict[ac], width=25),
+                        label=textwrap.fill(self.main.ls.ac_names_dict[ac], width=25),
                     )
                     self.handles.append(handle)
 
@@ -700,7 +704,7 @@ class Plotting:
                 title_name = "title_gen"
             if plot_type == "restriction":
                 title_name = "title_res"
-                translation_vars["energy_name"] = self.main.energy_dict[energy]
+                translation_vars["energy_name"] = self.energy_dict[energy]
 
         if form == "shapefile":
             if energy != None:
@@ -708,7 +712,7 @@ class Plotting:
                 if restriction != None:
                     label_title = "map_restriction"
                     title_name = "title"
-                    translation_vars["energy_name"] = self.main.energy_dict[energy]
+                    translation_vars["energy_name"] = self.energy_dict[energy]
 
             # Title for general shapefiles
             if any(i is not None for i in [LQ, LS, AC]):
@@ -723,29 +727,27 @@ class Plotting:
                         title_name = "title_generic"
                     else:
                         title_name = "title_lq"
-                        LQ_Text = self.main.lq_names_dict[LQ]
+                        LQ_Text = self.main.ls.lq_names_dict[LQ]
                         translation_vars["LQ_Text"] = LQ_Text
                 if LS != None:
                     title_name = "title_ls"
-                    LS_Text = self.main.ls_names_dict[LS]
+                    LS_Text = self.main.ls.ls_names_dict[LS]
                     translation_vars["LS_Text"] = LS_Text
                 if AC != None:
                     title_name = "title_shp"
-                    AC_Text = self.main.ac_names_dict[int(AC)]
+                    AC_Text = self.main.ls.ac_names_dict[int(AC)]
                     translation_vars["AC_Text"] = AC_Text
 
         # Generate title
         title = textwrap.fill(
-            self.main.translate(label_title, title_name, **translation_vars), width=45
+            translate(label_title, title_name, **translation_vars), width=45
         )
 
-        self.ax.set_title(
-            title, loc="center", size=self.main.fontsizes_lq_plots["title"], pad=30
-        )
+        self.ax.set_title(title, loc="center", size=fontsizes_lq_plots["title"], pad=30)
 
     def save_fig(self, save_fn):
         self.main.check_existing_directory(save_fn)
-        plt.savefig(save_fn, dpi=self.main.dpi, bbox_inches="tight")
+        plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
 
     def plot(
         self,
@@ -803,15 +805,15 @@ class Plotting:
                 print("restriction")
 
         # plot excluded areas and aoi shapefile
-        self.plot_aoi()
+        self.main.plot.plot_aoi()
         # plot the excluded areas (built up areas, water bodies, relief)
-        self.plot_texc()
+        self.main.plot.plot_texc()
         # plot capital cities of counties
-        self.plot_cities()
+        self.main.plot.plot_cities()
         # add legend
         self.add_legend(form=form, LQ=LQ_check)
         # remove ticks and labels of map
-        self.xy_labels_ticks()
+        self.main.plot.xy_labels_ticks()
         if self.position_inset_map == self.position_north_arrow:
             print(
                 f"The positions for north arrow and inset map are the same: {self.position_inset_map}"
@@ -820,7 +822,7 @@ class Plotting:
         # add north arrow as image
         self.north_arrow()
         # add scalebar
-        self.scalebar()
+        self.main.plot.scalebar()
         # add crs annotation as text
 
         # add inset map with germany overview
@@ -832,8 +834,6 @@ class Plotting:
         if save:
             if save_fn != None:
                 self.save_fig(save_fn)
-            else:
-                self.save_fig(self.main.outpaths_maps["temp"] + "temp_map.png")
 
         plt.show()
 
@@ -899,7 +899,7 @@ class Plotting:
             for i in lq_list:
                 if i == "LQ":
                     print("Plotting LQ\n")
-                    save_fn = self.outpaths_maps["lq"] + self.short + "_LQ_map.png"
+                    save_fn = self.main.outpaths["lq"] + self.main.short + "_LQ_map.png"
                     self.plot(
                         form="shapefile",
                         plot_type=plot_type,
@@ -912,7 +912,11 @@ class Plotting:
                 else:
                     print(f"Plotting LQ: {i}\n")
                     save_fn = (
-                        self.outpaths_maps["lq"] + self.short + "_" + i + "_map.png"
+                        self.main.outpaths["lq"]
+                        + self.main.short
+                        + "_"
+                        + i
+                        + "_map.png"
                     )
                     temp_shp = shp.loc[shp["LQ_TEXT"] == i]
                     self.plot(
@@ -927,7 +931,9 @@ class Plotting:
         if ls_list != None:
             for i in ls_list:
                 print(f"Plotting LS: {i}")
-                save_fn = self.outpaths_maps["ls"] + self.short + "_" + i + "_map.png"
+                save_fn = (
+                    self.main.outpaths["ls"] + self.main.short + "_" + i + "_map.png"
+                )
                 temp_shp = shp.loc[shp["LS_TEXT"] == i]
                 self.plot(
                     form="shapefile",
@@ -957,8 +963,8 @@ class Plotting:
                 for i in ac_list:
                     print(f"Plotting AREA_CODE: {i}")
                     save_fn = (
-                        self.outpaths_maps["ac"]
-                        + self.short
+                        self.main.outpaths["ac"]
+                        + self.main.short
                         + "_"
                         + str(i)
                         + "_map.png"

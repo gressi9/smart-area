@@ -241,6 +241,12 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             Zweite Ziffer = Akteursperspektive
             """
         },
+        "map_lq": {
+            "title_generic": """Region {region}""",
+            "title_lq": """{LQ_Text} in der Region {region}""",
+            "title_ls": """{LS_Text} in der Region {region}""",
+            "title_shp": """{AC_Text} in der Region {region}""",
+        },
     },
 }
 
