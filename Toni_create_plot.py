@@ -433,6 +433,32 @@ class Plotting:
 
         return major_list, minor_list
 
+    def plot_aoi(self) -> None:
+        aoi = gpd.read_file(self.main.filepaths["aoi"])
+        color = "black"
+        lw = 1.5
+        aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.main.plot.ax, zorder=5)
+        handle = mpl.patches.Patch(
+            color=color, lw=lw, fill=False, label=f"{self.main.region}"
+        )
+        self.handles_aoi.append(handle)
+
+    def plot_exc(self, language: str = "de") -> None:
+        exc = gpd.read_file(self.main.filepaths["exc"])
+        exc = exc.to_crs(self.main.crs)
+        color = "grey"
+        lw = 0
+        alpha = 1
+        exc.plot(color=color, lw=lw, alpha=alpha, ax=self.main.plot.ax, zorder=4)
+        handle = mpl.patches.Patch(
+            color=color,
+            lw=lw,
+            fill=True,
+            alpha=alpha,
+            label=translations[language]["map"]["exc"],
+        )
+        self.handles_aoi.append(handle)
+
     def add_legend(
         self,
         language: str = "de",
@@ -447,7 +473,7 @@ class Plotting:
         if LQ != True:
             if length < 4:
                 legend_aoi = plt.legend(
-                    handles=self.main.plot.handles_aoi,
+                    handles=self.handles_aoi,
                     title=translations[language]["map"]["aoi"],
                     title_fontsize=fontsizes_lq_plots["legend"],
                     bbox_to_anchor=(1, 0),
@@ -482,7 +508,7 @@ class Plotting:
                 )
 
                 self.main.plot.ax.legend(
-                    handles=self.main.plot.handles_aoi,
+                    handles=self.handles_aoi,
                     title=translations[language]["map"]["aoi"],
                     title_fontsize=fontsizes_lq_plots["legend"],
                     alignment="left",
@@ -521,7 +547,7 @@ class Plotting:
                 )
 
             legend_aoi = self.main.plot.fig.legend(
-                handles=self.main.plot.handles_aoi,
+                handles=self.handles_aoi,
                 title=translations[language]["map"]["aoi"],
                 title_fontsize=fontsizes_lq_plots["legend"],
                 bbox_to_anchor=(0.88, 1),
@@ -636,11 +662,11 @@ class Plotting:
         self.set_title(LQ=LQ, LS=LS, AC=AC, ac_list=ac_list)
 
         # plot excluded areas and aoi shapefile
-        self.main.plot.plot_aoi(language="de")
+        self.plot_aoi(language="de")
         # plot the excluded areas (built up areas, water bodies, relief)
-        self.main.plot.plot_texc(language="de")
+        self.plot_exc(language="de")
         # plot capital cities of counties
-        self.main.plot.plot_cities()
+        self.plot_cities()
         # add legend
         self.add_legend(LQ=LQ_check)
         # remove ticks and labels of map
