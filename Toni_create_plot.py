@@ -747,14 +747,7 @@ class Plotting:
         )
         print(f"lq_list = {lq_list}\nls_list = {ls_list}\nac_list = {ac_list}\n")
         print(f"Check if shapefile LQ.geojson already exists.")
-        shp = self.create_lq_instance.create_full_lq(
-            silent=silent,
-            overwrite_full_lq=overwrite_full_lq,
-            overwrite_ls=overwrite_ls,
-            overwrite_all=overwrite_all,
-            to_return=True,
-            plotter=False,
-        )
+        # shp = hier muss Pipline her!!!!!
         print("Check complete \n------------------------------\n\nStart plotting")
         if lq_list != None:
             for i in lq_list:
