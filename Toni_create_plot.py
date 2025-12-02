@@ -259,10 +259,6 @@ class Plotting:
 
     #############################################################################################################
 
-    def subplot(self) -> Tuple[Figure, Axes]:
-        self.fig, self.ax = plt.subplots(figsize=(10, 10))
-        return self.fig, self.ax
-
     def north_arrow(self) -> None:
         # load a png image for the north arrow
         north_arrow_image = img.imread(fp_north_arrow)
@@ -270,39 +266,39 @@ class Plotting:
         # create an inset axis based on the existing axis for placing the north arrow inside the plot
         if self.position_north_arrow == "lower right":
             ax_north = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="5%",
                 height="5%",
                 loc="lower right",
                 bbox_to_anchor=(-0.055, 0.06, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
         if self.position_north_arrow == "upper right":
             ax_north = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="5%",
                 height="5%",
                 loc="upper right",
                 bbox_to_anchor=(-0.055, 0.015, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
         if self.position_north_arrow == "lower left":
             ax_north = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="5%",
                 height="5%",
                 loc="lower left",
                 bbox_to_anchor=(0.055, 0.06, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
         if self.position_north_arrow == "upper left":
             ax_north = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="5%",
                 height="5%",
                 loc="upper left",
                 bbox_to_anchor=(0.055, 0.015, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
 
         ax_north.imshow(north_arrow_image)  # plot north arrow image on inset ax
@@ -312,39 +308,39 @@ class Plotting:
         # create an inset axis for placing an overwiew map inside the plot
         if self.position_inset_map == "upper left":
             inset_map = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="17.5%",
                 height="17.5%",
                 loc="upper left",
                 bbox_to_anchor=(-0.0225, 0.015, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
         if self.position_inset_map == "upper right":
             inset_map = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="17.5%",
                 height="17.5%",
                 loc="upper right",
                 bbox_to_anchor=(-0.0225, 0.015, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
         if self.position_inset_map == "lower left":
             inset_map = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="17.5%",
                 height="17.5%",
                 loc="lower left",
                 bbox_to_anchor=(0.0225, 0.015, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
         if self.position_inset_map == "lower right":
             inset_map = inset_axes(
-                self.ax,
+                self.main.plot.ax,
                 width="17.5%",
                 height="17.5%",
                 loc="lower right",
                 bbox_to_anchor=(0.0225, 0.015, 1, 1),
-                bbox_transform=self.ax.transAxes,
+                bbox_transform=self.main.plot.ax.transAxes,
             )
 
         ger_shp = gpd.read_file(fp_shape_ger)
@@ -439,122 +435,107 @@ class Plotting:
 
     def add_legend(
         self,
-        form: Literal["raster", "shapefile"],
         language: str = "de",
         LQ: bool = False,
     ) -> None:
         # Add the legend to the plot for the shapefiles, handles created above in function
-        legend_handles = self.handles
+        legend_handles = self.main.plot.handles
         legend_title = translations[language]["map"]["legend"]
-        if form == "raster":
-            legend1 = self.cbax.legend(
-                handles=self.handles_aoi,
-                title=translations[language]["map"]["aoi"],
-                title_fontsize=fontsizes_lq_plots["legend"],
-                bbox_to_anchor=(0, -10),
-                loc="lower left",
-                alignment="left",
-                frameon=False,
-                fontsize=fontsizes_lq_plots["legend"],
-                ncol=2,
-            )
 
-        if form == "shapefile":
-            length = len(legend_handles)
+        length = len(legend_handles)
 
-            if LQ != True:
-                if length < 4:
-                    legend_aoi = plt.legend(
-                        handles=self.handles_aoi,
-                        title=translations[language]["map"]["aoi"],
-                        title_fontsize=fontsizes_lq_plots["legend"],
-                        bbox_to_anchor=(1, 0),
-                        loc="upper right",
-                        alignment="left",
-                        frameon=False,
-                        fontsize=fontsizes_lq_plots["legend"],
-                    )
-
-                    legend1 = self.ax.legend(
-                        handles=legend_handles,
-                        title=legend_title,
-                        title_fontsize=fontsizes_lq_plots["legend"],
-                        alignment="left",
-                        bbox_to_anchor=(0, 0),
-                        loc="upper left",
-                        frameon=False,
-                        fontsize=fontsizes_lq_plots["legend"],
-                    )
-                    self.ax.add_artist(legend_aoi)
-
-                else:
-                    legend_shp = self.fig.legend(
-                        handles=legend_handles,
-                        title=legend_title,
-                        title_fontsize=fontsizes_lq_plots["legend"],
-                        bbox_to_anchor=(0.9, 0.99),
-                        alignment="left",
-                        loc="upper left",
-                        frameon=False,
-                        fontsize=fontsizes_lq_plots["legend"],
-                    )
-
-                    self.ax.legend(
-                        handles=self.handles_aoi,
-                        title=translations[language]["map"]["aoi"],
-                        title_fontsize=fontsizes_lq_plots["legend"],
-                        alignment="left",
-                        bbox_to_anchor=(0, 0),
-                        loc="upper left",
-                        frameon=False,
-                        fontsize=fontsizes_lq_plots["legend"],
-                        ncol=2,
-                    )
-
-                    self.fig.gca().add_artist(legend_shp)
-
-            else:
-                if length <= 20:
-                    self.fig.legend(
-                        handles=legend_handles,
-                        title=legend_title,
-                        title_fontsize=fontsizes_lq_plots["legend"],
-                        alignment="left",
-                        bbox_to_anchor=(0.88, 0.88),
-                        loc="upper left",
-                        frameon=False,
-                        fontsize=fontsizes_lq_plots["legend"],
-                    )
-                else:
-                    self.fig.legend(
-                        handles=legend_handles,
-                        title=legend_title,
-                        title_fontsize=fontsizes_lq_plots["legend"],
-                        alignment="left",
-                        bbox_to_anchor=(0.88, 0.88),
-                        loc="upper left",
-                        frameon=False,
-                        fontsize=fontsizes_lq_plots["legend"],
-                        ncol=2,
-                    )
-
-                legend_aoi = self.fig.legend(
-                    handles=self.handles_aoi,
+        if LQ != True:
+            if length < 4:
+                legend_aoi = plt.legend(
+                    handles=self.main.plot.handles_aoi,
                     title=translations[language]["map"]["aoi"],
                     title_fontsize=fontsizes_lq_plots["legend"],
-                    bbox_to_anchor=(0.88, 1),
+                    bbox_to_anchor=(1, 0),
+                    loc="upper right",
+                    alignment="left",
+                    frameon=False,
+                    fontsize=fontsizes_lq_plots["legend"],
+                )
+
+                legend1 = self.main.plot.ax.legend(
+                    handles=legend_handles,
+                    title=legend_title,
+                    title_fontsize=fontsizes_lq_plots["legend"],
+                    alignment="left",
+                    bbox_to_anchor=(0, 0),
+                    loc="upper left",
+                    frameon=False,
+                    fontsize=fontsizes_lq_plots["legend"],
+                )
+                self.main.plot.ax.add_artist(legend_aoi)
+
+            else:
+                legend_shp = self.fig.legend(
+                    handles=legend_handles,
+                    title=legend_title,
+                    title_fontsize=fontsizes_lq_plots["legend"],
+                    bbox_to_anchor=(0.9, 0.99),
                     alignment="left",
                     loc="upper left",
                     frameon=False,
                     fontsize=fontsizes_lq_plots["legend"],
                 )
-                self.fig.gca().add_artist(legend_aoi)
+
+                self.main.plot.ax.legend(
+                    handles=self.main.plot.handles_aoi,
+                    title=translations[language]["map"]["aoi"],
+                    title_fontsize=fontsizes_lq_plots["legend"],
+                    alignment="left",
+                    bbox_to_anchor=(0, 0),
+                    loc="upper left",
+                    frameon=False,
+                    fontsize=fontsizes_lq_plots["legend"],
+                    ncol=2,
+                )
+
+                self.fig.gca().add_artist(legend_shp)
+
+        else:
+            if length <= 20:
+                self.main.plot.fig.legend(
+                    handles=legend_handles,
+                    title=legend_title,
+                    title_fontsize=fontsizes_lq_plots["legend"],
+                    alignment="left",
+                    bbox_to_anchor=(0.88, 0.88),
+                    loc="upper left",
+                    frameon=False,
+                    fontsize=fontsizes_lq_plots["legend"],
+                )
+            else:
+                self.main.plot.fig.legend(
+                    handles=legend_handles,
+                    title=legend_title,
+                    title_fontsize=fontsizes_lq_plots["legend"],
+                    alignment="left",
+                    bbox_to_anchor=(0.88, 0.88),
+                    loc="upper left",
+                    frameon=False,
+                    fontsize=fontsizes_lq_plots["legend"],
+                    ncol=2,
+                )
+
+            legend_aoi = self.main.plot.fig.legend(
+                handles=self.main.plot.handles_aoi,
+                title=translations[language]["map"]["aoi"],
+                title_fontsize=fontsizes_lq_plots["legend"],
+                bbox_to_anchor=(0.88, 1),
+                alignment="left",
+                loc="upper left",
+                frameon=False,
+                fontsize=fontsizes_lq_plots["legend"],
+            )
+            self.fig.gca().add_artist(legend_aoi)
 
     def plot_shp(
         self,
         shp: gpd.GeoDataFrame,
         order_list: list[str] = None,
-        plot_type: str = ["general", "restriction"],
     ) -> None:
 
         lw = 0
@@ -562,34 +543,29 @@ class Plotting:
         if order_list == None:
             order_list = self.main.ls.valid_ac
 
-        if plot_type == "general":
-            for ac in order_list:
-                if ac in [*shp["AREA_CODE"]]:
-                    row_color = self.main.ls.cc_dict[ac]
-                    row_shp = shp.loc[shp["AREA_CODE"] == ac]
-                    if type(row_color) == float:
-                        if math.isnan(row_color):
-                            row_color = "black"
-                            print(
-                                f"Warning: Row color for {ac} in excel-sheet is empty! Color set to black.\n"
-                            )
-                    row_shp.plot(
-                        color=row_color, ax=self.ax, lw=lw, zorder=1, alpha=0.9
-                    )
-                    handle = mpl.patches.Patch(
-                        color=row_color,
-                        lw=1,
-                        fill=True,
-                        label=textwrap.fill(self.main.ls.ac_names_dict[ac], width=25),
-                    )
-                    self.handles.append(handle)
+        for ac in order_list:
+            if ac in [*shp["AREA_CODE"]]:
+                row_color = self.main.ls.cc_dict[ac]
+                row_shp = shp.loc[shp["AREA_CODE"] == ac]
+                if type(row_color) == float:
+                    if math.isnan(row_color):
+                        row_color = "black"
+                        print(
+                            f"Warning: Row color for {ac} in excel-sheet is empty! Color set to black.\n"
+                        )
+                row_shp.plot(
+                    color=row_color, ax=self.main.plot.ax, lw=lw, zorder=1, alpha=0.9
+                )
+                handle = mpl.patches.Patch(
+                    color=row_color,
+                    lw=1,
+                    fill=True,
+                    label=textwrap.fill(self.main.ls.ac_names_dict[ac], width=25),
+                )
+                self.main.plot.handles.append(handle)
 
     def set_title(
         self,
-        form: Literal["shapefile", "raster"],
-        plot_type: Literal["general", "restriction"] = None,
-        energy: str = None,
-        restriction: str = None,
         LQ: str = None,
         LS: str = None,
         AC: str = None,
@@ -597,52 +573,39 @@ class Plotting:
     ):
         translation_vars = {"region": self.main.region}
 
-        if form == "raster":
-            label_title = "map_raster"
-            if plot_type == "general":
-                title_name = "title_gen"
-            if plot_type == "restriction":
-                title_name = "title_res"
-                translation_vars["energy_name"] = self.energy_dict[energy]
+        # Title for general shapefiles
+        if any(i is not None for i in [LQ, LS, AC]):
+            label_title = "map_lq"
 
-        if form == "shapefile":
-            if energy != None:
-                # Set variables for restriction Shapes-titles
-                if restriction != None:
-                    label_title = "map_restriction"
-                    title_name = "title"
-                    translation_vars["energy_name"] = self.energy_dict[energy]
-
-            # Title for general shapefiles
-            if any(i is not None for i in [LQ, LS, AC]):
-                label_title = "map_lq"
-
-            # Set variables for Shapes-titles
-            if ac_list != None:
-                title = self.main.region
-            else:
-                if LQ != None:
-                    if LQ == "LQ":
-                        title_name = "title_generic"
-                    else:
-                        title_name = "title_lq"
-                        LQ_Text = self.main.ls.lq_names_dict[LQ]
-                        translation_vars["LQ_Text"] = LQ_Text
-                if LS != None:
-                    title_name = "title_ls"
-                    LS_Text = self.main.ls.ls_names_dict[LS]
-                    translation_vars["LS_Text"] = LS_Text
-                if AC != None:
-                    title_name = "title_shp"
-                    AC_Text = self.main.ls.ac_names_dict[int(AC)]
-                    translation_vars["AC_Text"] = AC_Text
+        # Set variables for Shapes-titles
+        if ac_list != None:
+            title = self.main.region
+        else:
+            if LQ != None:
+                if LQ == "LQ":
+                    title_name = "title_generic"
+                else:
+                    title_name = "title_lq"
+                    LQ_Text = self.main.ls.lq_names_dict[LQ]
+                    translation_vars["LQ_Text"] = LQ_Text
+            if LS != None:
+                title_name = "title_ls"
+                LS_Text = self.main.ls.ls_names_dict[LS]
+                translation_vars["LS_Text"] = LS_Text
+            if AC != None:
+                title_name = "title_shp"
+                AC_Text = self.main.ls.ac_names_dict[int(AC)]
+                translation_vars["AC_Text"] = AC_Text
 
         # Generate title
         title = textwrap.fill(
-            translate(label_title, title_name, **translation_vars), width=45
+            translate(translations, "de", label_title, title_name, **translation_vars),
+            width=45,
         )
 
-        self.ax.set_title(title, loc="center", size=fontsizes_lq_plots["title"], pad=30)
+        self.main.plot.ax.set_title(
+            title, loc="center", size=fontsizes_lq_plots["title"], pad=30
+        )
 
     def save_fig(self, save_fn):
         check_existing_directory(save_fn)
@@ -650,21 +613,16 @@ class Plotting:
 
     def plot(
         self,
-        form: Literal["raster", "shapefile"],
-        plot_type: Literal["general", "restriction"] = None,
-        energy: str = None,  # Can be used for raster and shapeile restriction
         shp: gpd.GeoDataFrame = None,
-        restriction: str = None,  # Can be used for raster and shapefile restriction
         LQ: str = None,
         LS: str = None,
         AC: str = None,  # Can be used for raster and shapefile general
         ac_list: list[str] = None,
         LQ_check: bool = False,
-        language: str = "de",
         save: bool = False,
         save_fn: str = None,
     ):
-        self.handles = (
+        self.main.plot.handles = (
             []
         )  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
         self.handles_aoi = []
@@ -672,25 +630,19 @@ class Plotting:
 
         # Plot layout with general maps
 
-        self.subplot()
+        self.main.plot.subplot()
 
-        if form == "shapefile":
-            if plot_type == "general":
-                self.plot_shp(shp=shp, plot_type=plot_type)
-                self.set_title(form=form, LQ=LQ, LS=LS, AC=AC, ac_list=ac_list)
-            if plot_type == "restriction":
-                self.plot_shp(shp=shp, plot_type=plot_type)
-                self.set_title(form=form, energy=energy, restriction=restriction)
-                print("restriction")
+        self.plot_shp(shp=shp)
+        self.set_title(LQ=LQ, LS=LS, AC=AC, ac_list=ac_list)
 
         # plot excluded areas and aoi shapefile
-        self.main.plot.plot_aoi()
+        self.main.plot.plot_aoi(language="de")
         # plot the excluded areas (built up areas, water bodies, relief)
-        self.main.plot.plot_texc()
+        self.main.plot.plot_texc(language="de")
         # plot capital cities of counties
         self.main.plot.plot_cities()
         # add legend
-        self.add_legend(form=form, LQ=LQ_check)
+        self.add_legend(LQ=LQ_check)
         # remove ticks and labels of map
         self.main.plot.xy_labels_ticks()
         if self.position_inset_map == self.position_north_arrow:
@@ -708,7 +660,7 @@ class Plotting:
         self.inset_map()
 
         # remove spines from map layout
-        self.ax.spines[:].set_visible(False)
+        self.main.plot.ax.spines[:].set_visible(False)
 
         if save:
             if save_fn != None:
@@ -728,12 +680,7 @@ class Plotting:
         direction: str = None,
         all: bool = False,
         save: bool = False,
-        overwrite_ls: bool = False,
-        overwrite_full_lq: bool = False,
-        overwrite_all: bool = False,
-        silent: bool = True,
     ):
-        plot_type = "general"
         # General shapefile plot
         print('Chosen type for shapefile is "general".\n')
         print("Checking selection.")
@@ -747,7 +694,7 @@ class Plotting:
         )
         print(f"lq_list = {lq_list}\nls_list = {ls_list}\nac_list = {ac_list}\n")
         print(f"Check if shapefile LQ.geojson already exists.")
-        # shp = hier muss Pipline her!!!!!
+        shp = gpd.read_file(self.main.outpaths["full"] + "LQ.shp")
         print("Check complete \n------------------------------\n\nStart plotting")
         if lq_list != None:
             for i in lq_list:
@@ -755,8 +702,6 @@ class Plotting:
                     print("Plotting LQ\n")
                     save_fn = self.main.outpaths["lq"] + self.main.short + "_LQ_map.png"
                     self.plot(
-                        form="shapefile",
-                        plot_type=plot_type,
                         shp=shp,
                         LQ=i,
                         LQ_check=True,
@@ -774,8 +719,6 @@ class Plotting:
                     )
                     temp_shp = shp.loc[shp["LQ_TEXT"] == i]
                     self.plot(
-                        form="shapefile",
-                        plot_type=plot_type,
                         shp=temp_shp,
                         LQ=i,
                         LQ_check=True,
@@ -790,8 +733,6 @@ class Plotting:
                 )
                 temp_shp = shp.loc[shp["LS_TEXT"] == i]
                 self.plot(
-                    form="shapefile",
-                    plot_type=plot_type,
                     shp=temp_shp,
                     LS=i,
                     save=save,
@@ -805,8 +746,6 @@ class Plotting:
                 print(temp_shp)
                 save_fn = "temp_map.png"
                 self.plot(
-                    form="shapefile",
-                    plot_type=plot_type,
                     shp=temp_shp,
                     ac_list=ac_list,
                     save=save,
@@ -823,10 +762,10 @@ class Plotting:
                         + str(i)
                         + "_map.png"
                     )
+                    check_existing_directory(save_fn)
+
                     temp_shp = shp.loc[shp["AREA_CODE"] == i]
                     self.plot(
-                        form="shapefile",
-                        plot_type=plot_type,
                         shp=temp_shp,
                         AC=i,
                         save=save,
@@ -836,79 +775,39 @@ class Plotting:
     # Plotting-function for GUI
     def start_plotting(
         self,
-        form: Literal["raster", "shapefile"] = None,
-        plot_type: Literal["general", "restriction"] = None,
         LQ: list[str] = None,
         LS: list[str] = None,
         AC: list[int] = None,
         acs_in_one: bool = False,
         direction: str = None,
-        restriction: Literal["exc", "res", "free"] = None,
-        energy: list[str] = None,
         all: bool = False,
-        overwrite_ls: bool = False,
-        overwrite_full_lq: bool = False,
-        overwrite_all: bool = False,
-        overwrite_merged: bool = False,
         save: bool = None,
-        silent: bool = True,
     ):
-        form = check_input(
-            input_v=form,
-            input_list=["raster", "shapefile"],
-            name="form",
-            include_all=False,
-            convert_to_str=True,
-        )
-
-        plot_type = check_input(
-            input_v=plot_type,
-            input_list=["general", "restriction"],
-            name="Type",
-            include_all=False,
-            convert_to_str=True,
-        )
-
-        # Plotting raster
-        if form == "raster":
-            self.plot(
-                form=form,
-                plot_type=plot_type,
-                energy=energy,
-                restriction=restriction,
-                save=save,
-            )
 
         # Plotting shapefiles
-        if form == "shapefile":
-            if save == None:
-                save_str = check_input(
-                    input_v=save,
-                    input_list=["y", "n"],
-                    name="save",
-                    include_all=False,
-                    convert_to_str=True,
-                    question="Do you want to save the plots? (y/n)",
-                )
-                if save_str == "y":
-                    save = True
-                else:
-                    save = False
-            # Plotting general shapefiles
-            if plot_type == "general":
-                self.plotting_general(
-                    LQ=LQ,
-                    LS=LS,
-                    AC=AC,
-                    acs_in_one=acs_in_one,
-                    direction=direction,
-                    all=all,
-                    save=save,
-                    overwrite_full_lq=overwrite_full_lq,
-                    overwrite_ls=overwrite_ls,
-                    overwrite_all=overwrite_all,
-                    silent=silent,
-                )
+        if save == None:
+            save_str = check_input(
+                input_v=save,
+                input_list=["y", "n"],
+                name="save",
+                include_all=False,
+                convert_to_str=True,
+                question="Do you want to save the plots? (y/n)",
+            )
+            if save_str == "y":
+                save = True
+            else:
+                save = False
+        # Plotting general shapefiles
+        self.plotting_general(
+            LQ=LQ,
+            LS=LS,
+            AC=AC,
+            acs_in_one=acs_in_one,
+            direction=direction,
+            all=all,
+            save=save,
+        )
 
         print(
             "\n\nPlotting complete."

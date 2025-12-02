@@ -127,6 +127,8 @@ lauspree = Main(
     outpaths=outpaths_lauspree,
 )
 
+ingo.toniplot.start_plotting(save=False, AC=[1110])
+
 # print(ingo.pipeline.steps.keys())
 
 # ingo.pipeline.summary()
@@ -146,11 +148,11 @@ lauspree = Main(
 #     overwrite=True,
 # )
 
-lauspree.raster.raster_mean_subset_by_id(
-    data="columns",
-    column="category",
-    energy="pv",
-    save=True,
-)
+# lauspree.raster.raster_mean_subset_by_id(
+#     data="columns",
+#     column="category",
+#     energy="pv",
+#     save=True,
+# )
 
 # lauspree.plot.plot("raster", "wind", comparison=True)
