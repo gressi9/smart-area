@@ -230,7 +230,6 @@ class Pipeline:
         name,
         overwrite=False,
         cascade=False,
-        dry_run=False,
         _root_kwargs=None,
         _executed=None,
         _stack=None,
@@ -367,7 +366,6 @@ class Pipeline:
                 dep_name,
                 overwrite=cascade,
                 cascade=cascade,
-                dry_run=dry_run,
                 _root_kwargs=_root_kwargs,
                 _executed=_executed,
                 _stack=_stack.copy(),
@@ -413,12 +411,6 @@ class Pipeline:
             return
         else:
             print(f"▶️ Running step '{name}'...")
-
-        if dry_run:
-            print(f"[Dry-run] Would execute step '{name}' -> {out_print}")
-            _stack.pop()
-            _executed.add(name)
-            return
 
         # execute the step function
         filtered_kwargs = self._filter_func_args(
