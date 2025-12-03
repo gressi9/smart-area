@@ -124,31 +124,3 @@ lauspree = Main(
     crs_name="ETRS 1989 UTM Zone 33N",
     outpaths=outpaths_lauspree,
 )
-
-# print(ingo.pipeline.steps.keys())
-
-# ingo.pipeline.summary()
-
-# ingo.pipeline.dep_tree()
-
-# lauspree.pipeline.run(
-#     "raster.raster_mean_subset_by_id",
-#     data="columns",
-#     column="field",
-#     energy="pv",
-#     # group="id",
-#     # ls_to_create="WAT",
-#     # data="columns",
-#     # column="category",
-#     save=True,
-#     overwrite=True,
-# )
-
-lauspree.raster.raster_mean_subset_by_id(
-    data="columns",
-    column="category",
-    energy="pv",
-    save=True,
-)
-
-# lauspree.plot.plot("raster", "wind", comparison=True)

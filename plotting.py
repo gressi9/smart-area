@@ -96,9 +96,9 @@ class Plotting:
         if landscape is not None:
             raster_path = f"{self.main.outpaths["raster"]}raster_landscape/{self.main.short}_{energy}_{landscape}_mean.tif"
         elif category is not None:
-            raster_path = f"{self.main.outpaths["raster"]}raster_subset/category/{self.main.short}_{category}_{energy}_mean.tif"
+            raster_path = f"{self.main.outpaths["raster"]}raster_subset/columns/category/{self.main.short}_subset_columns_{category}_{energy}_mean.tif"
         elif field is not None:
-            raster_path = f"{self.main.outpaths["raster"]}raster_subset/field/{self.main.short}_{field}_{energy}_mean.tif"
+            raster_path = f"{self.main.outpaths["raster"]}raster_subset/columns/field/{self.main.short}_subset_columns_{field}_{energy}_mean.tif"
         elif id_nr is not None:
             raster_path = f"{self.main.outpaths["raster"]}raster_id/{self.main.short}_ID{id_nr}_{energy}_mean.tif"
         elif cluster is not None:
@@ -206,6 +206,7 @@ class Plotting:
         agreement: Optional[str] = None,
         match: bool = False,
         comparison: bool = False,
+        ticks_high_low: bool = False,
     ) -> None:
         validate_inputs(
             energy,
@@ -257,6 +258,16 @@ class Plotting:
             midpoints = np.append(midpoints, ticks[-1] + 0.5)
             ticks = midpoints
             label = translations[language]["map_comparison"]["colorbar_label"]
+        elif ticks_high_low:
+            cmap = cmap_raster
+            vmin = 0
+            vmax = 100
+            ticks = [0, 100]
+            tick_labels = translations[language]["map_general"][
+                "colorbar_ticks_high_low"
+            ]
+            norm = mpl.colors.Normalize(vmin=vmin, vmax=vmax)  # type: ignore
+            label = translations[language]["map_general"]["colorbar"]
         else:
             cmap = cmap_raster
             vmin = 0
@@ -810,7 +821,7 @@ class Plotting:
             }
         elif field is not None:
             label_set = "map_field"
-            n_field = self.main.data_analysis.get_count("field")[field]  # type: ignore
+            n_field = self.main.data.get_count("field")[field]  # type: ignore
             field_name = translations_columns[language]["field"][field]
             translation_vars = {
                 "field_name": (field_name.lower() if language == "en" else field_name),
@@ -964,6 +975,7 @@ class Plotting:
         plot_wea: bool = False,
         plot_wea_zones: bool = False,
         language: str = "en",
+        ticks_high_low: bool = False,
         save: bool = False,
     ):
         """
@@ -1074,7 +1086,9 @@ class Plotting:
         self.inset_map()
         if input_data == "raster":
             # add colorbar
-            self.colorbar(energy, language, agreement, match, comparison)
+            self.colorbar(
+                energy, language, agreement, match, comparison, ticks_high_low
+            )
         # add scalebar
         self.scalebar()
         # add crs annotation as text
@@ -1145,6 +1159,7 @@ class Plotting:
         plot_wea_zones: bool = False,
         region_title: bool = True,
         language: str = "en",
+        ticks_high_low: bool = False,
         save: bool = False,
     ) -> None:
         """Plots both wind and PV energy maps side by side using subplots."""
@@ -1231,10 +1246,10 @@ class Plotting:
                 save_fn = f"{self.main.outpaths['plots']}/maps_field/comparison_{self.main.short}_{category}_{language}.png"
 
             elif field is not None:
-                n_field = self.main.data_analysis.get_count("field")[field]  # type: ignore
+                n_field = self.main.data.get_count("field")[field]  # type: ignore
                 title = (
                     rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{title_prefix}\n{translations[language]["map_general"]["field"]}: {translations_columns[language]["field"][field]} (n={n_field})"
+                    + f"{title_prefix}\n{translations_columns[language]["field"][field]} (n={n_field})"
                 )
                 save_fn = f"{self.main.outpaths['plots']}/maps_field/comparison_{self.main.short}_{field}_{language}.png"
 
@@ -1273,7 +1288,14 @@ class Plotting:
             self.north_arrow()
             self.inset_map()
             if input_data == "raster":
-                self.colorbar(energy=energy, language=language)
+                self.colorbar(
+                    energy,
+                    language,
+                    # agreement,
+                    # match,
+                    # comparison,
+                    ticks_high_low=ticks_high_low,
+                )
             self.scalebar()
             self.annotate_crs()
             self.add_legend()

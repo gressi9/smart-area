@@ -1,7 +1,6 @@
 # utils.py
 
 import os
-import sys
 import time
 from typing import Any, List, Optional, Sequence, Tuple, Union
 from matplotlib import pyplot as plt

@@ -467,7 +467,7 @@ class Raster:
 
         return results
 
-    def raster_mean_subset_by_id_output(
+    def _raster_mean_subset_by_id_output(
         self,
         energy: str,
         data: str,
@@ -535,7 +535,7 @@ class Raster:
         return results
 
     @pipeline_step(
-        output=lambda self, **kw: self.raster_mean_subset_by_id_output(**kw),
+        output=lambda self, **kw: self._raster_mean_subset_by_id_output(**kw),
         deps=[
             {
                 "name": "raster_mean",

@@ -7,7 +7,7 @@ import pandas as pd
 from shapely.geometry import mapping
 from rasterio.mask import mask
 from collections import Counter
-from typing import Dict, Literal, TYPE_CHECKING, Optional
+from typing import Dict, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from main import Main
