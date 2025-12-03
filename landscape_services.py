@@ -192,27 +192,13 @@ class LandscapeServices:
         color_codes_list = self.lq_df["COLOR_CODE"].astype(str).tolist()
 
         color_dict = {
-            lq: {
-                ls: {
-                    ac: cc
-                    for ac in self.valid_ac
-                    if ac
-                    in self.lq_df.loc[self.lq_df["LS_TEXT"] == ls, "AREA_CODE"]
-                    .unique()  # type: ignore
-                    .tolist()
-                    for cc in color_codes_list
-                    if cc
-                    in self.lq_df.loc[
-                        self.lq_df["AREA_CODE"] == ac, "COLOR_CODE"
-                    ].tolist()  # type: ignore
-                }
-                for ls in self.valid_ls
-                if ls
-                in self.lq_df.loc[self.lq_df["LQ_TEXT"] == lq, "LS_TEXT"]
-                .unique()  # type: ignore
-                .tolist()
-            }
-            for lq in self.valid_lq
+            ac: cc
+            for ac in self.valid_ac
+            for cc in color_codes_list
+            if cc
+            in self.lq_df.loc[
+                self.lq_df["AREA_CODE"] == ac, "COLOR_CODE"
+            ].tolist()  # type: ignore
         }
 
         if printer:

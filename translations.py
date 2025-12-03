@@ -127,6 +127,16 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             2 = Restricted area
             3 = free of restriction"""
         },
+        "map": {
+            "county": "County boundaries",
+            "exc": "Excluded areas",
+            "wind zones": "Wind energy suitability zones",
+            "wea": "Wind turbines",
+            "colorbar": "mean suitability score of landscape",
+            "legend": "Legend",
+            "aoi": "Area of interest",
+            "cities": "Cities",
+        },
     },
     "de": {
         "figure": {"fig_title": "Abbildung"},
@@ -242,6 +252,21 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             Erste Ziffer = Planungsrecht
             Zweite Ziffer = Akteursperspektive
             """
+        },
+        "map_lq": {
+            "title_generic": """Region {region}""",
+            "title_lq": """{LQ_Text} in der Region {region}""",
+            "title_ls": """{LS_Text} in der Region {region}""",
+            "title_shp": """{AC_Text} in der Region {region}""",
+        },
+        "map": {
+            "county": "Landkreisgrenzen",
+            "exc": "Ausschlussflächen",
+            "wind zones": "Windenergieeignungsgebiete",
+            "wea": "Windenergieanlagen",
+            "legend": "Legende",
+            "aoi": "Untersuchungsgebiet",
+            "cities": "Kreisstädte",
         },
     },
 }

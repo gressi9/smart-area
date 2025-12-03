@@ -29,6 +29,7 @@ outpaths_ingo: Dict[str, str] = {
     "plots": "X:/SmartArea/python/plots/ingo/",
     "charts": "X:/SmartArea/python/plots/charts/",
     "restriction": "X:/SmartArea/python/gis_export/ingo/restrictions/",
+    "ac": "X:/SmartArea/Shapes/ingo/ac/",
 }
 
 # Lausitz-Spreewald

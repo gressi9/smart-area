@@ -52,6 +52,16 @@ fontsizes_map: Dict[str, int] = {
     "city_labels": 16,
 }
 
+fontsizes_lq_plots: Dict[str, int] = {
+    "title": 20,
+    "legend": 14,
+    "colorbar_ticks": 16,
+    "colorbar_label": 16,
+    "scalebar": 16,
+    "crs_annotate": 6,
+    "city_labels": 15,
+}
+
 valid_levels = ["base", "dissolved", "overlay", "full"]
 valid_restrictions_plotting = ["exc", "res", "free", "merged"]
 

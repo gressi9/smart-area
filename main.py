@@ -24,6 +24,7 @@ from plotting import Plotting
 from restrictions import Restrictions
 from data import Data
 from landscape_services import LandscapeServices
+from Toni_create_plot import Plotting as ToniPlotting
 
 
 class Main:
@@ -53,6 +54,7 @@ class Main:
         self.res = Restrictions(self)
         self.data = Data(self)
         self.ls = LandscapeServices(self)
+        self.toniplot = ToniPlotting(self)
 
         # include all attributes from Main in pipeline kwargs for resolving placeholders from main.py
         defaults = {
