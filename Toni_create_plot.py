@@ -1,3 +1,4 @@
+from turtle import color
 import geopandas as gpd  # type: ignore
 import time
 import glob
@@ -17,6 +18,8 @@ from plotting_constants import fp_north_arrow, fp_shape_ger, dpi, fontsizes_lq_p
 from translations import translate, translations
 
 from typing import Literal, TYPE_CHECKING, Tuple
+
+from pipeline import pipeline_step
 
 if TYPE_CHECKING:
     from main import Main
@@ -444,7 +447,7 @@ class Plotting:
         self.handles_aoi.append(handle)
 
     def plot_exc(self, language: str = "de") -> None:
-        exc = gpd.read_file(self.main.filepaths["exc"])
+        exc = gpd.read_file(self.main.outpaths["lq"] + "EXC.shp")
         exc = exc.to_crs(self.main.crs)
         color = "grey"
         lw = 0
@@ -471,6 +474,10 @@ class Plotting:
         length = len(legend_handles)
 
         if LQ != True:
+            if length < 2:
+                handle = mpl.patches.Patch(color=None, lw=0, fill=False, label=None)
+
+                legend_handles.append(handle)
             if length < 4:
                 legend_aoi = plt.legend(
                     handles=self.handles_aoi,
@@ -496,7 +503,7 @@ class Plotting:
                 self.main.plot.ax.add_artist(legend_aoi)
 
             else:
-                legend_shp = self.fig.legend(
+                legend_shp = self.main.plot.fig.legend(
                     handles=legend_handles,
                     title=legend_title,
                     title_fontsize=fontsizes_lq_plots["legend"],
@@ -519,7 +526,7 @@ class Plotting:
                     ncol=2,
                 )
 
-                self.fig.gca().add_artist(legend_shp)
+                self.main.plot.fig.gca().add_artist(legend_shp)
 
         else:
             if length <= 20:
@@ -556,7 +563,7 @@ class Plotting:
                 frameon=False,
                 fontsize=fontsizes_lq_plots["legend"],
             )
-            self.fig.gca().add_artist(legend_aoi)
+            self.main.plot.fig.gca().add_artist(legend_aoi)
 
     def plot_shp(
         self,
@@ -623,11 +630,13 @@ class Plotting:
                 AC_Text = self.main.ls.ac_names_dict[int(AC)]
                 translation_vars["AC_Text"] = AC_Text
 
-        # Generate title
-        title = textwrap.fill(
-            translate(translations, "de", label_title, title_name, **translation_vars),
-            width=45,
-        )
+            # Generate title
+            title = textwrap.fill(
+                translate(
+                    translations, "de", label_title, title_name, **translation_vars
+                ),
+                width=45,
+            )
 
         self.main.plot.ax.set_title(
             title, loc="center", size=fontsizes_lq_plots["title"], pad=30
@@ -662,11 +671,11 @@ class Plotting:
         self.set_title(LQ=LQ, LS=LS, AC=AC, ac_list=ac_list)
 
         # plot excluded areas and aoi shapefile
-        self.plot_aoi(language="de")
+        self.plot_aoi()
         # plot the excluded areas (built up areas, water bodies, relief)
-        self.plot_exc(language="de")
+        self.plot_exc()
         # plot capital cities of counties
-        self.plot_cities()
+        self.main.plot.plot_cities()
         # add legend
         self.add_legend(LQ=LQ_check)
         # remove ticks and labels of map
@@ -708,7 +717,6 @@ class Plotting:
         save: bool = False,
     ):
         # General shapefile plot
-        print('Chosen type for shapefile is "general".\n')
         print("Checking selection.")
 
         # If no direction has been selected, set it to none
@@ -719,9 +727,8 @@ class Plotting:
             direction=direction, LQ=LQ, LS=LS, AC=AC, all=all
         )
         print(f"lq_list = {lq_list}\nls_list = {ls_list}\nac_list = {ac_list}\n")
-        print(f"Check if shapefile LQ.geojson already exists.")
         shp = gpd.read_file(self.main.outpaths["full"] + "LQ.shp")
-        print("Check complete \n------------------------------\n\nStart plotting")
+        print("\n------------------------------\n\nStart plotting")
         if lq_list != None:
             for i in lq_list:
                 if i == "LQ":
@@ -799,6 +806,7 @@ class Plotting:
                     )
 
     # Plotting-function for GUI
+    @pipeline_step(output=None, deps=["ls.create_full_lq"])
     def start_plotting(
         self,
         LQ: list[str] = None,

@@ -127,7 +127,7 @@ lauspree = Main(
     outpaths=outpaths_lauspree,
 )
 
-ingo.toniplot.start_plotting(save=False, AC=[1110])
+# ingo.toniplot.start_plotting(save=False, AC=[2210])
 
 # print(ingo.pipeline.steps.keys())
 
@@ -135,18 +135,19 @@ ingo.toniplot.start_plotting(save=False, AC=[1110])
 
 # ingo.pipeline.dep_tree()
 
-# lauspree.pipeline.run(
-#     "raster.raster_mean_subset_by_id",
-#     data="columns",
-#     column="field",
-#     energy="pv",
-#     # group="id",
-#     # ls_to_create="WAT",
-#     # data="columns",
-#     # column="category",
-#     save=True,
-#     overwrite=True,
-# )
+ingo.pipeline.run(
+    "toniplot.start_plotting",
+    AC=[2210],
+    # data="columns",
+    # column="field",
+    # energy="pv",
+    # group="id",
+    # ls_to_create="WAT",
+    # data="columns",
+    # column="category",
+    save=True,
+    overwrite=False,
+)
 
 # lauspree.raster.raster_mean_subset_by_id(
 #     data="columns",
