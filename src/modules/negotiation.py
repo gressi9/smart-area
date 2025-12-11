@@ -1,4 +1,4 @@
-# negotiation.py
+# modules/negotiation.py
 
 import geopandas as gpd
 import rasterio as rio
@@ -10,10 +10,10 @@ from collections import Counter
 from typing import Dict, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 # import custom utility functions
-from utils import (
+from core.utils import (
     create_raster,
     validate_inputs,
     make_path,

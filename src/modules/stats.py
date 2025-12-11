@@ -1,4 +1,4 @@
-# statistics.py
+# modules/statistics.py
 
 import itertools
 import string
@@ -25,10 +25,10 @@ from statannotations.Annotator import Annotator
 from typing import Any, Literal, TYPE_CHECKING, Tuple
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 # import custom utility functions
-from utils import (
+from core.utils import (
     print_save_message,
     check_existing_directory,
     format_p,
@@ -36,16 +36,13 @@ from utils import (
 )
 
 # import custom data and variables
-from plotting_constants import (
+from plots.plotting_constants import (
     dpi,
 )
 
-from surveydata_dicts import (
-    wind_order_questions_ls,
-    pv_order_questions_ls,
-)
+from core.survey import mappings
 
-from translations import translations
+from core.translations import translations
 
 
 class Statistics:
@@ -751,8 +748,8 @@ class Statistics:
                 df_wind = df.loc[:, df.columns.str.startswith("W")]
                 df_pv = df.loc[:, df.columns.str.startswith("PV")]
 
-                df_wind = df_wind.loc[:, wind_order_questions_ls]
-                df_pv = df_pv.loc[:, pv_order_questions_ls]
+                df_wind = df_wind.loc[:, mappings.QuestionOrder.WIND]
+                df_pv = df_pv.loc[:, mappings.QuestionOrder.PV]
 
                 # Plot wind data
                 axes[i, 0].boxplot(

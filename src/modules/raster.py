@@ -1,4 +1,4 @@
-# raster.py
+# modules/raster.py
 
 import glob
 import numpy as np
@@ -9,11 +9,11 @@ import geopandas as gpd
 from typing import Dict, List, TYPE_CHECKING, Optional, Union
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 # import custom utility functions
 from pipeline import pipeline_step
-from utils import (
+from core.utils import (
     convert_string_to_list,
     create_raster,
     quick_plot,
@@ -22,14 +22,10 @@ from utils import (
 )
 
 # import custom data and variables
-from plotting_constants import (
+from plots.plotting_constants import (
     cmap_raster,
 )
-
-from surveydata_dicts import (
-    attributes_dict,
-    gis_dict,
-)
+from core.survey import mappings
 
 
 class Raster:
@@ -52,11 +48,11 @@ class Raster:
         # melt the data and remap columns
         df_melted = self.main.data.melt_data(slice_name)
         df_melted[slice_name] = df_melted[slice_name].replace(
-            gis_dict
+            mappings.Landscapes.GIS
         )  # re-map column names to short names (RTL, LAS...) for gis
 
         # drop attribute rows so only value rows are left
-        columns_to_drop = [*attributes_dict.values()][1:]
+        columns_to_drop = [*mappings.Attributes.COLUMNS.values()][1:]
         df_gis = df_melted.drop(columns_to_drop, axis=1)
 
         # group by columns

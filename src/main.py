@@ -5,26 +5,24 @@ from typing import Dict
 
 # custom data imports
 from config import (
-    filepaths_ingo,
-    outpaths_ingo,
-    filepaths_lauspree,
-    outpaths_lauspree,
     energy,
+    ingo_config,
+    lauspree_config,
 )
 
 # pipeline import
 from pipeline import Pipeline
 
 # custom class imports
-from negotiation import Negotiation
-from stats import Statistics
-from cluster import Cluster
-from raster import Raster
-from plotting import Plotting
-from restrictions import Restrictions
-from data import Data
-from landscape_services import LandscapeServices
-from Toni_create_plot import Plotting as ToniPlotting
+from modules.negotiation import Negotiation
+from modules.stats import Statistics
+from modules.cluster import Cluster
+from modules.raster import Raster
+from plots.plotting import Plotting
+from modules.restrictions import Restrictions
+from modules.data import Data
+from modules.landscape_services import LandscapeServices
+from modules.toniplot import Plotting as ToniPlot
 
 
 class Main:
@@ -54,7 +52,7 @@ class Main:
         self.res = Restrictions(self)
         self.data = Data(self)
         self.ls = LandscapeServices(self)
-        self.toniplot = ToniPlotting(self)
+        self.toniplot = ToniPlot(self)
 
         # include all attributes from Main in pipeline kwargs for resolving placeholders from main.py
         defaults = {
@@ -110,19 +108,19 @@ class Main:
 
 
 ingo = Main(
-    filepaths=filepaths_ingo,
-    region="Ingolstadt",
-    short="ingo",
-    crs="EPSG:25832",
-    crs_name="ETRS 1989 UTM Zone 32N",
-    outpaths=outpaths_ingo,
+    filepaths=ingo_config.filepaths,
+    region=ingo_config.name,
+    short=ingo_config.short,
+    crs=ingo_config.crs,
+    crs_name=ingo_config.crs_name,
+    outpaths=ingo_config.outpaths,
 )
 
 lauspree = Main(
-    filepaths=filepaths_lauspree,
-    region="Lausitz-Spreewald",
-    short="lauspree",
-    crs="EPSG:25833",
-    crs_name="ETRS 1989 UTM Zone 33N",
-    outpaths=outpaths_lauspree,
+    filepaths=lauspree_config.filepaths,
+    region=lauspree_config.name,
+    short=lauspree_config.short,
+    crs=lauspree_config.crs,
+    crs_name=lauspree_config.crs_name,
+    outpaths=lauspree_config.outpaths,
 )

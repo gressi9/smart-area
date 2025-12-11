@@ -1,9 +1,10 @@
-# landscape_services.py
+# modules/landscape_services.py
 
 import glob
 import os
 import geopandas as gpd
 import pandas as pd
+import numpy as np
 
 from typing import Dict, List, TYPE_CHECKING, Optional, Union
 
@@ -11,7 +12,7 @@ if TYPE_CHECKING:
     from main import Main
 
 # import custom utility functions
-from utils import (
+from core.utils import (
     quick_plot,
     make_path,
     validate_inputs,
@@ -35,10 +36,10 @@ class LandscapeServices:
         ]  # list where 'MIL' and 'TEX' are removed for the survey data
 
         # Initialize dicts once
-        self.cc_dict = self.get_color_codes()
-        self.lq_names_dict = self.create_lq_names_dict()
-        self.ls_names_dict = self.create_ls_names_dict()
-        self.ac_names_dict = self.create_ac_names_dict()
+        self.cc_dict = self._get_color_codes()
+        self.lq_names_dict = self._create_lq_names_dict()
+        self.ls_names_dict = self._create_ls_names_dict()
+        self.ac_names_dict = self._create_ac_names_dict()
 
         # Initialize shape files list once
         self.shapes_list: List[str] = glob.glob(
@@ -46,7 +47,7 @@ class LandscapeServices:
         )  # change directory if necessary
 
         # Create the LQ dictionary once
-        self.lq_dict = self.create_lq_dict()
+        self.lq_dict = self._create_lq_dict()
 
         self.area_codes_restriction = self.get_area_codes_restriction(scenario=None)
         self.key_list_restrictions = [
@@ -74,17 +75,29 @@ class LandscapeServices:
         mindex: bool = False,
         printer: bool = False,
     ) -> None:
-        columns_to_fill = self.lq_df.columns[:6].tolist()
-        self.lq_df[columns_to_fill] = self.lq_df[
-            columns_to_fill
-        ].ffill()  # forward fill the columns, assign the filled columns back to original df
+        # columns_to_fill = self.lq_df.columns[:6].tolist()
+        # self.lq_df[columns_to_fill] = self.lq_df[
+        #     columns_to_fill
+        # ].ffill()  # forward fill the columns, assign the filled columns back to original df
+
+        # Choose the first six columns as before
+        cols = self.lq_df.columns[:6].tolist()
+
+        # Normalize empty/whitespace-only strings to NaN so ffill works reliably
+        self.lq_df[cols] = self.lq_df[cols].replace(r"^\s*$", np.nan, regex=True)
+
+        # Forward-fill downwards and assign back
+        self.lq_df[cols] = self.lq_df[cols].ffill(axis=0)
 
         if printer:
-            print(f"Filled Dataframe for region {self.main.region}:\n{self.lq_df}\n")
+            print(self.lq_df[cols].head(10))
+
+        # if printer:
+        #     print(f"Filled Dataframe for region {self.main.region}:\n{self.lq_df}\n")
 
         # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
         if mindex:
-            self.lq_df = self.lq_df.set_index(columns_to_fill)
+            self.lq_df = self.lq_df.set_index(cols)
 
     def get_area_codes_restriction(
         self,
@@ -129,7 +142,7 @@ class LandscapeServices:
 
         return area_codes
 
-    def create_lq_names_dict(
+    def _create_lq_names_dict(
         self,
         printer: bool = False,
     ) -> Dict[str, str]:
@@ -149,7 +162,7 @@ class LandscapeServices:
 
         return lq_names_dict
 
-    def create_ls_names_dict(
+    def _create_ls_names_dict(
         self,
         printer: bool = False,
     ) -> Dict[str, str]:
@@ -169,7 +182,7 @@ class LandscapeServices:
 
         return ls_names_dict
 
-    def create_ac_names_dict(
+    def _create_ac_names_dict(
         self,
         printer: bool = False,
     ) -> Dict[str, str]:
@@ -185,10 +198,10 @@ class LandscapeServices:
 
         return ac_names_dict
 
-    def get_color_codes(
+    def _get_color_codes(
         self,
         printer: bool = False,
-    ) -> Dict[str, Dict[str, Dict[int, str]]]:
+    ) -> Dict[int, str]:
         color_codes_list = self.lq_df["COLOR_CODE"].astype(str).tolist()
 
         color_dict = {
@@ -208,7 +221,7 @@ class LandscapeServices:
 
         return color_dict
 
-    def create_lq_dict(
+    def _create_lq_dict(
         self,
         printer: bool = False,
     ) -> Dict[str, Dict[str, Dict[int, str]]]:
@@ -364,14 +377,15 @@ class LandscapeServices:
             )
         results = {}
         # restructure lq_dict to have lq as top-level keys and shape paths as values
+        lq_dict_paths: Dict[str, Dict[str, str]] = {}
         for lq, ls_dict in self.lq_dict.items():
             if lq_to_create and lq not in lq_to_create:
                 continue
-            for ls in ls_dict.keys():
-                self.lq_dict[lq][ls] = f"{self.main.outpaths['ls']}{ls}.shp"  # type: ignore
-        for lq, ls_dict in self.lq_dict.items():
-            # If `lq_to_create` is None, process all shapes
-            # Otherwise, process only the shapes in `lq_to_create`
+            lq_dict_paths[lq] = {
+                ls: make_path(self.main.outpaths, "ls", f"{ls}", ".shp")
+                for ls in ls_dict.keys()
+            }
+        for lq, ls_dict in lq_dict_paths.items():
             if lq_to_create and lq not in lq_to_create:
                 continue
 
@@ -427,10 +441,12 @@ class LandscapeServices:
             "LQ",
             ".shp",
         )
-        for lq in self.lq_dict.keys():
-            self.lq_dict[lq] = f"{self.main.outpaths['lq']}{lq}.shp"  # type: ignore
+        lq_paths = {
+            lq: make_path(self.main.outpaths, "lq", f"{lq}", ".shp")
+            for lq in self.lq_dict.keys()
+        }
 
-        files = [fp for fp in self.lq_dict.values() if "EXC" not in fp]
+        files = [fp for fp in lq_paths.values() if "EXC" not in fp]
         if not files:
             # nothing to concat
             raise ValueError("🛠️ [create_full_lq]: No files found to concatenate")

@@ -1,4 +1,4 @@
-# cluster.py
+# modules/cluster.py
 
 import string
 import numpy as np
@@ -16,29 +16,25 @@ from textwrap import wrap
 from typing import Any, TYPE_CHECKING, List, Dict
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 # import custom utility functions
-from utils import (
+from core.utils import (
     validate_inputs,
     make_path,
 )
 
 # import custom data and variables
-from plotting_constants import (
+from plots.plotting_constants import (
     dpi,
     color_wind,
     color_pv,
     fontsizes_cluster,
 )
 
-from surveydata_dicts import (
-    codes_dict,
-    landscapes_cluster_labels_dict_codes,
-    order_questions_ls,
-)
+from core.survey import mappings
 
-from translations import translations
+from core.translations import translations
 
 
 class Cluster:
@@ -211,7 +207,7 @@ class Cluster:
         df_long = pd.concat([wind_long, pv_long], ignore_index=True)
 
         # Rename landscape names
-        df_long["landscapes"] = df_long["landscapes"].map(codes_dict)
+        df_long["landscapes"] = df_long["landscapes"].map(mappings.Landscapes.CODES)
 
         # Sort values
         df_long = df_long.sort_values(["landscapes", "energy"]).reset_index(drop=True)
@@ -395,7 +391,7 @@ class Cluster:
             for j, cluster in enumerate(
                 [df[0], df[1]]
             ):  # Iterate over clusters for each region with j = 0, 1
-                cluster = cluster.reindex(order_questions_ls)
+                cluster = cluster.reindex(mappings.QuestionOrder.ALL)
                 # count information for title
                 n_counts = cluster_count[region_name][
                     j
@@ -479,7 +475,7 @@ class Cluster:
                 )
 
                 # Set the x tick labels
-                x_dict = landscapes_cluster_labels_dict_codes[language]
+                x_dict = mappings.Landscapes.CLUSTER_LABELS[language]
                 axes[i, j].set_xticks(range(len(self.qmeans[0])))
                 axes[i, j].set_xticklabels(
                     [x_dict.get(tick, "") for tick in range(len(self.qmeans[0]))],

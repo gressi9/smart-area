@@ -1,0 +1,320 @@
+# pipeline/pipeline.py
+
+import os
+import time
+import inspect
+from typing import Callable
+
+from .utils import (
+    abspath,
+    format_duration,
+    format_output_template,
+    filter_func_args,
+    get_mtime,
+    is_outdated,
+)
+
+from .exceptions import (
+    PipelineError,
+    StepNotFoundError,
+    DependencyError,
+    ArgumentError,
+)
+
+from .logger import PipelineLogger
+
+
+class Pipeline:
+    def __init__(self, default_kwargs=None):
+        self.steps = {}  # will store the steps of the pipeline
+        self.default_kwargs = default_kwargs or {}
+        self._current_args = {}  # temporarily store args for formatting
+        self.logger = PipelineLogger(verbose=True, use_emoji=True)
+
+    def summary(self):
+        """Print a clean and readable summary of the pipeline structure."""
+        from .printer import summary as _summary
+
+        _summary(self)
+
+    def dep_tree(self):
+        """
+        Print a box-drawn dependency tree for all registered steps.
+        Always prints the full forest starting from steps that are not referenced
+        as dependencies by any other step.
+        """
+        from .printer import dep_tree as _dep_tree
+
+        _dep_tree(self)
+
+    def add_step(self, name: str, func: Callable, output=None, deps=None):
+        """Register one step in the pipeline.
+        Parameters:
+            name (str): Name of the step.
+            func (Callable): The function to execute for this step.
+            output (str, optional): The output file for this step. Can contain placeholders, which will be filled with keyword arguments passed at runtime.
+            deps (list, optional): List of dictionaries of dependent functions and their arguments. Structure: {"name": "stepname", "args": {...}}.
+        """
+        formatted_deps = []
+        if deps:
+            for dep in deps:
+                if isinstance(dep, str):
+                    formatted_deps.append(
+                        {"name": dep, "args": None}
+                    )  # format deps to dict if only string given
+                elif isinstance(dep, dict):
+                    formatted_deps.append(dep)
+                else:
+                    formatted_deps.append(dep)
+
+        self.steps[name] = {
+            "func": func,
+            "output": output,  # can be str or dict
+            "deps": formatted_deps,
+        }
+
+    def run(
+        self,
+        name,
+        overwrite=False,
+        cascade=False,
+        _root_kwargs=None,
+        _executed=None,
+        _stack=None,
+        **kwargs,
+    ):
+        """
+        Run a step in the pipeline.
+
+        Parameters:
+            name (str): Name of the step to run.
+            overwrite (bool): Whether to overwrite this step’s file.
+            cascade (bool): Whether to also overwrite all dependent files recursively.
+            _root_kwargs (dict, internal): top-level kwargs used to fill templates across the whole run.
+            _executed (set, internal): steps already completed in this run (avoid duplicates)
+            _stack (list, internal): current recursion stack (detect cycles)
+            **kwargs: Additional keyword arguments to pass to the step function for dependencies.
+        """
+        # start timer for the whole run
+        start_complete = time.perf_counter()
+        is_root_call = _root_kwargs is None
+        if is_root_call:
+            self.logger.print_pipeline_start(name)
+            self._any_executed = False  # track if any step actually runs
+        if _root_kwargs is None:
+            # merge default kwargs from constructor with passed kwargs
+            _root_kwargs = {**self.default_kwargs, **kwargs}
+
+        if _executed is None:
+            _executed = set()
+        if _stack is None:
+            _stack = []
+
+        if name in _stack:
+            raise DependencyError(
+                f"🚧 Cyclic dependency detected in pipeline: {' -> '.join(_stack + [name])}"
+            )
+
+        # if already executed earlier in this run, skip
+        if name in _executed:
+            self.logger.print_skip_executed(name)
+            return
+
+        if name not in self.steps:
+            raise StepNotFoundError(f"🚧 Step '{name}' not found in the pipeline.")
+
+        _stack.append(name)
+
+        step = self.steps[name]
+        self._current_args = {
+            **(self.default_kwargs or {}),
+            **_root_kwargs,
+            **kwargs,
+        }  # temporarily store args for formatting
+
+        # build output name dynamically (supports str or dict)
+        # try to get concrete expected output BEFORE running the step.
+        # if step["output"] is a callable, call it with the bound instance (if available).
+        out = None
+        output_template = step.get("output")
+        if output_template is not None:
+            if callable(output_template):
+                try:
+                    owner = getattr(step["func"], "__self__", None)
+                    if owner is not None:
+                        expected = output_template(owner, **self._current_args)
+                    else:
+                        expected = output_template(**self._current_args)
+                    # normalize to absolute paths / list / dict
+                    if isinstance(expected, dict):
+                        out = {k: abspath(v) for k, v in expected.items()}
+                    elif isinstance(expected, list):
+                        out = [abspath(v) for v in expected]
+                    elif isinstance(expected, str):
+                        out = abspath(expected)
+                    else:
+                        out = expected
+                except KeyError:
+                    # missing placeholders -> unresolved/dynamic: we can't check before running
+                    out = None
+                except Exception:
+                    # any other error from expected helper -> treat as dynamic (safe)
+                    out = None
+            else:
+                # string/dict template: try to format using current args; if missing placeholders treat as dynamic
+                try:
+                    formatted = format_output_template(
+                        output_template, **self._current_args
+                    )
+                    if isinstance(formatted, dict):
+                        out = {k: abspath(v) for k, v in formatted.items()}
+                    elif isinstance(formatted, list):
+                        out = [abspath(v) for v in formatted]
+                    else:
+                        out = abspath(formatted) if formatted else None
+                except KeyError:
+                    out = None
+
+        # run dependencies
+        for dep in step["deps"]:
+            dep_name = dep["name"]
+            if dep_name not in self.steps:
+                raise DependencyError(
+                    f"🚧 Dependency '{dep_name}' for step '{name}' is not registered in the pipeline."
+                )
+            dep_args = {}
+            if dep["args"]:
+                try:
+                    dep_args = {
+                        k: v.format(**self._current_args) if isinstance(v, str) else v
+                        for k, v in dep["args"].items()
+                    }
+                except KeyError as e:
+                    missing_key = e.args[0] if e.args else str(e)
+                    raise ArgumentError(
+                        f"🚧 Missing parameter '{missing_key}' for dependency '{dep['name']}' "
+                        f"required by step '{name}'. Provide it when running the pipeline."
+                    ) from e
+            # merge: root + current + dep_args (dep_args should override earlier values)
+            next_kwargs = {**_root_kwargs, **self._current_args, **dep_args}
+            dep_func = self.steps[dep_name]["func"]
+            dep_filtered = filter_func_args(dep_func, next_kwargs)
+
+            sig = inspect.signature(dep_func)
+            for param in sig.parameters:
+                if (
+                    param not in dep_filtered
+                    and param in self._current_args
+                    and param != "self"
+                ):
+                    dep_filtered[param] = self._current_args[param]
+
+            # run dependency with merged arguments
+            self.run(
+                dep_name,
+                overwrite=cascade,
+                cascade=cascade,
+                _root_kwargs=_root_kwargs,
+                _executed=_executed,
+                _stack=_stack.copy(),
+                **dep_filtered,
+            )
+
+        # check if output exists
+        if isinstance(out, dict):
+            file_exists = all(os.path.exists(v) for v in out.values())
+        else:
+            file_exists = out and os.path.exists(out)  # type: ignore
+        # check if output is outdated
+        outdated = is_outdated(self, name, out, step["deps"])
+
+        # format output for print (type-safe)
+        if isinstance(out, dict):
+            out_print = ", ".join(os.path.basename(v) for v in out.values())
+        elif isinstance(out, (str, bytes, os.PathLike)):
+            out_print = os.path.basename(out)
+        else:
+            out_print = ""
+
+        # decide whether to run the step
+        if not file_exists:
+            self.logger.print_nofile(name)
+        elif outdated and not overwrite:
+            self.logger.print_outdated(name, out_print)
+        elif overwrite and file_exists:
+            self.logger.print_overwrite(name, out_print)
+        elif file_exists and not overwrite and not outdated:
+            self.logger.print_exists(name, out_print)
+            _stack.pop()
+            _executed.add(name)
+            if is_root_call and not getattr(self, "_any_executed", False):
+                self.logger.print_all_exist()
+                self.logger.print_pipeline_end()
+            return
+        else:
+            self.logger.print_run_step(name)
+
+        # execute the step function
+        filtered_kwargs = filter_func_args(
+            step["func"], {**_root_kwargs, **kwargs}
+        )  # filter kwargs for accepted parameters
+        start = time.perf_counter()
+        try:
+            result = step["func"](**filtered_kwargs)
+        except Exception as e:
+            raise PipelineError(f"🚨Error executing step '{name}': {e}") from e
+        if not result and out and os.path.exists(out):  # type: ignore
+            result = out
+        duration = time.perf_counter() - start
+        # format duration using timedelta and print as 00h00m00s
+        timestr = format_duration(duration)
+        # determine actual output path: prefer returned path, otherwise the formatted template if exists
+        actual_out = None
+        if isinstance(result, dict):
+            normalized = {}
+            for k, v in result.items():
+                if not isinstance(v, (str, bytes, os.PathLike)):
+                    raise ValueError(
+                        f"Invalid output value for key '{k}' in step '{name}': must be a path string"
+                    )
+                normalized[k] = os.path.abspath(v)
+            self.steps[name]["last_output"] = normalized
+            actual_out = normalized
+            # record mtimes to detect external changes
+            self.steps[name]["_last_output_mtimes"] = {
+                p: get_mtime(p) for p in normalized.values()
+            }
+        elif isinstance(result, str):
+            actual_out = os.path.abspath(result)
+            self.steps[name]["last_output"] = actual_out
+            self.steps[name]["_last_output_mtimes"] = {
+                actual_out: get_mtime(actual_out)
+            }
+        elif out and os.path.exists(out):  # type: ignore
+            actual_out = os.path.abspath(out)  # type: ignore
+            self.steps[name]["last_output"] = actual_out
+            self.steps[name]["_last_output_mtimes"] = {
+                actual_out: (get_mtime(actual_out) if isinstance(out, str) else None)
+            }
+
+        try:
+            used_kwargs_str = repr(filtered_kwargs)
+        except Exception:
+            used_kwargs_str = str({k: "<unrepr>" for k in filtered_kwargs.keys()})
+        self.logger.print_step_complete(name, out_print, timestr, used_kwargs_str)
+        self._any_executed = True  # mark that at least one step executed
+        time.sleep(0.2)
+
+        _stack.pop()
+        _executed.add(name)
+
+        # print total time only for the top-level run invocation
+        if is_root_call:
+            duration_complete = time.perf_counter() - start_complete
+            timestr_c = format_duration(duration_complete)
+
+            self.logger.print_totaltime(name, timestr_c)
+
+            self.logger.print_pipeline_end()
+
+        return actual_out or out

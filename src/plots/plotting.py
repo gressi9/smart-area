@@ -23,19 +23,19 @@ from matplotlib import rcParams
 from typing import Any, Literal, TYPE_CHECKING, Optional, Tuple
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 # import custom utility functions
-from utils import check_existing_directory, validate_inputs
+from core.utils import check_existing_directory, validate_inputs
 
-from plotting_constants import colormap_agreement
+from plots.plotting_constants import colormap_agreement
 
-from translations import translate
+from core.translations import translate
 
 sns.set_style("whitegrid", {"axes.grid": True})
 
 # import custom data and variables
-from plotting_constants import (
+from plots.plotting_constants import (
     dpi,
     cmap_raster,
     cmap_shape,
@@ -47,7 +47,7 @@ from plotting_constants import (
     valid_restrictions_plotting,
 )
 
-from translations import translations, translations_columns
+from core.translations import translations, translations_columns
 
 
 class Plotting:

@@ -1,4 +1,4 @@
-# restrictions.py
+# modules/restrictions.py
 
 import geopandas as gpd
 
@@ -7,11 +7,11 @@ from typing import Dict, List, TYPE_CHECKING, Optional, Union
 import pandas as pd
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 
 # import custom utility functions
-from utils import (
+from core.utils import (
     quick_plot,
     validate_inputs,
     make_path,

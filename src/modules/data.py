@@ -1,4 +1,4 @@
-# data.py
+# modules/data.py
 
 from typing import Any, Dict, List, TYPE_CHECKING, Optional, Tuple, Union
 
@@ -7,17 +7,16 @@ import pandas as pd
 
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 
 # import custom utility functions
-from utils import (
+from core.utils import (
     validate_inputs,
 )
 
 # import custom data and variables
-import surveydata_dicts as sd
-from surveydata_dicts import attributes_dict, slices, gis_dict
+from core.survey import mappings
 
 
 class Data:
@@ -25,7 +24,7 @@ class Data:
         self.main = main
         self.df_survey = self.read_csv()
         self.valid_columns: List[str] = [
-            k for k in attributes_dict.values() if "ID" not in k
+            k for k in mappings.Attributes.COLUMNS.values() if "ID" not in k
         ]
 
     # Initialize valid inputs for survey data
@@ -54,7 +53,7 @@ class Data:
             header=0,
             index_col=0,
         )
-        df.rename(columns=attributes_dict, inplace=True)
+        df.rename(columns=mappings.Attributes.COLUMNS, inplace=True)
         df.index.name = "ID"
         return df
 
@@ -108,10 +107,12 @@ class Data:
         """Returns a sliced DataFrame based on the provided slice name."""
         validate_inputs(
             slice_name,
-            list(slices.keys()),
+            list(mappings.SurveySlices.SLICES.keys()),
             "slice_name",
         )
-        df_sliced = self.df_survey.iloc[:, slices[slice_name].tolist()].copy()
+        df_sliced = self.df_survey.iloc[
+            :, mappings.SurveySlices.SLICES[slice_name].tolist()
+        ].copy()
         if printer:
             print(
                 f"Sliced dataframe for slice '{slice_name}' in region {self.main.region}:\n{df_sliced}\n"
@@ -127,14 +128,14 @@ class Data:
         """Melts the data for the specified slice name."""
         validate_inputs(
             slice_name,
-            list(slices.keys()),
+            list(mappings.SurveySlices.SLICES.keys()),
             "slice_name",
         )
 
         df_survey_sliced = self.slice_data(slice_name)
         df_melted = pd.melt(
             df_survey_sliced.reset_index(),
-            id_vars=[*attributes_dict.values()],
+            id_vars=[*mappings.Attributes.COLUMNS.values()],
             var_name=slice_name,
             value_name="values",
         )
@@ -143,9 +144,23 @@ class Data:
             "wind",
             np.where(df_melted[slice_name].str.contains("PV"), "pv", ""),
         )
-        df_melted[slice_name] = df_melted[slice_name].map(
-            getattr(sd, slice_name + "_dict")
-        )
+
+        # Map survey codes to readable labels based on slice type
+        slice_mapping = {
+            "energy_transition": mappings.SurveyQuestions.GENERAL,
+            "energy_sources": mappings.SurveyQuestions.SOURCES,
+            "energy_transition_statements": mappings.SurveyQuestions.STATEMENTS,
+            "expansion": mappings.SurveyQuestions.EXPANSION,
+            "law": mappings.SurveyQuestions.LAW,
+            "siting": mappings.SurveyQuestions.SITING,
+            "siting_statements": mappings.SurveyQuestions.SITING_STATEMENTS,
+            "landscapes": mappings.Landscapes.LABELS_FULL,
+            "renewables": mappings.SurveyQuestions.RE_GENERAL,
+            "renewables_expansion": mappings.SurveyQuestions.RE_EXPANSION,
+        }
+
+        if slice_name in slice_mapping:
+            df_melted[slice_name] = df_melted[slice_name].map(slice_mapping[slice_name])
         if printer:
             print(
                 f"Melted dataframe for slice '{slice_name}' in region {self.main.region}:\n{df_melted}\n"
@@ -167,13 +182,21 @@ class Data:
         )
         if type == "wide":
             return self.slice_data("landscapes").drop(
-                columns=[k for k in list(attributes_dict.values()) if "ID" not in k]
+                columns=[
+                    k
+                    for k in list(mappings.Attributes.COLUMNS.values())
+                    if "ID" not in k
+                ]
             )
         elif type == "long":
             df = self.melt_data("landscapes").drop(
-                columns=[k for k in list(attributes_dict.values()) if "ID" not in k]
+                columns=[
+                    k
+                    for k in list(mappings.Attributes.COLUMNS.values())
+                    if "ID" not in k
+                ]
             )
-            df["landscapes"] = df["landscapes"].replace(gis_dict)
+            df["landscapes"] = df["landscapes"].replace(mappings.Landscapes.GIS)
             df["region"] = self.main.region
             return df
         else:
@@ -226,7 +249,7 @@ class Data:
         )
         validate_inputs(
             slice_name,
-            list(slices.keys()),
+            list(mappings.SurveySlices.SLICES.keys()),
             "slice_name",
         )
 

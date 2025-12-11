@@ -1,11 +1,9 @@
-from turtle import color
-import geopandas as gpd  # type: ignore
+# modules/toniplot.py
+
+import geopandas as gpd
 import time
 import glob
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
 from collections import OrderedDict
-from typing import List, Literal
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
@@ -13,16 +11,21 @@ import matplotlib.image as img
 import textwrap
 import math
 from pathlib import Path
-from utils import check_input, check_existing_directory
-from plotting_constants import fp_north_arrow, fp_shape_ger, dpi, fontsizes_lq_plots
-from translations import translate, translations
+from core.utils import check_input, check_existing_directory
+from plots.plotting_constants import (
+    fp_north_arrow,
+    fp_shape_ger,
+    dpi,
+    fontsizes_lq_plots,
+)
+from core.translations import translate, translations
 
-from typing import Literal, TYPE_CHECKING, Tuple
+from typing import List, TYPE_CHECKING, Optional, Union
 
 from pipeline import pipeline_step
 
 if TYPE_CHECKING:
-    from main import Main
+    from src.main import Main
 
 
 class Plotting:
@@ -51,7 +54,7 @@ class Plotting:
         else:
             return shapes_list_geojson
 
-    def shp_to_geojson(self, shape_path: str, output_path: str = None) -> str:
+    def shp_to_geojson(self, shape_path: str, output_path: Optional[str] = None) -> str:
         # Converts a shapefile to GeoJSON format if it is a .shp file.
         if not shape_path.endswith(".shp") and not shape_path.endswith(".geojson"):
             raise ValueError(
@@ -73,10 +76,10 @@ class Plotting:
 
     def selection(
         self,
-        direction: str = None,
-        LQ: list[str] = None,
-        LS: list[str] = None,
-        AC: list[int] = None,
+        direction: Optional[str] = None,
+        LQ: Optional[List[str]] = None,
+        LS: Optional[List[str]] = None,
+        AC: Optional[List[int]] = None,
         all: bool = False,
     ) -> List[str]:
         # Function for selecting LQ, LS and/or AC either upwards or downwards (can also be None and selects only the unput one gives)
@@ -91,7 +94,7 @@ class Plotting:
 
         # Turns input AC to string if not str already.
         if AC != None:
-            AC = [str(i) for i in AC]
+            AC = [str(i) for i in AC]  # type: ignore
 
         # Check if input of variables is valid
         check_input(
@@ -123,7 +126,7 @@ class Plotting:
                 none_ok=True,
             )
             direction = check_input(
-                input_v=direction,
+                input_v=direction,  # type: ignore
                 input_list=["up", "down", "none"],
                 name="Direction",
                 include_all=False,
@@ -152,7 +155,7 @@ class Plotting:
                         name="LQ",
                         input_list=LQ_acceptable,
                         ask_again=True,
-                    )
+                    )  # type: ignore
                     print(f"Selected LQ: {LQ}")
 
                 if category == ["LS"]:
@@ -160,7 +163,7 @@ class Plotting:
                         input_list=LS_acceptable,
                         name="LS",
                         ask_again=True,
-                    )
+                    )  # type: ignore
                     print(f"Selected LS: {LS}")
 
                 if category == ["AC"]:
@@ -168,7 +171,7 @@ class Plotting:
                         input_list=AC_acceptable,
                         name="AC",
                         ask_again=True,
-                    )
+                    )  # type: ignore
                     print(f"Selected AC: {AC}")
 
                 more = check_input(
@@ -184,9 +187,9 @@ class Plotting:
                     break
 
             LQ, LS, AC = (
-                list(OrderedDict.fromkeys(LQ)),
-                list(OrderedDict.fromkeys(LS)),
-                list(OrderedDict.fromkeys(AC)),
+                list(OrderedDict.fromkeys(LQ)),  # type: ignore
+                list(OrderedDict.fromkeys(LS)),  # type: ignore
+                list(OrderedDict.fromkeys(AC)),  # type: ignore
             )
 
         # If AC is all and direction is up, all Layers were selected -> all = True
@@ -258,7 +261,7 @@ class Plotting:
                 AC_acceptable,
             )
 
-        return lq_selection, ls_selection, ac_selection
+        return lq_selection, ls_selection, ac_selection  # type: ignore
 
     #############################################################################################################
 
@@ -350,7 +353,7 @@ class Plotting:
         ger_shp.plot(color="none", linewidth=0.5, edgecolor="k", ax=inset_map)
 
         aoi_shp = gpd.read_file(self.main.filepaths["aoi"])
-        aoi_shp = aoi_shp.to_crs(ger_shp.crs)
+        aoi_shp = aoi_shp.to_crs(ger_shp.crs)  # type: ignore
         aoi_shp.plot(facecolor="red", linewidth=0, ax=inset_map)
 
         inset_map.set_xticks([])
@@ -361,7 +364,7 @@ class Plotting:
             spine.set_linewidth(1)  # Set the desired linewidth here
             spine.set_edgecolor("black")  # Set the desired color here
 
-    def change_position(self, variable: str = None, new_position: str = None):
+    def change_position(self, variable: str = None, new_position: str = None):  # type: ignore
         # Change the position of either norht arrow or inset map to customise map
 
         position_list = ["upper right", "upper left", "lower right", "lower left"]
@@ -371,7 +374,7 @@ class Plotting:
             input_list=["north arrow", "inset map"],
             name="Variable",
             include_all=False,
-        )
+        )  # type: ignore
         if variable == "north arrow":
             old_position = self.position_north_arrow
         if variable == "inset map":
@@ -382,7 +385,7 @@ class Plotting:
 
         new_position = check_input(
             input_v=new_position,
-            input_list=valid_list,
+            input_list=valid_list,  # type: ignore
             name=variable,
             include_all=False,
         )
@@ -391,16 +394,20 @@ class Plotting:
         else:
             self.position_inset_map = new_position
 
-    def change_dpi(self, new_dpi: int = None):
+    def change_dpi(self, new_dpi: Optional[int] = None):
         if new_dpi == None:
             new_dpi = input(
-                f"Please enter the new dpi for plots. The current dpi is {dpi}."
-            )
-        print(f"Changed dpi from {dpi} to {new_dpi}.")
+                f"Please enter the new dpi for plots. The current dpi is {dpi}."  # type: ignore
+            )  # type: ignore
+        print(f"Changed dpi from {dpi} to {new_dpi}.")  # type: ignore
         dpi = new_dpi
 
     def tick_frequencies(
-        self, v_min: any, v_max: any, step_major: any, count_minor: int = None
+        self,
+        v_min: int,
+        v_max: int,
+        step_major: int,
+        count_minor: Optional[int] = None,
     ):
         major_list = []
         minor_list = []
@@ -441,7 +448,7 @@ class Plotting:
         color = "black"
         lw = 1.5
         aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.main.plot.ax, zorder=5)
-        handle = mpl.patches.Patch(
+        handle = mpl.patches.Patch(  # type: ignore
             color=color, lw=lw, fill=False, label=f"{self.main.region}"
         )
         self.handles_aoi.append(handle)
@@ -453,7 +460,7 @@ class Plotting:
         lw = 0
         alpha = 1
         exc.plot(color=color, lw=lw, alpha=alpha, ax=self.main.plot.ax, zorder=4)
-        handle = mpl.patches.Patch(
+        handle = mpl.patches.Patch(  # type: ignore
             color=color,
             lw=lw,
             fill=True,
@@ -475,7 +482,7 @@ class Plotting:
 
         if LQ != True:
             if length < 2:
-                handle = mpl.patches.Patch(color=None, lw=0, fill=False, label=None)
+                handle = mpl.patches.Patch(color=None, lw=0, fill=False, label=None)  # type: ignore
 
                 legend_handles.append(handle)
             if length < 4:
@@ -568,7 +575,7 @@ class Plotting:
     def plot_shp(
         self,
         shp: gpd.GeoDataFrame,
-        order_list: list[str] = None,
+        order_list: Optional[List[str]] = None,
     ) -> None:
 
         lw = 0
@@ -576,9 +583,9 @@ class Plotting:
         if order_list == None:
             order_list = self.main.ls.valid_ac
 
-        for ac in order_list:
+        for ac in order_list:  # type: ignore
             if ac in [*shp["AREA_CODE"]]:
-                row_color = self.main.ls.cc_dict[ac]
+                row_color = self.main.ls.cc_dict[ac]  # type: ignore
                 row_shp = shp.loc[shp["AREA_CODE"] == ac]
                 if type(row_color) == float:
                     if math.isnan(row_color):
@@ -589,7 +596,7 @@ class Plotting:
                 row_shp.plot(
                     color=row_color, ax=self.main.plot.ax, lw=lw, zorder=1, alpha=0.9
                 )
-                handle = mpl.patches.Patch(
+                handle = mpl.patches.Patch(  # type: ignore
                     color=row_color,
                     lw=1,
                     fill=True,
@@ -599,10 +606,10 @@ class Plotting:
 
     def set_title(
         self,
-        LQ: str = None,
-        LS: str = None,
-        AC: str = None,
-        ac_list: bool = False,
+        LQ: Optional[str] = None,
+        LS: Optional[str] = None,
+        AC: Optional[str] = None,
+        ac_list: Optional[List[str]] = None,
     ):
         translation_vars = {"region": self.main.region}
 
@@ -627,14 +634,14 @@ class Plotting:
                 translation_vars["LS_Text"] = LS_Text
             if AC != None:
                 title_name = "title_shp"
-                AC_Text = self.main.ls.ac_names_dict[int(AC)]
+                AC_Text = self.main.ls.ac_names_dict[int(AC)]  # type: ignore
                 translation_vars["AC_Text"] = AC_Text
 
             # Generate title
             title = textwrap.fill(
                 translate(
                     translations, "de", label_title, title_name, **translation_vars
-                ),
+                ),  # type: ignore
                 width=45,
             )
 
@@ -648,14 +655,14 @@ class Plotting:
 
     def plot(
         self,
-        shp: gpd.GeoDataFrame = None,
-        LQ: str = None,
-        LS: str = None,
-        AC: str = None,  # Can be used for raster and shapefile general
-        ac_list: list[str] = None,
+        shp: Optional[gpd.GeoDataFrame] = None,
+        LQ: Optional[str] = None,
+        LS: Optional[str] = None,
+        AC: Optional[str] = None,
+        ac_list: Optional[List[str]] = None,
         LQ_check: bool = False,
         save: bool = False,
-        save_fn: str = None,
+        save_fn: Optional[str] = None,
     ):
         self.main.plot.handles = (
             []
@@ -667,7 +674,7 @@ class Plotting:
 
         self.main.plot.subplot()
 
-        self.plot_shp(shp=shp)
+        self.plot_shp(shp=shp)  # type: ignore
         self.set_title(LQ=LQ, LS=LS, AC=AC, ac_list=ac_list)
 
         # plot excluded areas and aoi shapefile
@@ -708,11 +715,11 @@ class Plotting:
 
     def plotting_general(
         self,
-        LQ: list[str] = None,
-        LS: list[str] = None,
-        AC: list[str, int] = None,
+        LQ: Optional[List[str]] = None,
+        LS: Optional[List[str]] = None,
+        AC: Optional[List[Union[str, int]]] = None,
         acs_in_one: bool = False,
-        direction: str = None,
+        direction: Optional[str] = None,
         all: bool = False,
         save: bool = False,
     ):
@@ -724,7 +731,7 @@ class Plotting:
             direction = "none"
 
         lq_list, ls_list, ac_list = self.selection(
-            direction=direction, LQ=LQ, LS=LS, AC=AC, all=all
+            direction=direction, LQ=LQ, LS=LS, AC=AC, all=all  # type: ignore
         )
         print(f"lq_list = {lq_list}\nls_list = {ls_list}\nac_list = {ac_list}\n")
         shp = gpd.read_file(self.main.outpaths["full"] + "LQ.shp")
@@ -780,7 +787,7 @@ class Plotting:
                 save_fn = "temp_map.png"
                 self.plot(
                     shp=temp_shp,
-                    ac_list=ac_list,
+                    ac_list=ac_list,  # type: ignore
                     save=save,
                     save_fn=save_fn,
                 )
@@ -800,7 +807,7 @@ class Plotting:
                     temp_shp = shp.loc[shp["AREA_CODE"] == i]
                     self.plot(
                         shp=temp_shp,
-                        AC=i,
+                        AC=i,  # type: ignore
                         save=save,
                         save_fn=save_fn,
                     )
@@ -809,13 +816,13 @@ class Plotting:
     @pipeline_step(output=None, deps=["ls.create_full_lq"])
     def start_plotting(
         self,
-        LQ: list[str] = None,
-        LS: list[str] = None,
-        AC: list[int] = None,
+        LQ: Optional[List[str]] = None,
+        LS: Optional[List[str]] = None,
+        AC: Optional[List[int]] = None,
         acs_in_one: bool = False,
-        direction: str = None,
+        direction: Optional[str] = None,
         all: bool = False,
-        save: bool = None,
+        save: bool = False,
     ):
 
         # Plotting shapefiles
@@ -836,7 +843,7 @@ class Plotting:
         self.plotting_general(
             LQ=LQ,
             LS=LS,
-            AC=AC,
+            AC=AC,  # type: ignore
             acs_in_one=acs_in_one,
             direction=direction,
             all=all,

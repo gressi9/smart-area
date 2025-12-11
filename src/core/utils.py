@@ -1,6 +1,7 @@
 # utils.py
 
 import os
+import sys
 import time
 from typing import Any, List, Optional, Sequence, Tuple, Union
 from matplotlib import pyplot as plt
@@ -117,7 +118,11 @@ def make_path(
 def check_existing_directory(filepath: str) -> None:
     directory = os.path.dirname(filepath)
     if not os.path.exists(directory):
-        os.makedirs(directory)
+        try:
+            os.makedirs(directory)
+        except OSError as e:
+            print(f"Error creating directory {directory}: {e}")
+            sys.exit(1)
 
 
 def create_raster(
@@ -260,10 +265,10 @@ def ask(question: str, valid_list: List[str], v_name: str, silent: bool = False)
 
 
 def check_input(
-    input_list: List[Any],
+    input_list: List[Optional[str]],
     name: str,
-    input_v: Any = None,
-    question: str = None,
+    input_v: Optional[Any] = None,
+    question: Optional[Any] = None,
     ask_again: bool = False,
     include_all: bool = True,
     silent: bool = False,
@@ -333,7 +338,7 @@ def check_input(
         return input_v
 
 
-def convert_list_to_str(input_list: list[any]) -> str:
+def convert_list_to_str(input_list: list) -> str:
     if not input_list:
         raise ValueError("Cannot convert an empty list to string.")
     if len(input_list) == 1:
@@ -342,13 +347,3 @@ def convert_list_to_str(input_list: list[any]) -> str:
         raise ValueError(
             f"Cannot convert input to string because its length is greater than 1."
         )
-
-
-def check_existing_directory(filepath: str) -> None:
-    directory = os.path.dirname(filepath)
-    if not os.path.exists(directory):
-        try:
-            os.makedirs(directory)
-        except OSError as e:
-            print(f"Error creating directory {directory}: {e}")
-            sys.exit(1)
