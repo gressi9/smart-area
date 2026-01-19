@@ -1,7 +1,7 @@
 # config/models.py
 
 from dataclasses import dataclass
-from typing import Dict
+from .paths import Paths
 
 
 @dataclass
@@ -15,5 +15,7 @@ class RegionConfig:
     short: str
     crs: str
     crs_name: str
-    filepaths: Dict[str, str]
-    outpaths: Dict[str, str]
+
+    @property
+    def paths(self) -> Paths:
+        return Paths(self.short)

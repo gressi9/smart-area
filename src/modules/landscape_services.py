@@ -1,7 +1,7 @@
 # modules/landscape_services.py
 
-import glob
 import os
+from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 import numpy as np
@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 # import custom utility functions
 from core.utils import (
     quick_plot,
-    make_path,
     validate_inputs,
 )
 
@@ -28,7 +27,7 @@ class LandscapeServices:
         self.main = main
 
         # Load the data once in the constructor
-        self.lq_df = self.read_xlsx()
+        self.lq_df = self.read_xlsx(self.main.paths.lq_table)
         self.fill_columns()  # fills empty rows with the previous row's values
 
         self.valid_ls_survey = [
@@ -42,9 +41,7 @@ class LandscapeServices:
         self.ac_names_dict = self._create_ac_names_dict()
 
         # Initialize shape files list once
-        self.shapes_list: List[str] = glob.glob(
-            self.main.filepaths["shapes"]
-        )  # change directory if necessary
+        self.shapes_list: List[Path] = list(self.main.paths.shapes.glob("*.shp"))
 
         # Create the LQ dictionary once
         self.lq_dict = self._create_lq_dict()
@@ -66,8 +63,8 @@ class LandscapeServices:
     def valid_ac(self):
         return self.lq_df["AREA_CODE"].unique().tolist()
 
-    def read_xlsx(self) -> pd.DataFrame:
-        df = pd.read_excel(self.main.filepaths["lq_table"], header=0, usecols="A:P")
+    def read_xlsx(self, fp) -> pd.DataFrame:
+        df = pd.read_excel(fp, header=0, usecols="A:P")
         return df
 
     def fill_columns(
@@ -110,18 +107,13 @@ class LandscapeServices:
             "scenario",
         )
         if scenario:
-            self.main.filepaths["lq_table"] = (
-                f"X:/SmartArea/Tabellen/LQ_ingo_scenario_{scenario}.xlsx"
-            )
-            self.lq_df = (
-                self.read_xlsx()
-            )  # reload the DataFrame to use correct table source
+            fp = self.main.paths.scenario_table(scenario)
+            # reload the DataFrame to use correct table source
+            self.lq_df = self.read_xlsx(fp)
         elif scenario is None:
             # Always reload the default file to avoid using a possibly modified scenario as source
-            self.main.filepaths["lq_table"] = (
-                f"X:/SmartArea/Tabellen/LQ_{self.main.short}.xlsx"
-            )
-            self.lq_df = self.read_xlsx()
+            fp = self.main.paths.lq_table
+            self.lq_df = self.read_xlsx(fp)
         area_code_columns = [
             x for x in self.lq_df.columns if x.startswith(tuple(self.main.energy))
         ]
@@ -224,7 +216,7 @@ class LandscapeServices:
     def _create_lq_dict(
         self,
         printer: bool = False,
-    ) -> Dict[str, Dict[str, Dict[int, str]]]:
+    ) -> Dict[str, Dict[str, Dict[int, Path]]]:
         lq_dict = {
             lq: {
                 ls: {
@@ -235,7 +227,7 @@ class LandscapeServices:
                     .unique()  # type: ignore
                     .tolist()
                     for shp in self.shapes_list
-                    if str(ac) in shp
+                    if str(ac) in shp.name
                 }
                 for ls in self.valid_ls
                 if ls
@@ -266,7 +258,7 @@ class LandscapeServices:
             for ls in ls_dict.keys():
                 if ls_to_create and ls not in ls_to_create:
                     continue
-                save_fn = make_path(self.main.outpaths, "ls", f"{ls}", ".shp")
+                save_fn = self.main.paths.ls_out(ls)
                 results[ls] = save_fn
         return results
 
@@ -299,7 +291,7 @@ class LandscapeServices:
             for ls, shape_dict in ls_dict.items():
                 if ls_to_create and ls not in ls_to_create:
                     continue
-                save_fn = make_path(self.main.outpaths, "ls", f"{ls}", ".shp")
+                save_fn = self.main.paths.ls_out(ls)
 
                 files = list(shape_dict.values())
                 if not files:
@@ -355,7 +347,7 @@ class LandscapeServices:
         for lq in self.lq_dict.keys():
             if lq_to_create and lq not in lq_to_create:
                 continue
-            save_fn = make_path(self.main.outpaths, "lq", f"{lq}", ".shp")
+            save_fn = self.main.paths.lq_out(lq)
             results[lq] = save_fn
         return results
 
@@ -377,13 +369,12 @@ class LandscapeServices:
             )
         results = {}
         # restructure lq_dict to have lq as top-level keys and shape paths as values
-        lq_dict_paths: Dict[str, Dict[str, str]] = {}
+        lq_dict_paths: Dict[str, Dict[str, Path]] = {}
         for lq, ls_dict in self.lq_dict.items():
             if lq_to_create and lq not in lq_to_create:
                 continue
             lq_dict_paths[lq] = {
-                ls: make_path(self.main.outpaths, "ls", f"{ls}", ".shp")
-                for ls in ls_dict.keys()
+                ls: self.main.paths.ls_out(ls) for ls in ls_dict.keys()
             }
         for lq, ls_dict in lq_dict_paths.items():
             if lq_to_create and lq not in lq_to_create:
@@ -419,7 +410,7 @@ class LandscapeServices:
             title = f"{lq} in {self.main.region}"
             if plotter:
                 quick_plot("shape", shp, title)
-            save_fn = make_path(self.main.outpaths, "lq", f"{lq}", ".shp")
+            save_fn = self.main.paths.lq_out(lq)
             if save:
                 shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
             results[lq] = save_fn
@@ -427,7 +418,7 @@ class LandscapeServices:
         return results
 
     @pipeline_step(
-        output="{full_path}LQ.shp",
+        output=lambda self: self.main.paths.lq_full_out(),
         deps=["create_lq"],
     )
     def create_full_lq(
@@ -435,18 +426,10 @@ class LandscapeServices:
         save: bool = False,
         plotter: bool = False,
     ) -> str:
-        save_fn = make_path(
-            self.main.outpaths,
-            "full",
-            "LQ",
-            ".shp",
-        )
-        lq_paths = {
-            lq: make_path(self.main.outpaths, "lq", f"{lq}", ".shp")
-            for lq in self.lq_dict.keys()
-        }
+        save_fn = self.main.paths.lq_full_out()
+        lq_paths = {lq: self.main.paths.lq_out(lq) for lq in self.lq_dict.keys()}
 
-        files = [fp for fp in lq_paths.values() if "EXC" not in fp]
+        files = [fp for fp in lq_paths.values() if "EXC" not in fp.name]
         if not files:
             # nothing to concat
             raise ValueError("🛠️ [create_full_lq]: No files found to concatenate")

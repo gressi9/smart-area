@@ -16,12 +16,11 @@ from textwrap import wrap
 from typing import Any, TYPE_CHECKING, List, Dict
 
 if TYPE_CHECKING:
-    from src.main import Main
+    from main import Main
 
 # import custom utility functions
 from core.utils import (
     validate_inputs,
-    make_path,
 )
 
 # import custom data and variables
@@ -548,12 +547,7 @@ class Cluster:
 
         plt.tight_layout()
 
-        save_fn = make_path(
-            self.main.outpaths,
-            "charts",
-            f"cluster/cluster_{language}",
-            "png",
-        )
+        save_fn = self.main.paths.plot_cluster_out(language=language)
 
         if save:
             plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")

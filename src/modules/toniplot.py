@@ -672,7 +672,7 @@ class Plotting:
 
         # Plot layout with general maps
 
-        self.main.plot.subplot()
+        self.main.plot._subplot()
 
         self.plot_shp(shp=shp)  # type: ignore
         self.set_title(LQ=LQ, LS=LS, AC=AC, ac_list=ac_list)
@@ -682,11 +682,11 @@ class Plotting:
         # plot the excluded areas (built up areas, water bodies, relief)
         self.plot_exc()
         # plot capital cities of counties
-        self.main.plot.plot_cities()
+        self.main.plot._plot_cities()
         # add legend
         self.add_legend(LQ=LQ_check)
         # remove ticks and labels of map
-        self.main.plot.xy_labels_ticks()
+        self.main.plot._xy_labels_ticks()
         if self.position_inset_map == self.position_north_arrow:
             print(
                 f"The positions for north arrow and inset map are the same: {self.position_inset_map}"
@@ -695,7 +695,7 @@ class Plotting:
         # add north arrow as image
         self.north_arrow()
         # add scalebar
-        self.main.plot.scalebar()
+        self.main.plot._scalebar()
         # add crs annotation as text
 
         # add inset map with germany overview

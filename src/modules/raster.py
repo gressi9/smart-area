@@ -1,6 +1,6 @@
 # modules/raster.py
 
-import glob
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import rasterio as rio
@@ -9,7 +9,7 @@ import geopandas as gpd
 from typing import Dict, List, TYPE_CHECKING, Optional, Union
 
 if TYPE_CHECKING:
-    from src.main import Main
+    from main import Main
 
 # import custom utility functions
 from pipeline import pipeline_step
@@ -18,7 +18,6 @@ from core.utils import (
     create_raster,
     quick_plot,
     validate_inputs,
-    make_path,
 )
 
 # import custom data and variables
@@ -67,12 +66,7 @@ class Raster:
         if group == "landscapes" and "ID" in grouped_means.columns:
             grouped_means = grouped_means.drop("ID", axis=1)
 
-        save_fn = make_path(
-            self.main.outpaths,
-            "excel",
-            f"{self.main.short}_gis_means_{group}",
-            "xlsx",
-        )
+        save_fn = self.main.paths.gis_means_out(group)
 
         if save:
             grouped_means.to_excel(save_fn)
@@ -147,16 +141,17 @@ class Raster:
                     if id_to_rasterize and i not in id_to_rasterize:
                         continue
                     key = f"ID_{i}_{landscape}_{energy}"
-                    name = f"raster_id/single_value_raster/{self.main.short}_ID{str(i)}_{energy}_{landscape}"
-                    out[key] = make_path(self.main.outpaths, "raster", name, "tif")
+                    out[key] = self.main.paths.raster_id_single_value_out(
+                        i, energy, landscape
+                    )
             else:
                 key = f"{landscape}_{energy}"
-                name = f"raster_landscape/{self.main.short}_{energy}_{landscape}_mean"
-                out[key] = make_path(self.main.outpaths, "raster", name, "tif")
+                out[key] = self.main.paths.raster_landscape_mean_out(energy, landscape)
         return out
 
     @pipeline_step(
-        output=lambda self, **kw: self._rasterize_output(**kw), deps=["ls.create_ls"]
+        output=lambda self, **kw: self._rasterize_output(**kw),
+        deps=["ls.create_ls"],
     )
     def rasterize(
         self,
@@ -167,14 +162,14 @@ class Raster:
         slice_name: str = "landscapes",
         save: bool = False,
         plotter: bool = False,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         import gc
 
         # preload AOI once when saving to avoid repeated reads
         aoi = None
         if save:
             try:
-                aoi = gpd.read_file(f"{self.main.filepaths['aoi']}")
+                aoi = gpd.read_file(self.main.paths.aoi)
             except Exception:
                 aoi = None
 
@@ -217,7 +212,7 @@ class Raster:
                 print(f"🛠️ [rasterize]: could not get ID list from grouped means: {e}")
         ids = id_list if id_to_create is None else convert_string_to_list(id_to_create)
         # create results output dict
-        results: Dict[str, str] = {}
+        results: Dict[str, Path] = {}
         try:
             for landscape in landscapes:
                 if ls_to_create and landscape not in ls_to_create:
@@ -236,19 +231,17 @@ class Raster:
                     )
 
                     if i is not None:
-                        raster_name = f"raster_id/single_value_raster/{self.main.short}_ID{str(i)}_{energy}_{landscape}"
+                        save_fn_raster = self.main.paths.raster_id_single_value_out(
+                            i, energy, landscape
+                        )
                         plot_title = f"Mean value for {landscape} and {energy} and ID{i} in {self.main.short}"
                     else:
-                        raster_name = f"raster_landscape/{self.main.short}_{energy}_{landscape}_mean"
+                        save_fn_raster = self.main.paths.raster_landscape_mean_out(
+                            energy, landscape
+                        )
                         plot_title = f"Mean value for {landscape} and {energy} in {self.main.short}"
 
-                    save_fn_raster = make_path(
-                        self.main.outpaths,
-                        "raster",
-                        raster_name,
-                        "tif",
-                    )
-                    ls_path = f"{self.main.outpaths['ls']}{landscape}.shp"
+                    ls_path = self.main.paths.ls_out(landscape)
                     gdf = gpd.read_file(ls_path)
                     try:
                         if landscape == "TIF":
@@ -307,7 +300,13 @@ class Raster:
 
         return results
 
-    def _raster_mean_output(self, group, energy, id_to_create=None, **kwargs):
+    def _raster_mean_output(
+        self,
+        group,
+        energy,
+        id_to_create=None,
+        **kwargs,
+    ) -> Dict[str, Path]:
         """
         Lightweight: return expected dict of raster mean file paths without reading files.
         Uses same naming convention as raster_mean.
@@ -330,8 +329,7 @@ class Raster:
             )
         results = {}
         if group == "landscapes":
-            name = f"raster_final/{self.main.short}_landscapes_{energy}_mean"
-            results[energy] = make_path(self.main.outpaths, "raster", name, "tif")
+            results[energy] = self.main.paths.raster_mean_out(energy)
         if group == "id":
             id_list = [
                 str(k)
@@ -347,9 +345,8 @@ class Raster:
             for i in ids:
                 if id_to_create and i not in id_to_create:
                     continue
-                name = f"raster_id/{self.main.short}_ID{i}_{energy}_mean"
-                results[f"ID_{i}_{energy}"] = make_path(
-                    self.main.outpaths, "raster", name, "tif"
+                results[f"ID_{i}_{energy}"] = self.main.paths.raster_mean_id_out(
+                    energy, i
                 )
         return results
 
@@ -386,8 +383,11 @@ class Raster:
 
         if group == "landscapes":
             print(f"🛠️ [raster_mean]: creating raster mean for landscapes {energy}...")
-            raster_dir = f"{self.main.outpaths['raster']}raster_landscape/*.tif"
-            raster_pathlist = [p for p in glob.glob(raster_dir) if energy in p]
+            raster_pathlist = [
+                p
+                for p in self.main.paths._raster_landscape_dir.glob("*.tif")
+                if energy in p.name
+            ]
 
             rasters = [rio.open(path).read(1) for path in raster_pathlist]
             out_mean = np.nanmean(rasters, axis=0)
@@ -400,12 +400,7 @@ class Raster:
             if plotter:
                 quick_plot("raster", out_mean, plot_title, cmap_raster)
 
-            save_fn = make_path(
-                self.main.outpaths,
-                "raster",
-                f"raster_final/{self.main.short}_landscapes_{energy}_mean",
-                "tif",
-            )
+            save_fn = self.main.paths.raster_mean_out(energy)
             if save:
                 with rio.open(save_fn, "w+", **meta) as dst:
                     dst.write(out_mean.astype(rio.float32), 1)
@@ -413,10 +408,7 @@ class Raster:
 
         elif group == "id":
             print(f"🛠️ [raster_mean]: creating raster mean for IDs {energy}...")
-            raster_dir = (
-                f"{self.main.outpaths['raster']}raster_id/single_value_raster/*.tif"
-            )
-            raster_pathlist = glob.glob(raster_dir)
+            raster_pathlist = self.main.paths._raster_single_id_dir.glob("*.tif")
             id_list = [
                 str(k)
                 for k in self.main.data.df_survey.index.get_level_values("ID")
@@ -436,7 +428,9 @@ class Raster:
                     f"🛠️ [raster_mean]: creating raster mean for ID {i} and {energy}..."
                 )
                 paths_list = [
-                    k for k in raster_pathlist if energy in k and f"_ID{i}_" in k
+                    k
+                    for k in raster_pathlist
+                    if energy in k.name and f"_ID{i}_" in k.name
                 ]
 
                 rasters = [rio.open(path).read(1) for path in paths_list]
@@ -450,12 +444,7 @@ class Raster:
                 if plotter:
                     quick_plot("raster", out_mean, plot_title, cmap_raster)
 
-                save_fn = make_path(
-                    self.main.outpaths,
-                    "raster",
-                    f"raster_id/{self.main.short}_ID{i}_{energy}_mean",
-                    "tif",
-                )
+                save_fn = self.main.paths.raster_mean_id_out(energy, i)
                 if save:
                     with rio.open(save_fn, "w+", **meta) as dst:
                         dst.write(out_mean.astype(rio.float32), 1)
@@ -472,7 +461,7 @@ class Raster:
         subset_to_create: Optional[List[str]] = None,
         slice_name: str = "landscapes",
         **kwargs,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         """
         Lightweight: return expected output dict for raster_mean_subset_by_id without reading files.
         Mirrors the same keys and path-format used by raster_mean_subset_by_id.
@@ -516,15 +505,15 @@ class Raster:
                 "subset_to_create",
             )
 
-        results: Dict[str, str] = {}
+        results = {}
         for subset in subsets:
             if subset_to_create and subset not in subset_to_create:
                 continue
-            save_fn = make_path(
-                self.main.outpaths,
-                "raster",
-                f"raster_subset/{data}/{column if data=='columns' else ''}/{self.main.short}_subset_{data}_{subset}_{energy}_mean",
-                "tif",
+            save_fn = self.main.paths.raster_mean_subset_out(
+                energy,
+                subset,
+                data,
+                column,  # type: ignore
             )
             results[f"{data}_{subset}_{energy}"] = save_fn
 
@@ -549,7 +538,7 @@ class Raster:
         slice_name: str = "landscapes",
         save: bool = False,
         plotter: bool = False,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         """
         Compute and optionally save the mean suitability raster for each subset (cluster or user-defined column group)
         by averaging per-ID raster files.
@@ -566,7 +555,7 @@ class Raster:
         linkage : Optional[str], optional
             Linkage method forwarded to cluster lookup when data == "cluster". Default is "ward".
         subset_to_create : Optional[List[str]], optional
-            If provided, restrict processing to this subset list. Validated against discovered subset keys.
+            If provided, restrict processing to this subset list, else process all subsets. Validated against discovered subset keys.
             Default is None.
         slice_name : str, optional
             Slice identifier forwarded to cluster lookup when data == "cluster". Default is "landscapes".
@@ -625,8 +614,7 @@ class Raster:
             "subset_to_create",
         )
 
-        raster_dir = f"{self.main.outpaths['raster']}raster_id/*.tif"
-        raster_pathlist = glob.glob(raster_dir)
+        raster_pathlist = self.main.paths._raster_id_dir.glob("*.tif")
         results = {}
         # process each subset
         for subset in subsets:
@@ -641,16 +629,18 @@ class Raster:
                 k
                 for k in raster_pathlist
                 for i in ids_for_subset
-                if energy in k and f"_ID{i}_" in k
+                if energy in k.name and f"_ID{i}_" in k.name
             ]
 
-            save_fn = make_path(
-                self.main.outpaths,
-                "raster",
-                f"raster_subset/{data}/{column if data=='columns' else ''}/{self.main.short}_subset_{data}_{subset}_{energy}_mean",
-                "tif",
+            save_fn = self.main.paths.raster_mean_subset_out(
+                energy,
+                subset,
+                data,
+                column,  # type: ignore
             )
-            rasters = [rio.open(path).read(1) for path in paths_list if energy in path]
+            rasters = [
+                rio.open(path).read(1) for path in paths_list if energy in path.name
+            ]
 
             out_mean = np.nanmean(rasters, axis=0)
 

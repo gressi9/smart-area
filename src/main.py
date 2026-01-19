@@ -10,38 +10,37 @@ from config import (
     lauspree_config,
 )
 
+from config import Paths
+
 # pipeline import
 from pipeline import Pipeline
 
 # custom class imports
-from modules.negotiation import Negotiation
-from modules.stats import Statistics
-from modules.cluster import Cluster
-from modules.raster import Raster
-from plots.plotting import Plotting
-from modules.restrictions import Restrictions
-from modules.data import Data
-from modules.landscape_services import LandscapeServices
-from modules.toniplot import Plotting as ToniPlot
+from modules import Negotiation
+from modules import Statistics
+from modules import Cluster
+from modules import Raster
+from plots import Plotting
+from modules import Restrictions
+from modules import Data
+from modules import LandscapeServices
+from modules import ToniPlot
 
 
 class Main:
 
     def __init__(
         self,
-        filepaths: Dict[str, str],
         region: str,
         short: str,
         crs: str,
         crs_name: str,
-        outpaths: Dict[str, str],
     ):
-        self.filepaths = filepaths  # Filepaths for the region
         self.region = region  # Full name of the region
         self.short = short  # Short name for the region
         self.crs = crs  # Coordinate Reference System
         self.crs_name = crs_name  # Name of the Coordinate Reference System
-        self.outpaths = outpaths  # Output filepaths for the region
+        self.paths = Paths(self.short)
 
         # custom class functions
         self.neg = Negotiation(self)
@@ -61,9 +60,6 @@ class Main:
             "crs": self.crs,
             "crs_name": self.crs_name,
         }
-        # flatten outpaths entries like "restriction"
-        defaults.update({f"{k}_path": v for k, v in self.outpaths.items()})
-        defaults.update({f"{k}_path": v for k, v in self.filepaths.items()})
         self.pipeline = Pipeline(default_kwargs=defaults)
 
         self.register_pipeline_steps()
@@ -108,19 +104,15 @@ class Main:
 
 
 ingo = Main(
-    filepaths=ingo_config.filepaths,
     region=ingo_config.name,
     short=ingo_config.short,
     crs=ingo_config.crs,
     crs_name=ingo_config.crs_name,
-    outpaths=ingo_config.outpaths,
 )
 
 lauspree = Main(
-    filepaths=lauspree_config.filepaths,
     region=lauspree_config.name,
     short=lauspree_config.short,
     crs=lauspree_config.crs,
     crs_name=lauspree_config.crs_name,
-    outpaths=lauspree_config.outpaths,
 )

@@ -1,6 +1,6 @@
 # plotting_constants.py
 
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple, Union
 import matplotlib.colors as mcolors
 
 # resolution for plots
@@ -9,8 +9,9 @@ dpi: int = 1200
 # colors and colormaps for plots
 color_wind: str = "#1B58E9"  # blue color for wind
 color_pv: str = "#E9AC1A"  # orange color for pv
+wind_zone_color: str = "#1B58E9"  # light blue for wind zones
 cmap_raster: str = "RdYlGn"  # colormap for raster plots
-cmap_shape = {
+cmap_restrictions = {
     "exc": "#C00505",
     "res": "#FDC000",
     "free": "#09B054",
@@ -62,14 +63,9 @@ fontsizes_lq_plots: Dict[str, int] = {
     "city_labels": 15,
 }
 
-valid_levels = ["base", "dissolved", "overlay", "full"]
-valid_restrictions_plotting = ["exc", "res", "free", "merged"]
-
 
 # colormap creation function
-def colormap_agreement(
-    style: str,
-) -> Tuple[mcolors.LinearSegmentedColormap, mcolors.Normalize]:
+def colormap_agreement(style: Optional[str]):
     colors = [
         (0.5, 0.0, 0.0),  # Dark red (101)
         (1.0, 0.4, 0.4),  # Light red (150)
@@ -117,5 +113,11 @@ def colormap_agreement(
             style, list(zip(positions, colors))
         )
         norm = mcolors.Normalize(vmin=0, vmax=100)
+
+    else:
+        cmap = cmap_raster
+        vmin = 0
+        vmax = 100
+        norm = mpl.colors.Normalize(vmin=vmin, vmax=vmax)  # type: ignore
 
     return cmap, norm

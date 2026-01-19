@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 # import custom utility functions
 from core.utils import (
     print_save_message,
-    check_existing_directory,
     format_p,
     validate_inputs,
 )
@@ -289,14 +288,9 @@ class Statistics:
         if p_formatter:
             results_df["p value"] = results_df["p value"].apply(format_p)
 
-        save_fn = (
-            f"{self.main.outpaths['excel']}statistic_tests/MWU_{input_data}_{energy}.xlsx"
-            if input_data == "region"
-            else f"{self.main.outpaths['excel']}statistic_tests/MWU_{self.main.region}_{input_data}_{energy}.xlsx"
-        )
+        save_fn = self.main.paths.mann_whitney_u_out(energy, input_data)
 
         if save:
-            check_existing_directory(save_fn)
             results_df.to_excel(save_fn, index=False)
 
         print_save_message(save_fn, start_time, save)
@@ -413,14 +407,10 @@ class Statistics:
         if p_formatter:
             results_df["p value"] = results_df["p value"].apply(format_p)
 
-        save_fn = f"{self.main.outpaths['excel']}statistic_tests/{self.main.region}_wilcoxon_results_energy_pairwise.xlsx"
+        save_fn = self.main.paths.wilcoxon_out()
 
         if save:
-            check_existing_directory(save_fn)
-            results_df.to_excel(
-                save_fn,
-                index=False,
-            )
+            results_df.to_excel(save_fn, index=False)
         print_save_message(save_fn, start_time, save)
 
         return results_df, pvals_corrected
@@ -649,10 +639,8 @@ class Statistics:
                 pad=10,
             )
 
-            excel_fp = f"{self.main.outpaths['excel']}statistic_tests/{self.main.region}_wilcoxon_results_landscapes_pairwise_{energy}.xlsx"
-            plot_fp = f"{self.main.outpaths['charts']}heatmaps/{self.main.region}_heatmap_pairwise_wilcoxon_{energy}.png"
-            check_existing_directory(excel_fp)
-            check_existing_directory(plot_fp)
+            excel_fp = self.main.paths.friedman_out(energy)
+            plot_fp = self.main.paths.plot_heatmap_out(energy=energy)
 
             if save:
                 results_df.to_excel(excel_fp, index=False)
@@ -844,9 +832,8 @@ class Statistics:
             # Adjust layout
             plt.tight_layout()
 
-            save_fn = f"X:/SmartArea/python/plots/charts/boxplot/boxplot_landscapes_region_single_{language}.png"
+            save_fn = self.main.paths.plot_boxplot_single_out(language)
             if save:
-                check_existing_directory(save_fn)
                 plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
             plt.show()
 
@@ -1223,14 +1210,13 @@ class Statistics:
                     fontsize=12,  # Font size
                     style="italic",
                 )
-            save_fn = (
-                f"{self.main.outpaths['charts']}boxplot/boxplot_{input_data}_{energy}_{language}.png"
-                if input_data == "region"
-                else f"{self.main.outpaths['charts']}boxplot/boxplot_{self.main.region}_{input_data}_{energy}_{language}.png"
+            save_fn = self.main.paths.plot_boxplot_out(
+                energy=energy,
+                input_data=input_data,
+                language=language,
             )
 
             if save:
-                check_existing_directory(save_fn)
                 plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
 
             plt.show()

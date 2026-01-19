@@ -1,6 +1,7 @@
 # config/shared.py
 
-from typing import List
+from dataclasses import dataclass
+from typing import Literal, List
 
 # -----------------------------------------------------------------------------
 # Shared project-wide constants
@@ -9,3 +10,16 @@ from typing import List
 energy: List[str] = ["wind", "pv"]
 
 scenarios: List[str] = ["nature"]
+
+PlotKind = Literal[
+    "landscape",
+    "category",
+    "field",
+    "id_nr",
+    "cluster",
+    "agreement",
+    "match",
+    "comparison",
+    "restriction",
+    "mean",
+]

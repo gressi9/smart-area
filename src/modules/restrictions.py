@@ -1,5 +1,6 @@
 # modules/restrictions.py
 
+from pathlib import Path
 import geopandas as gpd
 
 from typing import Dict, List, TYPE_CHECKING, Optional, Union
@@ -7,14 +8,13 @@ from typing import Dict, List, TYPE_CHECKING, Optional, Union
 import pandas as pd
 
 if TYPE_CHECKING:
-    from src.main import Main
+    from main import Main
 
 
 # import custom utility functions
 from core.utils import (
     quick_plot,
     validate_inputs,
-    make_path,
     convert_string_to_list,
 )
 
@@ -28,7 +28,7 @@ class Restrictions:
         self.main = main
 
     def read_shape_lq(self) -> gpd.GeoDataFrame:
-        return gpd.read_file(f"{self.main.outpaths['full']}LQ.shp")
+        return gpd.read_file(self.main.paths.lq_full_out())
 
     def _select_restrictions_shape_output(
         self,
@@ -36,7 +36,7 @@ class Restrictions:
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         """
         Lightweight helper that returns the same output dict (mapping restriction -> shapefile path)
         as select_restrictions_shape, without reading or creating files.
@@ -65,16 +65,12 @@ class Restrictions:
             else self.main.ls.key_list_restrictions
         )
 
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-        results: Dict[str, str] = {}
+        results: Dict[str, Path] = {}
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
                 continue
-            save_fn = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"shapes/{self.main.short}_{energy}_{restriction}_unprocessed{scenario_suffix}",
-                "shp",
+            save_fn = self.main.paths.restrictions_out(
+                energy, restriction, "base", scenario
             )
             results[restriction] = save_fn
 
@@ -91,7 +87,7 @@ class Restrictions:
         res_to_create: Optional[Union[str, List[str]]] = None,
         save: bool = False,
         plotter: bool = False,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         validate_inputs(
             energy,
             self.main.energy,
@@ -115,17 +111,12 @@ class Restrictions:
             else self.main.ls.key_list_restrictions
         )
 
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-
-        results = {}
+        results: Dict[str, Path] = {}
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
                 continue
-            save_fn = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"shapes/{self.main.short}_{energy}_{restriction}_unprocessed{scenario_suffix}",
-                "shp",
+            save_fn = self.main.paths.restrictions_out(
+                energy, restriction, "base", scenario
             )
             plot_title = f"Shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
@@ -145,21 +136,16 @@ class Restrictions:
         return results
 
     @pipeline_step(
-        output="{lq_path}EXC_dissolved.shp",
+        output=lambda self: self.main.paths.exc_dissolved_out(),
         deps=[{"name": "ls.create_lq", "args": {"lq_to_create": "EXC"}}],
     )
     def dissolve_texc(
         self,
         save: bool = False,
-    ) -> str:
-        save_fn = make_path(
-            self.main.outpaths,
-            "lq",
-            "EXC_dissolved",
-            "shp",
-        )
-        shape_fp = f"{self.main.outpaths['lq']}EXC.shp"
-        shp_texc = gpd.read_file(shape_fp)
+    ) -> Path:
+        save_fn = self.main.paths.exc_dissolved_out()
+        shp = self.main.paths._exc_path
+        shp_texc = gpd.read_file(shp)
         shp_texc_dissolved = shp_texc.dissolve()[["geometry"]]
 
         shp_texc_dissolved["status"] = "technical exclusion"
@@ -175,7 +161,7 @@ class Restrictions:
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         """
         Lightweight helper that returns the same output dict (mapping restriction -> dissolved shapefile path)
         as dissolve_shp, without reading or creating files.
@@ -203,17 +189,13 @@ class Restrictions:
             if res_to_create
             else self.main.ls.key_list_restrictions
         )
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
 
-        results: Dict[str, str] = {}
+        results: Dict[str, Path] = {}
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
                 continue
-            save_fn = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"shapes/{self.main.short}_{energy}_{restriction}_dissolved{scenario_suffix}",
-                "shp",
+            save_fn = self.main.paths.restrictions_out(
+                energy, restriction, "dissolved", scenario
             )
             results[restriction] = save_fn
 
@@ -230,7 +212,7 @@ class Restrictions:
         res_to_create: Optional[Union[str, List[str]]] = None,
         save: bool = False,
         plotter: bool = False,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         validate_inputs(
             energy,
             self.main.energy,
@@ -254,21 +236,18 @@ class Restrictions:
             else self.main.ls.key_list_restrictions
         )
 
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-
-        results = {}
+        results: Dict[str, Path] = {}
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
                 continue
-            save_fn = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"shapes/{self.main.short}_{energy}_{restriction}_dissolved{scenario_suffix}",
-                "shp",
+            save_fn = self.main.paths.restrictions_out(
+                energy, restriction, "dissolved", scenario
             )
             plot_title = f"Dissolved shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
-            shp_path = f"{self.main.outpaths['restriction']}shapes/{self.main.short}_{energy}_{restriction}_unprocessed{scenario_suffix}.shp"
+            shp_path = self.main.paths.restrictions_out(
+                energy, restriction, "dissolved", scenario
+            )
             shp = gpd.read_file(shp_path)
             shp_dissolved = shp.dissolve()  # dissolve all geometries into a single one
             if plotter:
@@ -288,7 +267,7 @@ class Restrictions:
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         """
         Lightweight helper that returns the same output dict (mapping restriction -> shapefile path)
         as overlay_shapes_restriction, without reading or creating files.
@@ -316,17 +295,12 @@ class Restrictions:
             else self.main.ls.key_list_restrictions
         )
 
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-
-        results: Dict[str, str] = {}
+        results: Dict[str, Path] = {}
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
                 continue
-            save_fn = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"shapes/{self.main.short}_{energy}_{restriction}_overlay{scenario_suffix}",
-                "shp",
+            save_fn = self.main.paths.restrictions_out(
+                energy, restriction, "overlay", scenario
             )
             results[restriction] = save_fn
 
@@ -343,7 +317,7 @@ class Restrictions:
         res_to_create: Optional[Union[str, List[str]]] = None,
         save: bool = False,
         plotter: bool = False,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         validate_inputs(
             energy,
             self.main.energy,
@@ -369,7 +343,7 @@ class Restrictions:
 
         scenario_suffix = f"_scenario_{scenario}" if scenario else ""
 
-        texc_fp = f"{self.main.outpaths['lq']}EXC_dissolved.shp"
+        texc_fp = self.main.paths.exc_dissolved_out()
         texc_shp = gpd.read_file(texc_fp)
 
         shape_fps = self._dissolve_shp_output(energy, scenario, res_to_create)
@@ -397,15 +371,12 @@ class Restrictions:
                     f"Expected dissolved shape path for '{k}' not found"
                 )
             dissolved_shapes[k] = gpd.read_file(fp)
-        results: Dict[str, str] = {}
+        results: Dict[str, Path] = {}
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
                 continue
-            save_fn = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"shapes/{self.main.short}_{energy}_{restriction}_overlay{scenario_suffix}",
-                "shp",
+            save_fn = self.main.paths.restrictions_out(
+                energy, restriction, "overlay", scenario
             )
             plot_title = f"Overlayed shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
@@ -443,7 +414,7 @@ class Restrictions:
         energy: str,
         scenario: Optional[str] = None,
         **kwargs,
-    ) -> str:
+    ) -> Path:
         """Return expected path for merge_full_restriction_map without IO."""
         validate_inputs(
             energy,
@@ -457,12 +428,8 @@ class Restrictions:
                 "scenario",
             )
         scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-        return make_path(
-            self.main.outpaths,
-            "restriction",
-            f"shapes/{self.main.short}_{energy}_merged_full{scenario_suffix}",
-            "shp",
-        )
+        save_fn = self.main.paths.restrictions_out(energy, "merged", "merged", scenario)
+        return save_fn
 
     @pipeline_step(
         output=lambda self, **kw: self._merge_full_restriction_output(**kw),
@@ -474,7 +441,7 @@ class Restrictions:
         scenario: Optional[str] = None,
         save: bool = False,
         plotter: bool = False,
-    ) -> str:
+    ) -> Path:
         validate_inputs(
             energy,
             self.main.energy,
@@ -487,12 +454,7 @@ class Restrictions:
                 "scenario",
             )
         scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-        save_fn = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"shapes/{self.main.short}_{energy}_merged_full{scenario_suffix}",
-            "shp",
-        )
+        save_fn = self.main.paths.restrictions_out(energy, "merged", "merged", scenario)
         plot_title = (
             f"Restriction map for {energy} in {self.main.region} (scenario: {scenario})"
         )
@@ -530,8 +492,12 @@ class Restrictions:
 
     @pipeline_step(
         output={
-            "centroids": "{restriction_path}shapes\\{short}_pv_free_centroid.shp",
-            "filtered": "{restriction_path}shapes\\{short}_pv_free_filtered_centroids.shp",
+            "centroids": lambda self, scenario=None, **kwargs: self.main.paths.pv_centroids_points_out(
+                f"_scenario_{scenario}" if scenario else "",
+            ),
+            "filtered": lambda self, scenario=None, **kwargs: self.main.paths.pv_centroids_filtered_out(
+                f"_scenario_{scenario}" if scenario else "",
+            ),
         },
         deps=[
             {
@@ -545,7 +511,7 @@ class Restrictions:
         scenario: Optional[str] = None,
         save: bool = False,
         plotter: bool = False,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         if scenario:
             validate_inputs(
                 scenario,
@@ -555,21 +521,11 @@ class Restrictions:
 
         scenario_suffix = f"_scenario_{scenario}" if scenario else ""
 
-        save_fn_centroid = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"shapes/{self.main.short}_pv_free_centroid{scenario_suffix}",
-            "shp",
-        )
-        save_fn_filtered = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"shapes/{self.main.short}_pv_free_filtered_centroids{scenario_suffix}",
-            "shp",
-        )
+        save_fn_centroid = self.main.paths.pv_centroids_points_out(scenario_suffix)
+        save_fn_filtered = self.main.paths.pv_centroids_filtered_out(scenario_suffix)
 
         # load shapefile
-        shape_fp = f"{self.main.outpaths['restriction']}shapes/{self.main.short}_pv_free_overlay{scenario_suffix}.shp"
+        shape_fp = self.main.paths._pv_free_overlay(scenario_suffix)
         shp = gpd.read_file(shape_fp)
         # explode shapefile to get unique polygons again
         shp_exploded = shp.explode(index_parts=False).reset_index(drop=True)

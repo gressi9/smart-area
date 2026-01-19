@@ -1,9 +1,12 @@
 # plotting.py
 
+import inspect
 import string
 import time
+import warnings
 import numpy as np
 import matplotlib as mpl
+import matplotlib.patches as mpatches
 import geopandas as gpd
 from matplotlib import pyplot as plt
 import rasterio as rio
@@ -11,7 +14,7 @@ import seaborn as sns
 from rasterio.plot import plotting_extent
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.colors import ListedColormap, BoundaryNorm
+from matplotlib.colors import ListedColormap, BoundaryNorm, Normalize
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 import matplotlib.patheffects as path_effects
 import matplotlib.lines as mlines
@@ -20,17 +23,17 @@ from matplotlib_scalebar.scalebar import ScaleBar
 from matplotlib.patches import Patch
 from matplotlib import rcParams
 
-from typing import Any, Literal, TYPE_CHECKING, Optional, Tuple
+from typing import Dict, Literal, TYPE_CHECKING, Optional, Sequence
 
 if TYPE_CHECKING:
     from src.main import Main
 
 # import custom utility functions
-from core.utils import check_existing_directory, validate_inputs
+from config import PlotKind
 
 from plots.plotting_constants import colormap_agreement
 
-from core.translations import translate
+from core.translations import translate, translations, translations_columns
 
 sns.set_style("whitegrid", {"axes.grid": True})
 
@@ -38,80 +41,251 @@ sns.set_style("whitegrid", {"axes.grid": True})
 from plots.plotting_constants import (
     dpi,
     cmap_raster,
-    cmap_shape,
+    cmap_restrictions,
     category_colors,
     fp_north_arrow,
     fp_shape_ger,
     fontsizes_map,
-    valid_levels,
-    valid_restrictions_plotting,
+    wind_zone_color,
 )
-
-from core.translations import translations, translations_columns
 
 
 class Plotting:
     def __init__(self, main: "Main"):
         self.main = main
 
-    def read_raster(
-        self,
-        energy: str,
-        landscape: Optional[str] = None,
-        category: Optional[str] = None,
-        field: Optional[str] = None,
-        id_nr: Optional[str] = None,
-        cluster: Optional[str] = None,
-        agreement: Optional[str] = None,
-        match: bool = False,
-        comparison: bool = False,
-    ) -> Any:
-        validations = [
-            (energy, self.main.energy, "energy"),
-            (landscape, self.main.ls.valid_ls_survey, "landscape"),
-            (category, self.main.data.valid_categories, "category"),
-            (field, self.main.data.valid_fields, "field"),
-            (id_nr, self.main.data.valid_ids, "id_number"),
-            (cluster, self.main.cluster.valid_clusters, "cluster"),
-            (agreement, valid_restrictions_plotting, "agreement"),
-        ]
-        for val, opts, name in validations:
-            validate_inputs(val, opts, name)
+    def _resolve_plot_spec(self, kind: PlotKind, **kwargs) -> Dict:
+        mode = kwargs.get("mode")
+        spec = {
+            "raster_path": None,
+            "shape_path": None,
+            "cmap": None,
+            "norm": None,
+            "ticks": None,
+            "tick_labels": None,
+            "minor_ticks": None,
+            "label_cmap": "",
+            "label_set": "",
+            "title_key": f"title_{mode}",
+            "translation_vars": {},
+            "shape_color": None,
+            "legend_items": None,
+            "legend_mode": None,  # "single" | "merged"
+        }
 
-        # Ensure only one of category, field, id_number, or cluster is not None
-        provided_args = [
-            category,
-            field,
-            id_nr,
-            cluster,
-            agreement,
-            match,
-            comparison,
-        ]
-        if sum(arg is not None and arg is not False for arg in provided_args) > 1:
-            raise ValueError(
-                "At most one of landscape, category, field, id_number, cluster, or agreement must be provided."
+        energy = kwargs.get("energy")
+        assert isinstance(energy, str), "energy must be provided as a string"
+        language = kwargs.get("language", "en")
+
+        restriction = kwargs.get("restriction")
+        level = kwargs.get("level")
+        agreement = kwargs.get("agreement")
+        scenario = kwargs.get("scenario")
+
+        landscape = kwargs.get("landscape")
+        category = kwargs.get("category")
+        field = kwargs.get("field")
+        id_nr = kwargs.get("id_nr")
+        cluster = kwargs.get("cluster")
+
+        if kind in [
+            "landscape",
+            "category",
+            "field",
+            "id_nr",
+            "cluster",
+            "mean",
+        ]:
+            # --- base raster defaults ---
+            spec["raster_path"] = self.main.paths._select_raster_path(
+                energy,
+                landscape=kwargs.get("landscape"),
+                category=kwargs.get("category"),
+                field=kwargs.get("field"),
+                id_nr=kwargs.get("id_nr"),
+                cluster=kwargs.get("cluster"),
             )
+            spec["cmap"] = cmap_raster
+            spec["norm"] = Normalize(vmin=0, vmax=100)
+            spec["ticks"] = [0, 20, 40, 60, 80, 100]
+            spec["tick_labels"] = [str(x) for x in spec["ticks"]]
+            spec["label_cmap"] = translations[language]["map_general"]["colorbar"]
+            spec["label_set"] = f"map_{kind}"
 
-        if landscape is not None:
-            raster_path = f"{self.main.outpaths["raster"]}raster_landscape/{self.main.short}_{energy}_{landscape}_mean.tif"
-        elif category is not None:
-            raster_path = f"{self.main.outpaths["raster"]}raster_subset/columns/category/{self.main.short}_subset_columns_{category}_{energy}_mean.tif"
-        elif field is not None:
-            raster_path = f"{self.main.outpaths["raster"]}raster_subset/columns/field/{self.main.short}_subset_columns_{field}_{energy}_mean.tif"
-        elif id_nr is not None:
-            raster_path = f"{self.main.outpaths["raster"]}raster_id/{self.main.short}_ID{id_nr}_{energy}_mean.tif"
-        elif cluster is not None:
-            raster_path = f"{self.main.outpaths["raster"]}raster_cluster/{self.main.short}_cluster{cluster}_{energy}_mean.tif"
-        elif agreement is not None:
-            raster_path = f"{self.main.outpaths['restriction']}raster/raster_endprodukt/{self.main.short}_{energy}_{agreement}_agreement.tif"
-        elif match:
-            raster_path = f"{self.main.outpaths['restriction']}raster/raster_endprodukt/{self.main.short}_{energy}_match_categorical.tif"
-        elif comparison:
-            raster_path = f"{self.main.outpaths['restriction']}raster/raster_endprodukt/{self.main.short}_{energy}_comparison_categorical.tif"
-        else:
-            raster_path = f"{self.main.outpaths['raster']}raster_final/{self.main.short}_landscapes_{energy}_mean.tif"
+            if kind == "landscape":
+                if landscape is None:
+                    raise ValueError(
+                        "landscape parameter is required when kind='landscape'"
+                    )
+                landscape_name = landscape
+                spec["translation_vars"] = {
+                    "landscape_name": landscape_name,
+                    "samplesize": self.main.data.samplesize,
+                }
 
+            elif kind == "category":
+                if category is None:
+                    raise ValueError(
+                        "category parameter is required when kind='category'"
+                    )
+                n_category = self.main.data_analysis.get_count(f"{kind}")[category]  # type: ignore
+                category_name = translations_columns[language][f"{kind}"][category]
+                spec["translation_vars"] = {
+                    "category_name": (
+                        category_name.lower() if language == "en" else category_name
+                    ),
+                    "n_category": n_category,
+                }
+
+            elif kind == "field":
+                if field is None:
+                    raise ValueError("field parameter is required when kind='field'")
+                n_field = self.main.data.get_count(f"{kind}")[field]  # type: ignore
+                field_name = translations_columns[language][f"{kind}"][field]
+                spec["translation_vars"] = {
+                    "field_name": (
+                        field_name.lower() if language == "en" else field_name
+                    ),
+                    "n_field": n_field,
+                }
+
+            elif kind == "id_nr":
+                spec["translation_vars"] = {"id_nr": str(id_nr)}
+
+            elif kind == "cluster":
+                if cluster is None:
+                    raise ValueError(
+                        "cluster parameter is required when kind='cluster'"
+                    )
+                cluster_id_dict = self.main.cluster.get_cluster_ids()
+                n_cluster = len(cluster_id_dict[str(cluster)])
+                cluster_name = str(int(cluster) + 1)
+                spec["translation_vars"] = {
+                    "cluster_name": cluster_name,
+                    "n_cluster": n_cluster,
+                }
+
+            elif kind == "mean":
+                spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
+
+        elif kind == "restriction":
+            if restriction is None:
+                raise ValueError(
+                    "restriction parameter is required when kind='restriction'"
+                )
+            if level is None:
+                raise ValueError("level parameter is required when kind='restriction'")
+            spec["shape_path"] = self.main.paths.restrictions_out(
+                energy=energy,
+                restriction=restriction,
+                level=level,
+                scenario=scenario,
+            )
+            spec["label_set"] = f"map_restriction_{restriction}"
+            spec["translation_vars"] = {"level": level}
+
+            if restriction in ["exc", "res", "free"]:
+                spec["legend_mode"] = "single"
+                spec["shape_color"] = cmap_restrictions[restriction]
+                spec["legend_items"] = [
+                    {
+                        "color": cmap_restrictions[restriction],
+                        "label": translations[language]["legend_restriction_single"][
+                            restriction
+                        ],
+                    }
+                ]
+
+            else:
+                spec["legend_mode"] = "merged"
+                spec["shape_color"] = "by_status"
+                spec["legend_items"] = [
+                    {
+                        "color": color,
+                        "label": translations[language]["legend_restriction"][keys],
+                    }
+                    for keys, color in cmap_restrictions.items()
+                ]
+
+        elif kind == "agreement":
+            if agreement is None:
+                raise ValueError(
+                    "agreement parameter is required when kind='agreement'"
+                )
+            spec["raster_path"] = self.main.paths.agreement_out(
+                energy=energy,
+                restriction=agreement,
+                scenario=scenario,
+            )
+            agreement_config = {
+                "merged": {
+                    "ticks": [150, 250, 350],
+                    "minor_ticks": [100, 200, 300, 400],
+                },
+                "exc": {"ticks": [0, 50, 100]},
+                "res": {"ticks": [0, 50, 100]},
+                "free": {"ticks": [0, 50, 100]},
+            }
+            conf = agreement_config[agreement]
+            spec["cmap"], spec["norm"] = colormap_agreement(agreement)
+            spec["ticks"] = conf["ticks"]
+            spec["tick_labels"] = translations[language][f"map_agreement_{agreement}"][
+                "tick_labels"
+            ]
+            spec["minor_ticks"] = conf.get("minor_ticks", None)
+            spec["label_set"] = f"map_agreement_{agreement}"
+            spec["label_cmap"] = translations[language]["map_general"][
+                f"colorbar_{kind}"
+            ]
+            spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
+
+        elif kind == "match":
+            spec["raster_path"] = self.main.paths.comparison_match_out(
+                energy=energy,
+                scenario=scenario,
+            )
+            spec["cmap"] = ListedColormap(
+                ["red", "green"]
+            )  # 0=Transparent, 1=Red, 2=Green
+            spec["norm"] = Normalize(vmin=1, vmax=2)
+            spec["ticks"] = [1.25, 1.75]
+            spec["tick_labels"] = translations[language][f"map_{kind}"]["tick_labels"]
+            spec["label_set"] = f"map_{kind}"
+            spec["label_cmap"] = ""
+            spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
+
+        elif kind == "comparison":
+            spec["raster_path"] = self.main.paths.comparison_out(
+                energy=energy,
+                scenario=scenario,
+            )
+            spec["cmap"], spec["norm"], ticks = self._define_custom_colormap(energy)
+            spec["tick_labels"] = ticks
+            ticks = np.array(ticks)
+            midpoints = (ticks[:-1] + ticks[1:]) / 2
+            midpoints = np.append(midpoints, ticks[-1] + 0.5)
+            ticks = midpoints.tolist()
+            spec["ticks"] = ticks
+            spec["label_set"] = f"map_{kind}"
+            spec["label_cmap"] = translations[language][f"map_{kind}"]["colorbar_label"]
+            spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
+
+        # add base variables for every plot
+        energy_name = translations[language]["energy_name"][energy]
+
+        base_vars = {
+            "energy_name": energy_name,
+            "region": self.main.region,
+        }
+
+        spec["translation_vars"].update(base_vars)
+
+        return spec
+
+    def _read_raster(
+        self,
+        raster_path: str,
+    ) -> None:
         with rio.open(raster_path) as src:
             self.raster = src.read(1)
             self.bounds = plotting_extent(src)
@@ -119,21 +293,12 @@ class Plotting:
             self.minval = np.nanmin(self.raster).astype(float)
             self.nodata = src.nodata
 
-        return self.raster, self.bounds, self.maxval, self.minval, self.nodata
-
-    def define_custom_colormap(
+    def _define_custom_colormap(
         self,
         energy: str,
     ):
-        validate_inputs(
-            energy,
-            self.main.energy,
-            "energy",
-        )
         # Define the fixed color mapping
-        with rio.open(
-            f"{self.main.outpaths['restriction']}raster/raster_endprodukt/{self.main.short}_{energy}_comparison_categorical.tif"
-        ) as src:
+        with rio.open(self.main.paths.comparison_out(energy, None)) as src:
             encoded_raster = src.read(1)
 
         unique_values = np.unique(encoded_raster)
@@ -152,42 +317,12 @@ class Plotting:
 
         return custom_cmap, norm, ticks
 
-    def plot_raster(
+    def _plot_raster(
         self,
-        energy: str,
-        agreement: Optional[str] = None,
-        match: bool = False,
-        comparison: bool = False,
+        *,
+        cmap,
+        norm,
     ) -> None:
-        validate_inputs(
-            energy,
-            self.main.energy,
-            "energy",
-        )
-        validate_inputs(
-            agreement,
-            valid_restrictions_plotting,
-            "agreement",
-        )
-        if agreement == "merged":
-            cmap, norm = colormap_agreement(agreement)
-        elif agreement == "exc":
-            cmap, norm = colormap_agreement(agreement)
-        elif agreement == "res":
-            cmap, norm = colormap_agreement(agreement)
-        elif agreement == "free":
-            cmap, norm = colormap_agreement(agreement)
-        elif match:
-            cmap = ListedColormap(
-                ["none", "red", "green"]
-            )  # 0=Transparent, 1=Red, 2=Green
-            norm = mpl.colors.Normalize(vmin=0, vmax=2)  # type: ignore
-        elif comparison:
-            cmap, norm, ticks = self.define_custom_colormap(energy=energy)
-        else:
-            cmap = cmap_raster
-            norm = mpl.colors.Normalize(vmin=0, vmax=100)  # type: ignore
-
         # Mask nodata values
         masked_data = np.ma.masked_equal(self.raster, self.nodata)
 
@@ -199,83 +334,21 @@ class Plotting:
             norm=norm,  # apply norm to raster
         )
 
-    def colorbar(
+    def _colorbar(
         self,
-        energy: str,
-        language: str,
-        agreement: Optional[str] = None,
-        match: bool = False,
-        comparison: bool = False,
-        ticks_high_low: bool = False,
+        *,
+        ticks: Sequence[float | int],
+        tick_labels: str | Sequence[str],
+        label: str | Sequence[str],
+        cmap,
+        norm,
+        minor_ticks: Optional[Sequence[float | int]] = None,
     ) -> None:
-        validate_inputs(
-            energy,
-            self.main.energy,
-            "energy",
-        )
-        validate_inputs(
-            agreement,
-            valid_restrictions_plotting,
-            "agreement",
-        )
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
-
-        if agreement == "merged":
-            cmap, norm = colormap_agreement(agreement)
-            ticks = [150, 250, 350]
-            tick_labels = translations[language]["map_agreement_merged"]["tick_labels"]
-            label = translations[language]["map_general"]["colorbar_agreement"]
-        elif agreement == "exc":
-            cmap, norm = colormap_agreement(agreement)
-            ticks = [0, 50, 100]
-            tick_labels = translations[language]["map_agreement_exc"]["tick_labels"]
-            label = translations[language]["map_general"]["colorbar_agreement"]
-        elif agreement == "res":
-            cmap, norm = colormap_agreement(agreement)
-            ticks = [0, 50, 100]
-            tick_labels = translations[language]["map_agreement_res"]["tick_labels"]
-            label = translations[language]["map_general"]["colorbar_agreement"]
-        elif agreement == "free":
-            cmap, norm = colormap_agreement(agreement)
-            ticks = [0, 50, 100]
-            tick_labels = translations[language]["map_agreement_free"]["tick_labels"]
-            label = translations[language]["map_general"]["colorbar_agreement"]
-        elif match:
-            cmap = ListedColormap(["red", "green"])  # 0=Transparent, 1=Red, 2=Green
-            norm = mpl.colors.Normalize(vmin=1, vmax=2)  # type: ignore
-            ticks = [1.25, 1.75]
-            tick_labels = translations[language]["map_match"]["tick_labels"]
-            label = ""
-        elif comparison:
-            cmap, norm, ticks = self.define_custom_colormap(energy=energy)
-            tick_labels = ticks
-            ticks = np.array(ticks)
-            midpoints = (ticks[:-1] + ticks[1:]) / 2
-            midpoints = np.append(midpoints, ticks[-1] + 0.5)
-            ticks = midpoints
-            label = translations[language]["map_comparison"]["colorbar_label"]
-        elif ticks_high_low:
-            cmap = cmap_raster
-            vmin = 0
-            vmax = 100
-            ticks = [0, 100]
-            tick_labels = translations[language]["map_general"][
-                "colorbar_ticks_high_low"
-            ]
-            norm = mpl.colors.Normalize(vmin=vmin, vmax=vmax)  # type: ignore
-            label = translations[language]["map_general"]["colorbar"]
-        else:
-            cmap = cmap_raster
-            vmin = 0
-            vmax = 100
-            ticks = [0, 20, 40, 60, 80, 100]
-            tick_labels = [str(x) for x in ticks]
-            norm = mpl.colors.Normalize(vmin=vmin, vmax=vmax)  # type: ignore
-            label = translations[language]["map_general"]["colorbar"]
+        cmap = cmap
+        norm = norm
+        ticks = ticks
+        tick_labels = tick_labels
+        label = label
 
         borderpad = -3
         pad = 10
@@ -296,14 +369,12 @@ class Plotting:
         )
 
         # Manually set the tick positions
-        self.cbar.set_ticks(ticks)  # type: ignore
+        self.cbar.set_ticks(ticks)
         self.cbar.set_ticklabels(tick_labels)
 
-        # Add minor ticks at segment boundaries (example: 100, 200, 300, 400)
-        if agreement == "merged":
-            segment_ends = [100, 200, 300, 400]
+        if minor_ticks:
             self.cbar.ax.tick_params(which="minor", length=5, width=1.5, color="black")
-            self.cbar.set_ticks(segment_ends, minor=True)
+            self.cbar.set_ticks(minor_ticks, minor=True)
 
         cbax.tick_params(
             which="major",
@@ -327,81 +398,20 @@ class Plotting:
             spine.set_linewidth(1)  # Set the desired linewidth here
             spine.set_edgecolor("black")  # Set the desired edge color here
 
-    def read_shape(
+    def _read_shape(
         self,
-        energy: str,
-        restriction: Optional[str],
-        level: Optional[str],
-    ) -> gpd.GeoDataFrame:
-        validate_inputs(
-            energy,
-            self.main.energy,
-            "energy",
-        )
-        validate_inputs(
-            restriction,
-            valid_restrictions_plotting,
-            "restriction",
-        )
-        validate_inputs(
-            level,
-            valid_levels,
-            "level",
-        )
-
-        self.shp = gpd.read_file(
-            f"{self.main.outpaths['restriction']}shapes/{self.main.short}_{energy}_{restriction}_{level}.shp"
-        )
-        return self.shp
-
-    def plot_shape(
-        self,
-        restriction: Optional[str],
-        language: str,
+        shp_path: str,
     ) -> None:
-        validate_inputs(
-            restriction,
-            valid_restrictions_plotting,
-            "restriction",
-        )
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
-        if restriction == "free":
-            color = "#09B054"
-            handle = mpl.patches.Patch(  # type: ignore
-                color=color,
-                lw=0,
-                label=translations[language]["legend_restriction_single"][restriction],
-            )
-            self.handles.append(handle)
-        elif restriction == "res":
-            color = "#FDC000"
-            handle = mpl.patches.Patch(  # type: ignore
-                color=color,
-                lw=0,
-                label=translations[language]["legend_restriction_single"][restriction],
-            )
-            self.handles.append(handle)
-        elif restriction == "exc":
-            color = "#C00505"
-            handle = mpl.patches.Patch(  # type: ignore
-                color=color,
-                lw=0,
-                label=translations[language]["legend_restriction_single"][restriction],
-            )
-            self.handles.append(handle)
+        self.shp = gpd.read_file(shp_path)
+
+    def _plot_shape(
+        self,
+        spec: dict,
+    ) -> None:
+        if spec["shape_color"] == "by_status":
+            color = self.shp["status"].map(cmap_restrictions)
         else:
-            color = self.shp["status"].map(cmap_shape)
-            for keys, colors in cmap_shape.items():
-                handle = mpl.patches.Patch(  # type: ignore
-                    color=colors,
-                    lw=0,
-                    label=translations[language]["legend_restriction"][keys],
-                )
-                self.handles.append(handle)
+            color = spec["shape_color"]
 
         self.shp.plot(
             ax=self.ax,
@@ -409,25 +419,28 @@ class Plotting:
             color=color,
         )
 
-    def subplot(self) -> Tuple[Figure, Axes]:
+        for item in spec["legend_items"]:
+            handle = mpatches.Patch(
+                color=item["color"],
+                lw=0,
+                label=item["label"],
+            )
+            self.handles.append(handle)
+
+    def _subplot(self) -> tuple[Figure, Axes]:
         self.fig, self.ax = plt.subplots(figsize=(10, 10))
         return self.fig, self.ax
 
-    def plot_aoi(
+    def _plot_aoi(
         self,
         language: str,
     ) -> None:
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
-        aoi = gpd.read_file(self.main.filepaths["aoi"])
+        aoi = gpd.read_file(self.main.paths.aoi)
         color = "black"
         lw = 1.5
         aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.ax, zorder=5)
         translation_vars = {"region": self.main.region}
-        handle = mpl.patches.Patch(  # type: ignore
+        handle = mpatches.Patch(
             color=color,
             lw=lw,
             fill=False,
@@ -441,20 +454,15 @@ class Plotting:
         )
         self.handles.append(handle)
 
-    def plot_aoi_county(
+    def _plot_aoi_county(
         self,
         language: str,
     ) -> None:
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
-        aoi = gpd.read_file(self.main.filepaths["aoi_county"])
+        aoi = gpd.read_file(self.main.paths.aoi_county)
         color = "black"
         lw = 1.5
         aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.ax, zorder=5)
-        handle = mpl.patches.Patch(  # type: ignore
+        handle = mpatches.Patch(
             color=color,
             lw=lw,
             fill=False,
@@ -462,22 +470,17 @@ class Plotting:
         )
         self.handles.append(handle)
 
-    def plot_texc(
+    def _plot_texc(
         self,
         language: str,
     ) -> None:
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
-        texc = gpd.read_file(f"{self.main.outpaths['lq']}EXC.shp")
+        texc = gpd.read_file(self.main.paths._exc_path)
         texc = texc.to_crs(self.main.crs)
         color = "grey"
         lw = 0
         alpha = 1
         texc.plot(color=color, lw=lw, alpha=alpha, ax=self.ax, zorder=4)
-        handle = mpl.patches.Patch(  # type: ignore
+        handle = mpatches.Patch(
             color=color,
             lw=lw,
             fill=True,
@@ -486,17 +489,18 @@ class Plotting:
         )
         self.handles.append(handle)
 
-    def plot_wind_zones(
+    def _plot_wind_zones(
         self,
         language: str,
     ) -> None:
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
-        wind = gpd.read_file(self.main.filepaths["wind_zones"])
-        color = "#1B58E9"
+        if self.main.paths.windzones is None:
+            warnings.warn(
+                f"Wind suitability zones are not available for the region {self.main.region}."
+            )
+            return  # Skip if windzones not available for this region
+
+        wind = gpd.read_file(self.main.paths.windzones)
+        color = wind_zone_color
         lw = 1.25
         hatch = "///"
         alpha = 1
@@ -509,7 +513,7 @@ class Plotting:
             ax=self.ax,
             zorder=6,
         )
-        handle = mpl.patches.Patch(  # type: ignore
+        handle = mpatches.Patch(
             color=color,
             hatch=hatch,
             lw=lw,
@@ -519,16 +523,11 @@ class Plotting:
         )
         self.handles.append(handle)
 
-    def plot_wea(
+    def _plot_wea(
         self,
         language: str,
     ) -> None:
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
-        wea = gpd.read_file(self.main.filepaths["wea"])
+        wea = gpd.read_file(self.main.paths.wea)
         wea = wea.to_crs(self.main.crs)
         color = "red"
         ms = 0.95
@@ -558,8 +557,8 @@ class Plotting:
         )
         self.handles.append(handle)
 
-    def plot_cities(self) -> None:
-        cities = gpd.read_file(self.main.filepaths["cities"])
+    def _plot_cities(self) -> None:
+        cities = gpd.read_file(self.main.paths.cities)
         cities = cities.to_crs(self.main.crs)
         color = "black"
         lw = 3
@@ -599,7 +598,7 @@ class Plotting:
                 zorder=10,
             )
 
-    def xy_labels_ticks(self) -> None:
+    def _xy_labels_ticks(self) -> None:
         # remove y labels and ticks
         self.ax.set_ylabel("")
         self.ax.set_yticks([])
@@ -610,7 +609,7 @@ class Plotting:
         self.ax.set_xticks([])
         self.ax.set_xticklabels([])
 
-    def north_arrow(self) -> None:
+    def _north_arrow(self) -> None:
         # load a png image for the north arrow
         north_arrow_image = img.imread(fp_north_arrow)
 
@@ -637,7 +636,7 @@ class Plotting:
         ax_north.imshow(north_arrow_image)  # plot north arrow image on inset ax
         ax_north.axis("off")  # turn off all axes and ticks etc. for north arrow
 
-    def inset_map(self) -> None:
+    def _inset_map(self) -> None:
         # create an inset axis for placing an overwiew map inside the plot
         inset_map = inset_axes(
             self.ax,
@@ -651,7 +650,7 @@ class Plotting:
         ger_shp = gpd.read_file(fp_shape_ger)
         ger_shp.plot(color="none", linewidth=0.5, edgecolor="k", ax=inset_map)
 
-        aoi_shp = gpd.read_file(self.main.filepaths["aoi"])
+        aoi_shp = gpd.read_file(self.main.paths.aoi)
         aoi_shp = aoi_shp.to_crs(ger_shp.crs)  # type: ignore
         aoi_shp.plot(facecolor="red", linewidth=0, ax=inset_map)
 
@@ -663,7 +662,7 @@ class Plotting:
             spine.set_linewidth(1)  # Set the desired linewidth here
             spine.set_edgecolor("black")  # Set the desired color here
 
-    def scalebar(self) -> None:
+    def _scalebar(self) -> None:
         # Create a FontProperties object with the desired fontsize
         font_properties = {"size": fontsizes_map["scalebar"]}
 
@@ -677,7 +676,7 @@ class Plotting:
         )
         self.ax.add_artist(scalebar)
 
-    def annotate_crs(self) -> None:
+    def _annotate_crs(self) -> None:
         alpha = 0.8
         self.ax.text(
             0.0225,
@@ -689,7 +688,7 @@ class Plotting:
             transform=self.ax.transAxes,
         )
 
-    def add_legend(self) -> None:
+    def _add_legend(self) -> None:
         # Add the legend to the plot for the shapefiles, handles created above in function
         if self.main.short == "lauspree":
             self.ax.legend(
@@ -706,15 +705,10 @@ class Plotting:
                 fontsize=fontsizes_map["legend"],
             )
 
-    def annotate_categories(
+    def _annotate_categories(
         self,
         language: str,
     ) -> None:
-        validate_inputs(
-            language,
-            list(translations.keys()),
-            "language",
-        )
         self.fig.text(
             s=translations[language]["annotation_categories"]["text"],  # type: ignore
             transform=plt.gca().transAxes,
@@ -727,7 +721,7 @@ class Plotting:
             in_layout=True,
         )
 
-    def add_category_coding_legend(self) -> None:
+    def _add_category_coding_legend(self) -> None:
         """
         Adds a text-based legend explaining the meaning of two-digit category codes.
         """
@@ -761,379 +755,232 @@ class Plotting:
             borderpad=1,
         )
 
-    def set_title(
+    def _set_title(
         self,
-        input_data: Literal["raster", "shape"],
-        energy: str,
+        *,
+        spec: dict,
         language: str,
-        landscape: Optional[str] = None,
-        category: Optional[str] = None,
-        field: Optional[str] = None,
-        id_nr: Optional[str] = None,
-        cluster: Optional[str] = None,
-        agreement: Optional[str] = None,
-        match: bool = False,
-        comparison: bool = False,
-        restriction: Optional[str] = None,
-        level: Optional[str] = None,
+        loc: Literal["left", "center", "right"] | None = "center",
+        letter_prefix: Optional[str] = None,
+        text_prefix: Optional[str] = None,
     ) -> None:
-        validations = [
-            (energy, self.main.energy, "energy"),
-            (language, list(translations.keys()), "language"),
-            (input_data, ["raster", "shape"], "input_data"),
-            (landscape, self.main.ls.valid_ls_survey, "landscape"),
-            (category, self.main.data.valid_categories, "category"),
-            (field, self.main.data.valid_fields, "field"),
-            (id_nr, self.main.data.valid_ids, "id_number"),
-            (cluster, self.main.cluster.valid_clusters, "cluster"),
-            (agreement, valid_restrictions_plotting, "agreement"),
-            (restriction, valid_restrictions_plotting, "restriction"),
-            (level, valid_levels, "level"),
-        ]
-        for val, opts, name in validations:
-            validate_inputs(val, opts, name)
+        title = translate(
+            translations,
+            language,
+            spec["label_set"],
+            spec["title_key"],
+            **spec["translation_vars"],
+        )
 
-        energy_names = {
-            ("wind", "en"): "wind energy",
-            ("wind", "de"): "Windenergie",
-            ("pv", "en"): "photovoltaic energy",
-            ("pv", "de"): "Freiflächenphotovoltaik",
-        }
-
-        energy_name = energy_names[(energy, language)]
-
-        if landscape is not None:
-            label_set = "map_landscapes_survey"
-            landscape_name = landscape
-            translation_vars = {
-                "landscape_name": landscape_name,
-                "samplesize": self.main.data.samplesize,
-            }
-        elif category is not None:
-            label_set = "map_category"
-            n_category = self.main.data_analysis.get_count("category")[category]  # type: ignore
-            category_name = translations_columns[language]["category"][category]
-            translation_vars = {
-                "category_name": (
-                    category_name.lower() if language == "en" else category_name
-                ),
-                "n_category": n_category,
-            }
-        elif field is not None:
-            label_set = "map_field"
-            n_field = self.main.data.get_count("field")[field]  # type: ignore
-            field_name = translations_columns[language]["field"][field]
-            translation_vars = {
-                "field_name": (field_name.lower() if language == "en" else field_name),
-                "n_field": n_field,
-            }
-        elif id_nr is not None:
-            label_set = "map_id"
-            translation_vars = {"id_nr": str(id_nr)}
-        elif cluster is not None:
-            label_set = "map_cluster"
-            cluster_id_dict = self.main.cluster.get_cluster_ids()
-            n_cluster = len(cluster_id_dict[str(cluster)])
-            cluster_name = str(int(cluster) + 1)
-            translation_vars = {
-                "cluster_name": cluster_name,
-                "n_cluster": n_cluster,
-            }
-        elif agreement == "merged":
-            label_set = "map_agreement_merged"
-            translation_vars = {"samplesize": self.main.data.samplesize}
-        elif agreement == "exc":
-            label_set = "map_agreement_exc"
-            translation_vars = {"samplesize": self.main.data.samplesize}
-        elif agreement == "res":
-            label_set = "map_agreement_res"
-            translation_vars = {"samplesize": self.main.data.samplesize}
-        elif agreement == "free":
-            label_set = "map_agreement_free"
-            translation_vars = {"samplesize": self.main.data.samplesize}
-        elif match:
-            label_set = "map_match"
-            translation_vars = {"samplesize": self.main.data.samplesize}
-        elif comparison:
-            label_set = "map_comparison"
-            translation_vars = {"samplesize": self.main.data.samplesize}
-        elif restriction == "exc":
-            label_set = "map_restriction_exc"
-            translation_vars = {"level": level}
-        elif restriction == "res":
-            label_set = "map_restriction_res"
-            translation_vars = {"level": level}
-        elif restriction == "free":
-            label_set = "map_restriction_free"
-            translation_vars = {"level": level}
-        elif restriction == "merged":
-            label_set = "map_restriction_full"
-            translation_vars = {}
-        else:
-            label_set = "map_all"
-            translation_vars = {"samplesize": self.main.data.samplesize}
-
-        if input_data == "raster":
-            translation_vars.update(
-                {
-                    "energy_name": energy_name,
-                    "region": self.main.region,
-                    "minval": self.minval,
-                    "maxval": self.maxval,
-                }  # type: ignore
-            )  # type: ignore
-        elif input_data == "shape":
-            translation_vars.update(
-                {
-                    "energy_name": energy_name,
-                    "region": self.main.region,
-                }  # type: ignore
-            )  # type: ignore
+        full_title = ""
+        if letter_prefix:
+            full_title += f"{letter_prefix} "
+        if text_prefix:
+            full_title += f"{text_prefix}\n"
+        full_title += title  # type: ignore
 
         self.ax.set_title(
-            translate(
-                translations, language, label_set, "title", **translation_vars
-            ),  # type: ignore
+            full_title,  # type: ignore
             fontweight="bold",
             size=fontsizes_map["title"],
             pad=25,
-            loc="center",
+            loc=loc,
         )
 
-    def save_fig(
+    def _save_fig(
         self,
-        energy: str,
-        language: str,
-        landscape: Optional[str] = None,
-        category: Optional[str] = None,
-        field: Optional[str] = None,
-        id_nr: Optional[str] = None,
-        cluster: Optional[str] = None,
-        agreement: Optional[str] = None,
-        match: bool = False,
-        comparison: bool = False,
-        restriction: Optional[str] = None,
-        level: Optional[str] = None,
+        kind: PlotKind,
+        mode: Literal["single", "double"],
         save: bool = False,
+        **kwargs,
     ) -> None:
-        validations = [
-            (energy, self.main.energy, "energy"),
-            (language, list(translations.keys()), "language"),
-            (landscape, self.main.ls.valid_ls_survey, "landscape"),
-            (category, self.main.data.valid_categories, "category"),
-            (field, self.main.data.valid_fields, "field"),
-            (id_nr, self.main.data.valid_ids, "id_number"),
-            (cluster, self.main.cluster.valid_clusters, "cluster"),
-            (agreement, valid_restrictions_plotting, "agreement"),
-            (restriction, valid_restrictions_plotting, "restriction"),
-            (level, valid_levels, "level"),
-        ]
-        for val, opts, name in validations:
-            validate_inputs(val, opts, name)
-
-        if landscape is not None:
-            save_fn = f"{self.main.outpaths['plots']}maps_landscape/{self.main.short}_{landscape}_{energy}_{language}.png"
-        elif category is not None:
-            save_fn = f"{self.main.outpaths['plots']}maps_category/{self.main.short}_{category}_{energy}_{language}.png"
-        elif field is not None:
-            save_fn = f"{self.main.outpaths['plots']}maps_field/{self.main.short}_{field}_{energy}_{language}.png"
-        elif id_nr is not None:
-            save_fn = f"{self.main.outpaths['plots']}maps_id/{self.main.short}_ID{str(id_nr)}_{energy}_{language}.png"
-        elif cluster is not None:
-            save_fn = f"{self.main.outpaths['plots']}maps_cluster/{self.main.short}_cluster{str(cluster)}_{energy}_{language}.png"
-        elif agreement is not None:
-            save_fn = f"{self.main.outpaths['plots']}comparison/{self.main.short}_agreement_{agreement}_{energy}_{language}.png"
-        elif match:
-            save_fn = f"{self.main.outpaths['plots']}comparison/{self.main.short}_match_{energy}_{language}.png"
-        elif comparison:
-            save_fn = f"{self.main.outpaths['plots']}comparison/{self.main.short}_comparison_{energy}_{language}.png"
-        elif restriction is not None:
-            save_fn = f"{self.main.outpaths['plots']}restrictions/{self.main.short}_{energy}_{restriction}_{level}_{language}.png"
-        else:
-            save_fn = f"{self.main.outpaths['plots']}maps_all/{self.main.short}_{energy}_{language}.png"
-
         if save:
-            check_existing_directory(save_fn)
+            save_fn = self.main.paths._map_out(
+                kind=kind,
+                energy=kwargs.get("energy"),
+                language=kwargs.get("language", "en"),
+                double=(mode == "double"),
+                # Pass all optional parameters
+                landscape=kwargs.get("landscape"),
+                category=kwargs.get("category"),
+                field=kwargs.get("field"),
+                id_nr=kwargs.get("id_nr"),
+                cluster=kwargs.get("cluster"),
+                restriction=kwargs.get("restriction"),
+                level=kwargs.get("level"),
+                agreement=kwargs.get("agreement"),
+                scenario=kwargs.get("scenario"),
+            )
             plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
 
     def plot(
         self,
-        input_data: Literal["shape", "raster"],
-        energy: str,
+        *,
+        kind: PlotKind,
+        mode: Literal["single", "double"],
+        energy: Optional[str] = None,
+        language: str = "en",
+        # optional parameters for different kinds of plots
         landscape: Optional[str] = None,
         category: Optional[str] = None,
         field: Optional[str] = None,
         id_nr: Optional[str] = None,
         cluster: Optional[str] = None,
-        agreement: Optional[str] = None,
-        match: bool = False,
-        comparison: bool = False,
         restriction: Optional[str] = None,
         level: Optional[str] = None,
+        agreement: Optional[str] = None,
+        # design options
         plot_county: bool = False,
         plot_texc: bool = True,
         plot_wea: bool = False,
         plot_wea_zones: bool = False,
-        language: str = "en",
-        ticks_high_low: bool = False,
+        simple_ticks: bool = False,
+        region_title: bool = True,
+        # scenario selection (optional)
+        scenario: Optional[str] = None,
+        # save option
         save: bool = False,
-    ):
-        """
-        Plots spatial data for the specified input type and energy.
-
-        Args:
-            input_data (Literal["shape", "raster"]):
-                Type of input data to plot.
-                Allowed values: "shape" for vector data, "raster" for raster data.
-            energy (Literal["wind", "pv"]):
-                Energy type to plot.
-                Allowed values: "wind", "pv".
-            restriction (Literal["free", "exc", "res", "merged"], optional):
-                Restriction type for the plot.
-                Allowed values: "free", "exc", "res", "merged". Default is "free".
-            level (Literal["base", "dissolved", "overlay", "full"], optional):
-                Level of shape processing.
-                Allowed values: "base", "dissolved", "overlay", "full". Default is "overlay".
-            language (str, optional):
-                Language for plot labels. Default is "en".
-            save (bool, optional):
-                Whether to save the plot. Default is True.
-
-        Returns:
-            None
-        """
-        validations = [
-            (energy, self.main.energy, "energy"),
-            (language, list(translations.keys()), "language"),
-            (input_data, ["raster", "shape"], "input_data"),
-            (landscape, self.main.ls.valid_ls_survey, "landscape"),
-            (category, self.main.data.valid_categories, "category"),
-            (field, self.main.data.valid_fields, "field"),
-            (id_nr, self.main.data.valid_ids, "id_number"),
-            (cluster, self.main.cluster.valid_clusters, "cluster"),
-            (agreement, valid_restrictions_plotting, "agreement"),
-            (restriction, valid_restrictions_plotting, "restriction"),
-            (level, valid_levels, "level"),
-        ]
-        for val, opts, name in validations:
-            validate_inputs(val, opts, name)
-
+    ) -> None:
+        start_time = time.perf_counter()
         # Temporarily enable LaTeX rendering for this plot
         rcParams["text.usetex"] = True  # Turn on LaTeX rendering
+        rcParams["font.family"] = "sans-serif"
+        rcParams["font.serif"] = ["DejaVu Sans"]
 
-        rcParams["font.family"] = (
-            "sans-serif"  # Font family (e.g., 'serif', 'sans-serif')
-        )
-        rcParams["font.serif"] = ["DejaVu Sans"]  # Specific sans font
+        # Validate mode
+        if mode not in ["single", "double"]:
+            raise ValueError(f"Unknown mode '{mode}'. Choose 'single' or 'double'.")
 
-        self.handles = (
-            []
-        )  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
-        start_time = time.perf_counter()
+        # Validate energy parameter
+        if mode == "single" and energy is None:
+            raise ValueError("energy parameter is required for mode='single'")
+        if mode == "double" and energy is not None:
+            raise ValueError("For mode='double', do not specify energy parameter")
 
-        self.subplot()
-
-        if input_data == "raster":
-            self.read_raster(
-                energy,
-                landscape,
-                category,
-                field,
-                id_nr,
-                cluster,
-                agreement,
-                match,
-                comparison,
+        if mode == "single":
+            self.fig, self.ax = self._subplot()
+            axes = [self.ax]  # unify handling of axes in loop
+            energies = [energy]
+            loc = "center"
+        elif mode == "double":
+            self.fig, axes = plt.subplots(
+                1, 2, figsize=(20, 10), constrained_layout=True
             )
-            self.plot_raster(energy, agreement, match, comparison)
-        elif input_data == "shape":
-            self.read_shape(energy, restriction, level)
-            self.plot_shape(restriction, language)
+            energies = self.main.energy  # e.g. ['wind', 'pv']
+            loc = "left"
         else:
-            raise ValueError(f"Invalid value for input_data: {input_data}")
+            raise ValueError("Unknown mode. Choose 'single' or 'double'.")
 
-        if comparison:
-            self.annotate_categories(language)
-            self.add_category_coding_legend()
+        titles_letter = iter(string.ascii_uppercase)
 
-        # plot aoi shapefile
-        self.plot_aoi(language)
-
-        # plot county boundaries (Landkreisgrenzen) if necessary
-        if plot_county:
-            self.plot_aoi_county(language)
-
-        # plot the wind energy suitability zones for wind energy in Lausitz-Spreewald
-        if plot_wea_zones:
-            if energy == "wind" and self.main.short == "lauspree":
-                self.plot_wind_zones(language)
-
-        # plot the excluded areas (built up areas, water bodies, relief)
-        if plot_texc:
-            self.plot_texc(language)
-
-        # plot capital cities of counties
-        self.plot_cities()
-
-        if plot_wea:
-            self.plot_wea(language)
-
-        # remove ticks and labels of map
-        self.xy_labels_ticks()
-        # add north arrow as image
-        self.north_arrow()
-        # add inset map with germany overview
-        self.inset_map()
-        if input_data == "raster":
-            # add colorbar
-            self.colorbar(
-                energy, language, agreement, match, comparison, ticks_high_low
+        for ax, energy in zip(axes, energies):
+            self.ax = ax  # Assign the current axis to self.ax for compatibility with existing methods
+            self.handles = []  # Reset handles at the start of each subplot
+            context = dict(
+                energy=energy,
+                mode=mode,
+                language=language,
+                landscape=landscape,
+                category=category,
+                field=field,
+                id_nr=id_nr,
+                cluster=cluster,
+                restriction=restriction,
+                level=level,
+                agreement=agreement,
+                scenario=scenario,
             )
-        # add scalebar
-        self.scalebar()
-        # add crs annotation as text
-        self.annotate_crs()
-        # if input_data == "raster":
-        # set title for plot
-        self.set_title(
-            input_data,
-            energy,
-            language,
-            landscape,
-            category,
-            field,
-            id_nr,
-            cluster,
-            agreement,
-            match,
-            comparison,
-            restriction,
-            level,
-        )
 
-        # add legend
-        self.add_legend()
+            spec = self._resolve_plot_spec(kind, **context)
+            # raster plotting
+            if spec["raster_path"]:
+                self._read_raster(raster_path=spec["raster_path"])
+                # update translation vars with minval and maxval
+                spec["translation_vars"].update(
+                    {
+                        "minval": self.minval,
+                        "maxval": self.maxval,
+                    }
+                )
+                # Only call _plot_raster & _colorbar if we have valid colormap data
+                if spec["cmap"] is not None and spec["norm"] is not None:
+                    self._plot_raster(cmap=spec["cmap"], norm=spec["norm"])
+                    if simple_ticks:
+                        spec["ticks"] = [0, 100]
+                        spec["tick_labels"] = translations[language]["map_general"][
+                            "colorbar_ticks_high_low"
+                        ]
+                    self._colorbar(
+                        ticks=spec["ticks"],
+                        tick_labels=spec["tick_labels"],
+                        label=spec["label_cmap"],
+                        cmap=spec["cmap"],
+                        norm=spec["norm"],
+                        minor_ticks=spec["minor_ticks"],
+                    )
+            # shape plotting
+            if spec["shape_path"]:
+                self._read_shape(shp_path=spec["shape_path"])
+                self._plot_shape(spec=spec)
 
-        # remove spines from map layout
-        self.ax.spines[:].set_visible(False)
+            # title generation
+            letter_prefix: Optional[str] = None
+            text_prefix: Optional[str] = None
+            if mode == "double":
+                letter_prefix = f"$\\mathbf{{{next(titles_letter)}}}$"
+                if region_title == True:
+                    text_prefix = translate(
+                        translations,
+                        language,
+                        "map_general",
+                        "double_title_prefix_region",
+                        **spec["translation_vars"],
+                    )  # type: ignore
+                elif region_title == False:
+                    text_prefix = translate(
+                        translations,
+                        language,
+                        "map_general",
+                        "double_title_prefix_energy",
+                        **spec["translation_vars"],
+                    )  # type: ignore
 
-        plt.tight_layout()
+            self._set_title(
+                spec=spec,
+                language=language,
+                loc=loc,
+                letter_prefix=letter_prefix,
+                text_prefix=text_prefix,  # type: ignore
+            )
 
-        self.save_fig(
-            energy,
-            language,
-            landscape,
-            category,
-            field,
-            id_nr,
-            cluster,
-            agreement,
-            match,
-            comparison,
-            restriction,
-            level,
-            save,
-        )
+            # add category coding legend for comparison plots
+            if kind == "comparison":
+                self._annotate_categories(language)
+                self._add_category_coding_legend()
+
+            self._plot_aoi(language)
+            if plot_county:
+                self._plot_aoi_county(language)
+            if plot_wea_zones:
+                self._plot_wind_zones(language)
+            if plot_texc:
+                self._plot_texc(language)
+            if plot_wea:
+                self._plot_wea(language)
+            self._plot_cities()
+
+            self._xy_labels_ticks()
+            self._north_arrow()
+            self._inset_map()
+            self._scalebar()
+            self._annotate_crs()
+            self._add_legend()
+            self.ax.spines[:].set_visible(False)
+
+        if mode == "single":
+            plt.tight_layout()
+
+        self._save_fig(kind=kind, save=save, **context)  # type: ignore
 
         plt.show()
 
@@ -1141,184 +988,4 @@ class Plotting:
         print(f"plot completed in {end_time - start_time:0.2f} seconds")
 
         # Turn off LaTeX rendering for the rest of the script
-        rcParams["text.usetex"] = False  # Turn off LaTeX rendering
-
-    def plot_energy_comparison(
-        self,
-        input_data: Literal["raster", "shape"],
-        landscape: Optional[str] = None,
-        category: Optional[str] = None,
-        field: Optional[str] = None,
-        id_nr: Optional[str] = None,
-        cluster: Optional[str] = None,
-        restriction: Optional[str] = None,
-        level: Optional[str] = None,
-        plot_county: bool = False,
-        plot_texc: bool = True,
-        plot_wea: bool = False,
-        plot_wea_zones: bool = False,
-        region_title: bool = True,
-        language: str = "en",
-        ticks_high_low: bool = False,
-        save: bool = False,
-    ) -> None:
-        """Plots both wind and PV energy maps side by side using subplots."""
-        validations = [
-            (language, list(translations.keys()), "language"),
-            (input_data, ["raster", "shape"], "input_data"),
-            (landscape, self.main.ls.valid_ls_survey, "landscape"),
-            (category, self.main.data.valid_categories, "category"),
-            (field, self.main.data.valid_fields, "field"),
-            (id_nr, self.main.data.valid_ids, "id_number"),
-            (cluster, self.main.cluster.valid_clusters, "cluster"),
-            (restriction, valid_restrictions_plotting, "restriction"),
-            (level, valid_levels, "level"),
-        ]
-        for val, opts, name in validations:
-            validate_inputs(val, opts, name)
-
-        # Temporarily enable LaTeX rendering for this plot
-        rcParams["text.usetex"] = True  # Turn on LaTeX rendering
-        rcParams["font.family"] = "sans-serif"
-        rcParams["font.serif"] = ["DejaVu Sans"]  # Specific sans font
-
-        start_time = time.perf_counter()
-
-        fig, axes = plt.subplots(1, 2, figsize=(20, 10), constrained_layout=True)
-        titles_letter = iter(string.ascii_uppercase)
-
-        for ax, energy in zip(axes, ["wind", "pv"]):
-            self.handles = []  # Reset handles at the start of each plot
-            self.ax = ax  # Assign the current axis to self.ax for compatibility with existing methods
-            self.fig = fig
-
-            energy_names = {
-                ("wind", "en"): "Wind energy",
-                ("wind", "de"): "Windenergie",
-                ("pv", "en"): "Photovoltaic energy",
-                ("pv", "de"): "Freiflächenphotovoltaik",
-            }
-
-            energy_name = energy_names[(energy, language)]
-
-            if input_data == "raster":
-                self.read_raster(energy, landscape, category, field, id_nr, cluster)
-                self.plot_raster(energy=energy)
-            if input_data == "shape":
-                self.read_shape(energy, restriction, level)
-                self.plot_shape(restriction, language)
-
-            self.plot_aoi(language)
-            if plot_county:
-                self.plot_aoi_county(language)
-            if plot_texc:
-                self.plot_texc(language)
-            if plot_wea:
-                self.plot_wea(language)
-            self.plot_cities()
-
-            # Additional plots or overlays specific to wind energy
-            if energy == "wind" and self.main.short == "lauspree":
-                if plot_wea_zones:
-                    self.plot_wind_zones(language)
-
-            # Remove ticks and labels of map
-            self.xy_labels_ticks()
-            # Add title for each subplot
-
-            title_prefix = (
-                f"{self.main.region} - {energy_name}"
-                if region_title
-                else f"{energy_name}"
-            )
-            if landscape is not None:
-                title = (
-                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{title_prefix}\n{translations[language]["map_general"]["landscape"]} {landscape}"
-                )
-                save_fn = f"{self.main.outpaths['plots']}/maps_landscape/comparison_{self.main.short}_{landscape}_{language}.png"
-            elif category is not None:
-                n_category = self.main.data_analysis.get_count("category")[category]  # type: ignore
-                title = (
-                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{title_prefix}\n{translations[language]["map_general"]["category"]}: {translations_columns[language]["category"][category]} (n={n_category})"
-                )
-                save_fn = f"{self.main.outpaths['plots']}/maps_field/comparison_{self.main.short}_{category}_{language}.png"
-
-            elif field is not None:
-                n_field = self.main.data.get_count("field")[field]  # type: ignore
-                title = (
-                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{title_prefix}\n{translations_columns[language]["field"][field]} (n={n_field})"
-                )
-                save_fn = f"{self.main.outpaths['plots']}/maps_field/comparison_{self.main.short}_{field}_{language}.png"
-
-            elif id_nr is not None:
-                title = (
-                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{title_prefix}\nID{str(id_nr)}"
-                )
-                save_fn = f"{self.main.outpaths['plots']}/maps_id/comparison_{self.main.short}_{str(id_nr)}_{language}.png"
-
-            elif cluster is not None:
-                cluster_id_dict = self.main.cluster.get_cluster_ids()
-                n_cluster = len(cluster_id_dict[str(cluster)])
-                title = (
-                    rf"$\mathbf{{{next(titles_letter)}\ }}$"
-                    + f"{title_prefix}\nCluster {str(int(cluster)+1)} (n={n_cluster})"
-                )
-                save_fn = f"{self.main.outpaths['plots']}/maps_cluster/comparison_{self.main.short}_{str(int(cluster)+1)}_{language}.png"
-
-            else:
-                title_text = (
-                    f"{title_prefix} (N = {self.main.data.samplesize})"
-                    if input_data == "raster"
-                    else f"{title_prefix}"
-                )
-                title = rf"$\mathbf{{{next(titles_letter)}\ }}$" + title_text
-                save_fn = f"{self.main.outpaths['plots']}/maps_all/comparison_{self.main.short}_{input_data}_{language}.png"
-
-            self.ax.set_title(
-                title,
-                loc="left",
-                size=fontsizes_map["title"],
-                pad=25,
-            )
-
-            self.north_arrow()
-            self.inset_map()
-            if input_data == "raster":
-                self.colorbar(
-                    energy,
-                    language,
-                    # agreement,
-                    # match,
-                    # comparison,
-                    ticks_high_low=ticks_high_low,
-                )
-            self.scalebar()
-            self.annotate_crs()
-            self.add_legend()
-            self.ax.spines[:].set_visible(False)
-
-            if self.main.short == "ingo":
-                x = 0.05
-                y = 1.06
-            if self.main.short == "lauspree":
-                x = 0
-                y = 1.06
-
-            if input_data == "raster":
-                print(f"{energy}:\nminval = {self.minval}\nmaxval = {self.maxval}")
-
-        if save:
-            check_existing_directory(save_fn)
-            plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
-
-        plt.show()
-
-        end_time = time.perf_counter()
-        print(f"Comparison plot completed in {end_time - start_time:0.2f} seconds")
-
-        # Turn off LaTeX rendering for the rest of the script
-        rcParams["text.usetex"] = False  # Turn off LaTeX rendering
+        rcParams["text.usetex"] = False

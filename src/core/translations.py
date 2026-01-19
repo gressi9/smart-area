@@ -16,9 +16,10 @@ def translate(translations, language, label_set, key, **kwargs):
         return template.format(**kwargs)
 
 
-translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
+translations: dict = {
     "en": {
         "figure": {"fig_title": "Figure"},
+        "energy_name": {"wind": "wind energy", "pv": "photovoltaic energy"},
         "cluster_plot": {
             "ylabel": "mean suitability of landscape service",
             "xlabel": "landscape service",
@@ -52,6 +53,8 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             "landscape": "Landscape",
             "category": "Category",
             "field": "Field",
+            "double_title_prefix_region": "{region} - {energy_name}",
+            "double_title_prefix_energy": "{energy_name}",
         },
         "legend_restriction": {
             "exc": "Exclusion areas",
@@ -63,59 +66,65 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             "res": "Restricted areas",
             "free": "Areas free of restriction",
         },
-        "map_all": {
-            "title": "Stakeholder perspectives (N = {samplesize}) on the suitability\nof landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+        "map_mean": {
+            "title_single": "Stakeholder perspectives (N = {samplesize}) on the suitability\nof landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "",
         },
-        "map_landscapes_survey": {
-            "title": "Stakeholder perspectives (N = {samplesize})\non the suitability of landscape '{landscape_name}' for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+        "map_landscape": {
+            "title_single": "Stakeholder perspectives (N = {samplesize})\non the suitability of landscape '{landscape_name}' for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nLandscape: {landscape_name}",
         },
-        "map_id": {
-            "title": "Stakeholder perspective (ID {id_nr})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+        "map_id_nr": {
+            "title_single": "Stakeholder perspective (ID {id_nr})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nID: {id_nr}",
         },
         "map_field": {
-            "title": "Perspective of '{field_name}' (n = {n_field})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+            "title_single": "Perspective of '{field_name}' (n = {n_field})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nField: {field_name} (n={n_field})",
         },
         "map_category": {
-            "title": "Perspective of {category_name} (n = {n_category})\non the suitability of landscapes for {energy_name}\nin the {region} region \n(min = {minval:0.2f}, max = {maxval:0.2f})"
+            "title_single": "Perspective of {category_name} (n = {n_category})\non the suitability of landscapes for {energy_name}\nin the {region} region \n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nCategory: {category_name} (n={n_category})",
         },
         "map_cluster": {
-            "title": "Perspective of cluster {cluster_name} (n = {n_cluster})\non the suitability of landscapes for {energy_name}\n in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+            "title_single": "Perspective of cluster {cluster_name} (n = {n_cluster})\non the suitability of landscapes for {energy_name}\n in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nCluster: {cluster_name} (n={n_cluster})",
         },
         "map_agreement_merged": {
-            "title": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law for {energy_name}\nin the {region} region",
+            "title_single": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law for {energy_name}\nin the {region} region",
             "tick_labels": ["Excluded", "Restricted", "Free"],
         },
         "map_agreement_exc": {
-            "title": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law category of excluded areas\nfor {energy_name} in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_single": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law category of excluded areas\nfor {energy_name} in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
             "tick_labels": ["High", "Medium", "Low"],
         },
         "map_agreement_res": {
-            "title": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law category of restricted areas\nfor {energy_name} in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_single": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law category of restricted areas\nfor {energy_name} in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
             "tick_labels": ["Low", "High", "Low"],
         },
         "map_agreement_free": {
-            "title": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law category of potentially restriction-free areas\nfor {energy_name} in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_single": "Degree of agreement between stakeholder perspectives (N = {samplesize})\nand the planning law category of potentially restriction-free areas\nfor {energy_name} in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
             "tick_labels": ["Low", "Medium", "High"],
         },
         "map_match": {
-            "title": "Comparison of stakeholder perspectives (N = {samplesize})\nwith the planning law for {energy_name}\nin the {region} region",
+            "title_single": "Comparison of stakeholder perspectives (N = {samplesize})\nwith the planning law for {energy_name}\nin the {region} region",
             "tick_labels": ["No match", "Match"],
         },
         "map_comparison": {
-            "title": "Categorical comparison of planning law and\nstakeholder perspectives (N = {samplesize})\n for {energy_name} in the {region} region",
+            "title_single": "Categorical comparison of planning law and\nstakeholder perspectives (N = {samplesize})\n for {energy_name} in the {region} region",
             "colorbar_label": "Compared categories",
         },
         "map_restriction_exc": {
-            "title": "Exclusion areas for {energy_name} in the {region} region ({level})",
+            "title_single": "Exclusion areas for {energy_name} in the {region} region ({level})",
         },
         "map_restriction_res": {
-            "title": "Restricted areas for {energy_name} in the {region} region ({level})",
+            "title_single": "Restricted areas for {energy_name} in the {region} region ({level})",
         },
         "map_restriction_free": {
-            "title": "Potentially free areas for {energy_name} in the {region} region ({level})",
+            "title_single": "Potentially free areas for {energy_name} in the {region} region ({level})",
         },
-        "map_restriction_full": {
-            "title": "Spatial planning corridor for\n{energy_name} in the {region} region"
+        "map_restriction_merged": {
+            "title_single": "Spatial planning corridor for\n{energy_name} in the {region} region"
         },
         "annotation_categories": {
             "text": """Category coding legend:
@@ -140,6 +149,7 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
     },
     "de": {
         "figure": {"fig_title": "Abbildung"},
+        "energy_name": {"wind": "Windenergie", "pv": "Freiflächenphotovoltaik"},
         "cluster_plot": {
             "ylabel": """mittlerer Eignungswert 
             der Landschaftsleistung""",
@@ -175,6 +185,8 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             "landscape": "Landschaft",
             "category": "Kategorie",
             "field": "Feld",
+            "double_title_prefix_region": "{region} - {energy_name}",
+            "double_title_prefix_energy": "{energy_name}",
         },
         "legend_restriction": {
             "exc": "Ausschlussgebiete",
@@ -186,60 +198,66 @@ translations: Dict[str, Dict[str, Dict[str, Union[str, List[str]]]]] = {
             "res": "Restriktionsgebiete",
             "free": "Potenziell\nrestriktionsfreie Gebiete",
         },
-        "map_all": {
-            "title": "Akteursperspektiven (N = {samplesize})\nzur Eignung von Landschaften für {energy_name}\n in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+        "map_mean": {
+            "title_single": "Akteursperspektiven (N = {samplesize})\nzur Eignung von Landschaften für {energy_name}\n in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "",
         },
-        "map_landscapes_survey": {
-            "title": "Akteursperspektiven (N = {samplesize}) zur Eignung von Landschaft '{landscape_name}' für {energy_name} in der Region {region}"
+        "map_landscape": {
+            "title_single": "Akteursperspektiven (N = {samplesize}) zur Eignung von Landschaft '{landscape_name}' für {energy_name} in der Region {region}",
             "" + "\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+            "title_double": "\nLandschaft: {landscape_name}",
         },
-        "map_id": {
-            "title": "Akteursperspektive (ID {id_nr})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+        "map_id_nr": {
+            "title_single": "Akteursperspektive (ID {id_nr})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nID: {id_nr}",
         },
         "map_field": {
-            "title": "Perspektive der Gruppe '{field_name}' (n = {n_field})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+            "title_single": "Perspektive der Gruppe '{field_name}' (n = {n_field})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nFeld: {field_name} (n={n_field})",
         },
         "map_category": {
-            "title": "Perspektive der Gruppe '{category_name}' (n = {n_category})\nzur Eignung von Landschaften für {energy_name} in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+            "title_single": "Perspektive der Gruppe '{category_name}' (n = {n_category})\nzur Eignung von Landschaften für {energy_name} in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nKategorie: {category_name} (n={n_category})",
         },
         "map_cluster": {
-            "title": "Perspektive des Cluster {cluster_name} (n = {n_cluster})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})"
+            "title_single": "Perspektive des Cluster {cluster_name} (n = {n_cluster})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_double": "\nCluster: {cluster_name} (n={n_cluster})",
         },
         "map_agreement_merged": {
-            "title": "Grad der Übereinstimmung zwischen den Akteursperspektiven (N = {samplesize})\nund dem Planungsrecht für {energy_name}\nin der Region {region}",
+            "title_single": "Grad der Übereinstimmung zwischen den Akteursperspektiven (N = {samplesize})\nund dem Planungsrecht für {energy_name}\nin der Region {region}",
             "tick_labels": ["Ausschluss", "Restriktion", "Frei"],
         },
         "map_agreement_exc": {
-            "title": "Grad der Übereinstimmung zwischen den Akteursperspektiven (N = {samplesize})\nund der planungsrechtlichen Kategorie der Ausschlussgebiete\n für {energy_name} in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_single": "Grad der Übereinstimmung zwischen den Akteursperspektiven (N = {samplesize})\nund der planungsrechtlichen Kategorie der Ausschlussgebiete\n für {energy_name} in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
             "tick_labels": ["Hoch", "Mittel", "Niedrig"],
         },
         "map_agreement_res": {
-            "title": "Grad der Übereinstimmung zwischen den Akteursperspektiven (N = {samplesize})\nund der planungsrechtlichen Kategorie der Restriktionsgebiete\nfür {energy_name} in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_single": "Grad der Übereinstimmung zwischen den Akteursperspektiven (N = {samplesize})\nund der planungsrechtlichen Kategorie der Restriktionsgebiete\nfür {energy_name} in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
             "tick_labels": ["Niedrig", "Hoch", "Niedrig"],
         },
         "map_agreement_free": {
-            "title": "Grad der Übereinstimmung der Akteursperspektiven (N = {samplesize})\nund der planungsrechtlichen Kategorie der\npotenziell restriktionsfreien Gebiete für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
+            "title_single": "Grad der Übereinstimmung der Akteursperspektiven (N = {samplesize})\nund der planungsrechtlichen Kategorie der\npotenziell restriktionsfreien Gebiete für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
             "tick_labels": ["Niedrig", "Mittel", "Hoch"],
         },
         "map_match": {
-            "title": "Vergleich der Akteursperspektiven (N = {samplesize})\nmit dem Planungsrecht für {energy_name}\nin der Region {region}",
+            "title_single": "Vergleich der Akteursperspektiven (N = {samplesize})\nmit dem Planungsrecht für {energy_name}\nin der Region {region}",
             "tick_labels": ["keine Übereinstimmung", "Übereinstimmung"],
         },
         "map_comparison": {
-            "title": "Kategorieller Vergleich der Akteursperspektiven (N = {samplesize})\nmit dem Planungsrecht für {energy_name}\n in der Region {region}",
+            "title_single": "Kategorieller Vergleich der Akteursperspektiven (N = {samplesize})\nmit dem Planungsrecht für {energy_name}\n in der Region {region}",
             "colorbar_label": "Verglichene Kategorien",
         },
         "map_restriction_exc": {
-            "title": "Ausschlussgebiete für {energy_name} in der Region {region} ({level})",
+            "title_single": "Ausschlussgebiete für {energy_name} in der Region {region} ({level})",
         },
         "map_restriction_res": {
-            "title": "Restriktionsgebiete für {energy_name} in der Region {region} ({level})",
+            "title_single": "Restriktionsgebiete für {energy_name} in der Region {region} ({level})",
         },
         "map_restriction_free": {
-            "title": "Potenziell restriktionsfreie Gebiete für {energy_name} in der Region {region} ({level})",
+            "title_single": "Potenziell restriktionsfreie Gebiete für {energy_name} in der Region {region} ({level})",
         },
-        "map_restriction_full": {
-            "title": "Räumlicher Handlungskorridor für {energy_name} in der Region {region}"
+        "map_restriction_merged": {
+            "title_single": "Räumlicher Handlungskorridor für {energy_name} in der Region {region}"
         },
         "annotation_categories": {
             "text": """Kategoriekodierung:
@@ -375,3 +393,5 @@ translations_columns: Dict[str, Dict[str, Dict[str, str]]] = {
         },
     },
 }
+
+translations["en"]["energy_name"]

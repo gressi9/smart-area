@@ -1,9 +1,10 @@
 # utils.py
 
 import os
+from pathlib import Path
 import sys
 import time
-from typing import Any, List, Optional, Sequence, Tuple, Union
+from typing import Any, List, Optional, Sequence, Union
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 import geopandas as gpd
@@ -15,14 +16,25 @@ import keyboard
 
 
 def print_save_message(
-    save_fn: str,
+    save_fn: Path,
     start_time: float,
     save: bool,
 ) -> None:
+    filename = save_fn.name
     print(
-        f"Done! Created file {save_fn.split('/')[-1]} in {time.perf_counter() - start_time:0.2f} seconds"
+        f"Done! Created file {filename} in {time.perf_counter() - start_time:0.2f} seconds"
         + ("" if save else " (not saved as save=False)")
     )
+
+
+def check_existing_directory(filepath: str) -> None:
+    directory = os.path.dirname(filepath)
+    if not os.path.exists(directory):
+        try:
+            os.makedirs(directory)
+        except OSError as e:
+            print(f"Error creating directory {directory}: {e}")
+            sys.exit(1)
 
 
 def convert_string_to_list(
@@ -71,66 +83,12 @@ def validate_inputs(
             )
 
 
-def make_path(
-    paths_dict: dict,
-    key: str,
-    name: str,
-    suffix: str,
-) -> str:
-    """
-    Construct, validate, and normalize an output path.
-
-    Args:
-        paths_dict: Dict containing base paths (e.g. main.outpaths)
-        key: Key in paths_dict (e.g. "restriction" or "plots")
-        name: Subpath or filename (can include folders, e.g. "shapes/myfile")
-        suffix: File suffix (e.g. ".shp", ".tif"). Suffix will be normalized to start with a dot.
-
-    Returns:
-        str: Normalized absolute path
-    """
-    # validation
-    if not isinstance(paths_dict, dict):
-        raise TypeError("paths_dict must be a dictionary.")
-    if key not in paths_dict:
-        raise KeyError(f"Key '{key}' not found in paths_dict.")
-    if not isinstance(name, str) or not isinstance(suffix, str):
-        raise TypeError("Both 'name' and 'suffix' must be strings.")
-    # normalize suffix
-    if suffix and not suffix.startswith("."):
-        suffix = "." + suffix
-
-    # build and normalize path
-    base_path = paths_dict[key]
-    full_path = os.path.join(base_path, name + suffix)
-
-    # normalize and resolve redundant separators, etc.
-    full_path = os.path.normpath(full_path)
-    full_path = os.path.abspath(full_path)
-
-    # create  dirs
-    if not os.path.exists(os.path.dirname(full_path)):
-        os.makedirs(os.path.dirname(full_path), exist_ok=True)
-
-    return full_path
-
-
-def check_existing_directory(filepath: str) -> None:
-    directory = os.path.dirname(filepath)
-    if not os.path.exists(directory):
-        try:
-            os.makedirs(directory)
-        except OSError as e:
-            print(f"Error creating directory {directory}: {e}")
-            sys.exit(1)
-
-
 def create_raster(
     gdf: Union[
         gpd.GeoDataFrame, gpd.GeoSeries
     ],  # The GeoDataFrame containing the shapes to be rasterized
     value_column: str,  # The column name to be used for raster values
-    raster_fn: str,  # The filename of the raster to be created
+    raster_fn: Path,  # The filepath of the raster to be created
     aoi: gpd.GeoDataFrame,  # The GeoSeries containing the area of interest
     res: int,  # The resolution of the raster
     crs: str,  # The CRS of the raster

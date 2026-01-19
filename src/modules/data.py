@@ -7,7 +7,7 @@ import pandas as pd
 
 
 if TYPE_CHECKING:
-    from src.main import Main
+    from main import Main
 
 
 # import custom utility functions
@@ -48,7 +48,7 @@ class Data:
     def read_csv(self) -> pd.DataFrame:
         """Reads the CSV file and processes it into a DataFrame."""
         df = pd.read_csv(
-            filepath_or_buffer=self.main.filepaths["csv"],
+            filepath_or_buffer=self.main.paths.csv,
             sep=",",
             header=0,
             index_col=0,
@@ -292,8 +292,6 @@ class Data:
                 f"Mean values per landscape and energy grouped by '{group_by}' in region {self.main.region}:\n{mean_values}"
             )
         if save:
-            mean_values.to_excel(
-                f"{self.main.outpaths['excel']}{self.main.short}_mean_values_landscape_energy.xlsx"
-            )
+            mean_values.to_excel(self.main.paths.mean_per_landscape_excel_out())
 
         return mean_values

@@ -1,5 +1,6 @@
 # modules/negotiation.py
 
+from pathlib import Path
 import geopandas as gpd
 import rasterio as rio
 import numpy as np
@@ -10,14 +11,15 @@ from collections import Counter
 from typing import Dict, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from src.main import Main
+    from main import Main
 
 # import custom utility functions
 from core.utils import (
     create_raster,
     validate_inputs,
-    make_path,
 )
+
+from config import scenarios
 
 from pipeline import pipeline_step
 
@@ -27,15 +29,20 @@ class Negotiation:
         self.main = main
 
     @pipeline_step(
-        output="{restriction_path}shapes/{short}_{energy}_restriction_numerical_{how}.shp",
+        output=lambda self, **kw: self.main.paths.shape_restriction_numerical_out(
+            energy=kw.get("energy"),
+            how=kw.get("how"),
+            scenario=kw.get("scenario"),
+        ),
         deps=["res.merge_full_restriction_map"],
     )
     def prepare_shape_restriction_numerical(
         self,
         energy: str,
         how: str,
+        scenario: Optional[str] = None,
         save: bool = False,
-    ) -> str:
+    ) -> Path:
         # validate inputs
         validate_inputs(
             energy,
@@ -47,18 +54,17 @@ class Negotiation:
             ["100", "1"],
             "how",
         )
-        save_fn = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"shapes/{self.main.short}_{energy}_restriction_numerical_{how}",
-            "shp",
-        )
+        if scenario:
+            validate_inputs(
+                scenario,
+                scenarios,
+                "scenario",
+            )
+
+        save_fn = self.main.paths.shape_restriction_numerical_out(energy, how, scenario)
         # create file paths
-        shp_path = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"shapes/{self.main.short}_{energy}_merged_full",
-            "shp",
+        shp_path = self.main.paths.restrictions_out(
+            energy, "merged", "merged", scenario
         )
         # read shapefile
         shp = gpd.read_file(shp_path)
@@ -84,15 +90,20 @@ class Negotiation:
         return save_fn
 
     @pipeline_step(
-        output="{restriction_path}raster/{short}_{energy}_restriction_numerical_{how}.tif",
+        output=lambda self, **kw: self.main.paths.rasterized_restriction_out(
+            energy=kw.get("energy"),
+            how=kw.get("how"),
+            scenario=kw.get("scenario"),
+        ),
         deps=["prepare_shape_restriction_numerical"],
     )
     def rasterize_shape_restrictions(
         self,
         energy: str,
         how: str,
+        scenario: Optional[str] = None,
         save: bool = False,
-    ) -> str:
+    ) -> Path:
         # validate inputs
         validate_inputs(
             energy,
@@ -104,20 +115,18 @@ class Negotiation:
             ["100", "1"],
             "how",
         )
+        if scenario:
+            validate_inputs(
+                scenario,
+                scenarios,
+                "scenario",
+            )
         # create file paths
-        save_fn = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"raster/{self.main.short}_{energy}_restriction_numerical_{how}",
-            "tif",
-        )
+        save_fn = self.main.paths.rasterized_restriction_out(energy, how, scenario)
         # read shapefiles
-        aoi = gpd.read_file(self.main.filepaths["aoi"])
-        shp_path = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"shapes/{self.main.short}_{energy}_restriction_numerical_{how}",
-            "shp",
+        aoi = gpd.read_file(self.main.paths.aoi)
+        shp_path = self.main.paths.shape_restriction_numerical_out(
+            energy, how, scenario
         )
         shp = gpd.read_file(shp_path)
         # save as raster
@@ -137,21 +146,28 @@ class Negotiation:
     def _agreement_output(
         self,
         energy: str,
+        scenario: Optional[str] = None,
         res_to_create: Optional[str] = None,
         **kwargs,
-    ) -> str:
+    ) -> Path:
         validate_inputs(
             energy,
             self.main.energy,
             "energy",
         )
-        restriction_suffix = f"_{res_to_create}" if res_to_create else ""
-        save_fn = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"raster/raster_endprodukt/{self.main.short}_{energy}_agreement{restriction_suffix}",
-            "tif",
-        )
+        if scenario:
+            validate_inputs(
+                scenario,
+                scenarios,
+                "scenario",
+            )
+        if res_to_create:
+            validate_inputs(
+                res_to_create,
+                self.main.ls.key_list_restrictions,
+                "res_to_create",
+            )
+        save_fn = self.main.paths.agreement_out(energy, res_to_create, scenario)
         return save_fn
 
     @pipeline_step(
@@ -176,9 +192,10 @@ class Negotiation:
     def agreement(
         self,
         energy: str,
+        scenario: Optional[str] = None,
         res_to_create: Optional[str] = None,
         save: bool = False,
-    ) -> str:
+    ) -> Path:
         validate_inputs(
             energy,
             self.main.energy,
@@ -190,29 +207,20 @@ class Negotiation:
                 self.main.ls.key_list_restrictions,
                 "res_to_create",
             )
+        if scenario:
+            validate_inputs(
+                scenario,
+                scenarios,
+                "scenario",
+            )
 
-        restriction_suffix = f"_{res_to_create}" if res_to_create else ""
-
-        save_fn = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"raster/raster_endprodukt/{self.main.short}_{energy}_agreement{restriction_suffix}",
-            "tif",
-        )
+        save_fn = self.main.paths.agreement_out(energy, res_to_create, scenario)
 
         if res_to_create:
             # agreement for a single restriction (clip the mean raster by shape)
-            raster_path = make_path(
-                self.main.outpaths,
-                "raster",
-                f"raster_final/{self.main.short}_landscapes_{energy}_mean",
-                "tif",
-            )
-            shape_path = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"shapes/{self.main.short}_{energy}_{res_to_create}_overlay",
-                "shp",
+            raster_path = self.main.paths.raster_mean_out(energy)
+            shape_path = self.main.paths.restrictions_out(
+                energy, res_to_create, "overlay", scenario
             )
 
             shp = gpd.read_file(shape_path)
@@ -233,26 +241,20 @@ class Negotiation:
             if save:
                 with rio.open(save_fn, "w", **out_meta) as dest:
                     dest.write(out_image)
+
             return save_fn
 
         else:
             # merged agreement across entire AOI
-            raster_survey_path = make_path(
-                self.main.outpaths,
-                "raster",
-                f"raster_final/{self.main.short}_landscapes_{energy}_mean",
-                "tif",
-            )
-            raster_restriction_path = make_path(
-                self.main.outpaths,
-                "restriction",
-                f"raster/{self.main.short}_{energy}_restriction_numerical_100",
-                "tif",
+            raster_survey_path = self.main.paths.raster_mean_out(energy)
+            raster_restriction_path = self.main.paths.rasterized_restriction_out(
+                energy, "100", scenario
             )
 
-            with rio.open(raster_survey_path) as src1, rio.open(
-                raster_restriction_path
-            ) as src2:
+            with (
+                rio.open(raster_survey_path) as src1,
+                rio.open(raster_restriction_path) as src2,
+            ):
                 raster_survey = src1.read(1)
                 raster_restrictions = src2.read(1)
                 nodata_survey = src1.nodata if src1.nodata is not None else 0
@@ -283,7 +285,10 @@ class Negotiation:
             return save_fn
 
     @pipeline_step(
-        output="{raster_path}raster_endprodukt/{short}_landscapes_{energy}_classified.tif",
+        output=lambda self, **kw: self.main.paths.raster_classified_out(
+            energy=kw.get("energy"),
+            scenario=kw.get("scenario"),
+        ),
         deps=[
             {
                 "name": "raster.raster_mean",
@@ -294,27 +299,24 @@ class Negotiation:
     def classify_raster_survey(
         self,
         energy: str,
+        scenario: Optional[str] = None,
         save: bool = False,
-    ) -> str:
+    ) -> Path:
         validate_inputs(
             energy,
             self.main.energy,
             "energy",
         )
+        if scenario:
+            validate_inputs(
+                scenario,
+                scenarios,
+                "scenario",
+            )
 
-        save_fn = make_path(
-            self.main.outpaths,
-            "raster",
-            f"raster_endprodukt/{self.main.short}_landscapes_{energy}_classified",
-            "tif",
-        )
+        save_fn = self.main.paths.raster_classified_out(energy, scenario)
 
-        raster_path = make_path(
-            self.main.outpaths,
-            "raster",
-            f"raster_final/{self.main.short}_landscapes_{energy}_mean",
-            "tif",
-        )
+        raster_path = self.main.paths.raster_mean_out(energy)
 
         # Define classification bins (thresholds)
         bins = [33.33, 66.66, 100]  # Values at bin edges
@@ -354,8 +356,9 @@ class Negotiation:
     def comparison(
         self,
         energy: str,
+        scenario: Optional[str] = None,
         save: bool = False,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Path]:
         """
         Compare classified survey raster and numeric restriction raster.
 
@@ -370,48 +373,32 @@ class Negotiation:
             self.main.energy,
             "energy",
         )
+        if scenario:
+            validate_inputs(
+                scenario,
+                scenarios,
+                "scenario",
+            )
         results = {}
         # output files
-        save_fn_match = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"raster/raster_endprodukt/{self.main.short}_{energy}_match_categorical",
-            "tif",
-        )
+        save_fn_match = self.main.paths.comparison_match_out(energy, scenario)
         results["match"] = save_fn_match
-        save_fn_comparison = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"raster/raster_endprodukt/{self.main.short}_{energy}_comparison_categorical",
-            "tif",
-        )
+        save_fn_comparison = self.main.paths.comparison_out(energy, scenario)
         results["comparison"] = save_fn_comparison
-        csv_fn = make_path(
-            self.main.outpaths,
-            "excel",
-            f"{self.main.short}_{energy}_comparison_difference_survey_restriction",
-            "csv",
-        )
+        csv_fn = self.main.paths.comparison_csv_out(energy, scenario)
         results["csv"] = csv_fn
 
         # required source rasters
-        raster_survey_path = make_path(
-            self.main.outpaths,
-            "raster",
-            f"raster_endprodukt/{self.main.short}_landscapes_{energy}_classified",
-            "tif",
-        )
-        raster_restrictions_path = make_path(
-            self.main.outpaths,
-            "restriction",
-            f"raster/{self.main.short}_{energy}_restriction_numerical_1",
-            "tif",
+        raster_survey_path = self.main.paths.raster_classified_out(energy, scenario)
+        raster_restrictions_path = self.main.paths.rasterized_restriction_out(
+            energy, "1", scenario
         )
 
         # read rasters and metadata
-        with rio.open(raster_survey_path) as src1, rio.open(
-            raster_restrictions_path
-        ) as src2:
+        with (
+            rio.open(raster_survey_path) as src1,
+            rio.open(raster_restrictions_path) as src2,
+        ):
             raster1 = src1.read(1)
             raster2 = src2.read(1)
 
