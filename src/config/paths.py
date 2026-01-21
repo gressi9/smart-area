@@ -30,10 +30,10 @@ class Paths:
             return ""
         return f"_{suffix}_{value}"
 
-    def _get_gis_source_dir(self, category: str) -> Path:
+    def _get_gis_source_path(self, category: str) -> Path:
         return self.GIS_SOURCE / self.short / category
 
-    def _get_gis_export_dir(self, category: str) -> Path:
+    def _get_gis_export_path(self, category: str) -> Path:
         return self.GIS_EXPORT / self.short / category
 
     def _build_filename(
@@ -102,40 +102,44 @@ class Paths:
     # ---------- BASE INPUT FILEPATHS ----------
 
     @property
-    def lq_table(self) -> Path:
+    def _lq_table(self) -> Path:
         return ROOT / "Tabellen" / f"LQ_{self.short}.xlsx"
 
     @property
-    def csv(self) -> Path:
+    def _csv_survey_results(self) -> Path:
         return ROOT / "Tabellen" / f"{self.short}_complete.csv"
 
     @property
-    def shapes(self) -> Path:
-        return self._get_gis_source_dir("shapes")
+    def _shapes(self) -> Path:
+        return self._get_gis_source_path("shapes")
 
     @property
-    def aoi(self) -> Path:
-        return self._get_gis_source_dir("aoi.shp")
+    def _geojson(self) -> Path:
+        return self._get_gis_source_path("geojson")
 
     @property
-    def aoi_county(self) -> Path:
-        return self._get_gis_source_dir("aoi_county.shp")
+    def _aoi(self) -> Path:
+        return self._get_gis_source_path("aoi.shp")
 
     @property
-    def wea(self) -> Path:
-        return self._get_gis_source_dir("wea.shp")
+    def _aoi_county(self) -> Path:
+        return self._get_gis_source_path("aoi_county.shp")
+
+    @property
+    def _wea(self) -> Path:
+        return self._get_gis_source_path("wea.shp")
 
     @property
     def cities(self) -> Path:
-        return self._get_gis_source_dir("cities.shp")
+        return self._get_gis_source_path("cities.shp")
 
     @property
-    def windzones(self) -> Path:
-        return self._get_gis_source_dir("wind_suitability_zone.shp")
+    def _windzones(self) -> Path:
+        return self._get_gis_source_path("wind_suitability_zone.shp")
 
     # ---------- SPECIFIC INPUT FILES ----------
 
-    def scenario_table(self, scenario: str) -> Path:
+    def _scenario_table(self, scenario: str) -> Path:
         return self.TABLES / f"LQ_{self.short}_scenario_{scenario}.xlsx"
 
     # ---------- DERIVED / CONTEXT-SPECIFIC FILES ----------
@@ -164,7 +168,7 @@ class Paths:
 
     @property
     def _landscape_services(self) -> Path:
-        return self._get_gis_export_dir("landscape_services")
+        return self._get_gis_export_path("landscape_services")
 
     @property
     def _ls_dir(self) -> Path:
@@ -176,7 +180,7 @@ class Paths:
 
     @property
     def _survey(self) -> Path:
-        return self._get_gis_export_dir("survey")
+        return self._get_gis_export_path("survey")
 
     @property
     def _raster_survey(self) -> Path:
@@ -200,7 +204,7 @@ class Paths:
 
     @property
     def _restriction(self) -> Path:
-        return self._get_gis_export_dir("restriction")
+        return self._get_gis_export_path("restriction")
 
     @property
     def _restriction_shapes(self) -> Path:
@@ -212,7 +216,7 @@ class Paths:
 
     @property
     def _negotiation(self) -> Path:
-        return self._get_gis_export_dir("negotiation")
+        return self._get_gis_export_path("negotiation")
 
     @property
     def _negotiation_shapes(self) -> Path:
@@ -493,7 +497,7 @@ class Paths:
             "landscape": landscape,
             "category": category,
             "field": field,
-            "id": id_nr,
+            "id_nr": id_nr,
             "cluster": cluster,
             "restriction": restriction,
             "level": level,
@@ -501,14 +505,14 @@ class Paths:
         }
 
         # Single-parameter kinds with double/single logic
-        single_param_kinds = {"landscape", "category", "field", "id", "cluster"}
+        single_param_kinds = {"landscape", "category", "field", "id_nr", "cluster"}
         if kind in single_param_kinds:
             param = params[kind]
             if param is None:
                 raise ValueError(f"kind='{kind}' requires {kind}=... parameter")
 
             descriptor = param
-            if kind == "id":
+            if kind == "id_nr":
                 descriptor = f"ID{param}"
             elif kind == "cluster":
                 descriptor = f"cluster{param}"
@@ -545,4 +549,42 @@ class Paths:
 
         return self._output_map(
             directory, *parts, language=language, double=double, scenario=scenario
+        )
+
+    ### ----- SINGLE LANDSCAPE MAPS ------
+
+    def lq_landscape_map_out(self, lq: str) -> Path:
+
+        filename = self._build_filename(
+            self.short,
+            lq,
+            "map",
+            extension=".png",
+        )
+        return self._output_path(
+            self._get_maps_dir("landscape services") / "LQ", filename
+        )
+
+    def ls_landscape_map_out(self, ls: str) -> Path:
+
+        filename = self._build_filename(
+            self.short,
+            ls,
+            "map",
+            extension=".png",
+        )
+        return self._output_path(
+            self._get_maps_dir("landscape services") / "LS", filename
+        )
+
+    def ac_landscape_map_out(self, ac: str) -> Path:
+
+        filename = self._build_filename(
+            self.short,
+            f"AC{ac}",
+            "map",
+            extension=".png",
+        )
+        return self._output_path(
+            self._get_maps_dir("landscape services") / "AC", filename
         )
