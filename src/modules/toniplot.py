@@ -1,8 +1,8 @@
 # modules/toniplot.py
 
+import warnings
 import geopandas as gpd
 import time
-import glob
 from collections import OrderedDict
 import matplotlib.pyplot as plt
 import matplotlib as mpl
@@ -38,14 +38,14 @@ class Plotting:
             "pv": "Photovoltaik",
         }
 
-    def get_shp_list(self) -> List[str]:
+    def get_shp_list(self) -> List[Path]:
         # Extracts list of input shapes and converts them to GeoJSON format.
         shapes_list = []
-        shapes_list_shp = glob.glob(f"{self.main.filepaths['shapes']}*.shp")
-        shapes_list_geojson = glob.glob(f"{self.main.filepaths['shapes']}*.geojson")
+        shapes_list_shp = list(self.main.paths._shapes.glob("*.shp"))
+        shapes_list_geojson = list(self.main.paths._geojson.glob("*.geojson"))
         if shapes_list_shp:
             print(
-                f"Found {len(shapes_list_shp)} shape files in {self.main.filepaths['shapes']} that need to be converted to GeoJSON format."
+                f"Found {len(shapes_list_shp)} shape files in {self.main.paths._shapes} that need to be converted to GeoJSON format."
             )
             for shape in shapes_list_shp:
                 path = self.shp_to_geojson(shape)
@@ -54,22 +54,25 @@ class Plotting:
         else:
             return shapes_list_geojson
 
-    def shp_to_geojson(self, shape_path: str, output_path: Optional[str] = None) -> str:
+    def shp_to_geojson(
+        self, shape_path: Path, output_path: Optional[Path] = None
+    ) -> Path:
         # Converts a shapefile to GeoJSON format if it is a .shp file.
-        if not shape_path.endswith(".shp") and not shape_path.endswith(".geojson"):
+        if not shape_path.suffix in [".shp", ".geojson"]:
             raise ValueError(
                 f"Provided shape path {shape_path} is not a valid shapefile or GeoJSON."
             )
 
-        if shape_path.endswith(".geojson"):
+        if shape_path.suffix == ".geojson":
+            print(f"{shape_path} is already in GeoJSON format. No conversion needed.")
             return shape_path
         else:
             print(f"Converting {shape_path} to GeoJSON...")
-            shp_name = Path(shape_path).stem
+            shp_name = shape_path.stem
             if not output_path:
-                new_path = f"{self.main.filepaths['shapes']}{shp_name}.geojson"
+                new_path = self.main.paths._geojson / f"{shp_name}.geojson"
             else:
-                new_path = f"{output_path}{shp_name}.geojson"
+                new_path = output_path / f"{shp_name}.geojson"
             shp_file = gpd.read_file(shape_path)
             shp_file.to_file(new_path, driver="GeoJSON")
             return new_path
@@ -352,7 +355,7 @@ class Plotting:
         ger_shp = gpd.read_file(fp_shape_ger)
         ger_shp.plot(color="none", linewidth=0.5, edgecolor="k", ax=inset_map)
 
-        aoi_shp = gpd.read_file(self.main.filepaths["aoi"])
+        aoi_shp = gpd.read_file(self.main.paths._aoi)
         aoi_shp = aoi_shp.to_crs(ger_shp.crs)  # type: ignore
         aoi_shp.plot(facecolor="red", linewidth=0, ax=inset_map)
 
@@ -444,7 +447,7 @@ class Plotting:
         return major_list, minor_list
 
     def plot_aoi(self) -> None:
-        aoi = gpd.read_file(self.main.filepaths["aoi"])
+        aoi = gpd.read_file(self.main.paths._aoi)
         color = "black"
         lw = 1.5
         aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.main.plot.ax, zorder=5)
@@ -454,7 +457,7 @@ class Plotting:
         self.handles_aoi.append(handle)
 
     def plot_exc(self, language: str = "de") -> None:
-        exc = gpd.read_file(self.main.outpaths["lq"] + "EXC.shp")
+        exc = gpd.read_file(self.main.paths._exc_path)
         exc = exc.to_crs(self.main.crs)
         color = "grey"
         lw = 0
@@ -590,7 +593,7 @@ class Plotting:
                 if type(row_color) == float:
                     if math.isnan(row_color):
                         row_color = "black"
-                        print(
+                        warnings.warn(
                             f"Warning: Row color for {ac} in excel-sheet is empty! Color set to black.\n"
                         )
                 row_shp.plot(
@@ -662,7 +665,7 @@ class Plotting:
         ac_list: Optional[List[str]] = None,
         LQ_check: bool = False,
         save: bool = False,
-        save_fn: Optional[str] = None,
+        save_fn: Optional[Path] = None,
     ):
         self.main.plot.handles = (
             []
@@ -718,7 +721,6 @@ class Plotting:
         LQ: Optional[List[str]] = None,
         LS: Optional[List[str]] = None,
         AC: Optional[List[Union[str, int]]] = None,
-        acs_in_one: bool = False,
         direction: Optional[str] = None,
         all: bool = False,
         save: bool = False,
@@ -734,13 +736,13 @@ class Plotting:
             direction=direction, LQ=LQ, LS=LS, AC=AC, all=all  # type: ignore
         )
         print(f"lq_list = {lq_list}\nls_list = {ls_list}\nac_list = {ac_list}\n")
-        shp = gpd.read_file(self.main.outpaths["full"] + "LQ.shp")
+        shp = gpd.read_file(self.main.paths.lq_full_out())
         print("\n------------------------------\n\nStart plotting")
         if lq_list != None:
             for i in lq_list:
                 if i == "LQ":
                     print("Plotting LQ\n")
-                    save_fn = self.main.outpaths["lq"] + self.main.short + "_LQ_map.png"
+                    save_fn = self.main.paths.lq_landscape_map_out(i)
                     self.plot(
                         shp=shp,
                         LQ=i,
@@ -750,13 +752,7 @@ class Plotting:
                     )
                 else:
                     print(f"Plotting LQ: {i}\n")
-                    save_fn = (
-                        self.main.outpaths["lq"]
-                        + self.main.short
-                        + "_"
-                        + i
-                        + "_map.png"
-                    )
+                    save_fn = self.main.paths.lq_landscape_map_out(i)
                     temp_shp = shp.loc[shp["LQ_TEXT"] == i]
                     self.plot(
                         shp=temp_shp,
@@ -768,9 +764,7 @@ class Plotting:
         if ls_list != None:
             for i in ls_list:
                 print(f"Plotting LS: {i}")
-                save_fn = (
-                    self.main.outpaths["ls"] + self.main.short + "_" + i + "_map.png"
-                )
+                save_fn = self.main.paths.ls_landscape_map_out(i)
                 temp_shp = shp.loc[shp["LS_TEXT"] == i]
                 self.plot(
                     shp=temp_shp,
@@ -780,37 +774,17 @@ class Plotting:
                 )
         if ac_list != None:
             ac_list = [int(i) for i in ac_list]
-            if acs_in_one == True:
-                temp_shp = shp.query("AREA_CODE in @ac_list")
-                print(ac_list)
-                print(temp_shp)
-                save_fn = "temp_map.png"
+            for i in ac_list:
+                print(f"Plotting AREA_CODE: {i}")
+                save_fn = self.main.paths.ac_landscape_map_out(str(i))
+
+                temp_shp = shp.loc[shp["AREA_CODE"] == i]
                 self.plot(
                     shp=temp_shp,
-                    ac_list=ac_list,  # type: ignore
+                    AC=i,  # type: ignore
                     save=save,
                     save_fn=save_fn,
                 )
-
-            else:
-                for i in ac_list:
-                    print(f"Plotting AREA_CODE: {i}")
-                    save_fn = (
-                        self.main.outpaths["ac"]
-                        + self.main.short
-                        + "_"
-                        + str(i)
-                        + "_map.png"
-                    )
-                    check_existing_directory(save_fn)
-
-                    temp_shp = shp.loc[shp["AREA_CODE"] == i]
-                    self.plot(
-                        shp=temp_shp,
-                        AC=i,  # type: ignore
-                        save=save,
-                        save_fn=save_fn,
-                    )
 
     # Plotting-function for GUI
     @pipeline_step(output=None, deps=["ls.create_full_lq"])
@@ -819,7 +793,6 @@ class Plotting:
         LQ: Optional[List[str]] = None,
         LS: Optional[List[str]] = None,
         AC: Optional[List[int]] = None,
-        acs_in_one: bool = False,
         direction: Optional[str] = None,
         all: bool = False,
         save: bool = False,
@@ -844,7 +817,6 @@ class Plotting:
             LQ=LQ,
             LS=LS,
             AC=AC,  # type: ignore
-            acs_in_one=acs_in_one,
             direction=direction,
             all=all,
             save=save,
