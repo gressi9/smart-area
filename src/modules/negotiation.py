@@ -124,7 +124,7 @@ class Negotiation:
         # create file paths
         save_fn = self.main.paths.rasterized_restriction_out(energy, how, scenario)
         # read shapefiles
-        aoi = gpd.read_file(self.main.paths.aoi)
+        aoi = gpd.read_file(self.main.paths._aoi)
         shp_path = self.main.paths.shape_restriction_numerical_out(
             energy, how, scenario
         )
@@ -389,15 +389,15 @@ class Negotiation:
         results["csv"] = csv_fn
 
         # required source rasters
-        raster_survey_path = self.main.paths.raster_classified_out(energy, scenario)
         raster_restrictions_path = self.main.paths.rasterized_restriction_out(
             energy, "1", scenario
         )
+        raster_survey_path = self.main.paths.raster_classified_out(energy, scenario)
 
         # read rasters and metadata
         with (
-            rio.open(raster_survey_path) as src1,
-            rio.open(raster_restrictions_path) as src2,
+            rio.open(raster_restrictions_path) as src1,
+            rio.open(raster_survey_path) as src2,
         ):
             raster1 = src1.read(1)
             raster2 = src2.read(1)
@@ -406,12 +406,22 @@ class Negotiation:
             nodata1 = src1.nodata if src1.nodata is not None else 0
             nodata2 = src2.nodata if src2.nodata is not None else 0
 
+            # handle NaN or non-integer nodata values
+            if np.isnan(nodata1) if isinstance(nodata1, float) else False:
+                nodata1 = 0
+            if np.isnan(nodata2) if isinstance(nodata2, float) else False:
+                nodata2 = 0
+
+            # convert to int for uint8 compatibility
+            nodata1_int = int(nodata1) if not np.isnan(nodata1) else 0
+            nodata2_int = int(nodata2) if not np.isnan(nodata2) else 0
+
             # replace NaNs with nodata
-            raster1 = np.where(np.isnan(raster1), nodata1, raster1)
-            raster2 = np.where(np.isnan(raster2), nodata2, raster2)
+            raster1 = np.where(np.isnan(raster1), nodata1_int, raster1)
+            raster2 = np.where(np.isnan(raster2), nodata2_int, raster2)
 
             out_meta = src1.meta.copy()
-            out_meta.update({"dtype": "uint8", "nodata": int(nodata1)})
+            out_meta.update({"dtype": "uint8", "nodata": nodata1_int})
 
         # shape check
         if raster1.shape != raster2.shape:
@@ -421,14 +431,14 @@ class Negotiation:
 
         # compute outputs
         match_raster = np.where(
-            (raster1 == nodata1) | (raster2 == nodata2),
-            nodata1,
+            (raster1 == nodata1_int) | (raster2 == nodata2_int),
+            nodata1_int,
             np.where(raster1 == raster2, 2, 1),
         ).astype(np.uint8)
 
         comparison_raster = np.where(
-            (raster1 == nodata1) | (raster2 == nodata2),
-            nodata1,
+            (raster1 == nodata1_int) | (raster2 == nodata2_int),
+            nodata1_int,
             (raster1 * 10 + raster2),
         ).astype(np.uint8)
 
@@ -444,8 +454,8 @@ class Negotiation:
         flat_r1 = raster1.ravel()
         flat_r2 = raster2.ravel()
         valid_mask = (
-            (flat_r1 != nodata1)
-            & (flat_r2 != nodata2)
+            (flat_r1 != nodata1_int)
+            & (flat_r2 != nodata2_int)
             & ~((flat_r1 == 0) & (flat_r2 == 0))
         )
         pairs = Counter(zip(flat_r1[valid_mask], flat_r2[valid_mask]))
