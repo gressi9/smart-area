@@ -341,8 +341,6 @@ class Restrictions:
             else self.main.ls.key_list_restrictions
         )
 
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-
         texc_fp = self.main.paths.exc_dissolved_out()
         texc_shp = gpd.read_file(texc_fp)
 
@@ -427,7 +425,6 @@ class Restrictions:
                 scenarios,
                 "scenario",
             )
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
         save_fn = self.main.paths.restrictions_out(energy, "merged", "merged", scenario)
         return save_fn
 
@@ -453,7 +450,6 @@ class Restrictions:
                 scenarios,
                 "scenario",
             )
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
         save_fn = self.main.paths.restrictions_out(energy, "merged", "merged", scenario)
         plot_title = (
             f"Restriction map for {energy} in {self.main.region} (scenario: {scenario})"

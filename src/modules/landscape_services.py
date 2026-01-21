@@ -27,7 +27,7 @@ class LandscapeServices:
         self.main = main
 
         # Load the data once in the constructor
-        self.lq_df = self.read_xlsx(self.main.paths.lq_table)
+        self.lq_df = self.read_xlsx(self.main.paths._lq_table)
         self.fill_columns()  # fills empty rows with the previous row's values
 
         self.valid_ls_survey = [
@@ -41,7 +41,7 @@ class LandscapeServices:
         self.ac_names_dict = self._create_ac_names_dict()
 
         # Initialize shape files list once
-        self.shapes_list: List[Path] = list(self.main.paths.shapes.glob("*.shp"))
+        self.shapes_list: List[Path] = list(self.main.paths._shapes.glob("*.shp"))
 
         # Create the LQ dictionary once
         self.lq_dict = self._create_lq_dict()
@@ -107,12 +107,12 @@ class LandscapeServices:
             "scenario",
         )
         if scenario:
-            fp = self.main.paths.scenario_table(scenario)
+            fp = self.main.paths._scenario_table(scenario)
             # reload the DataFrame to use correct table source
             self.lq_df = self.read_xlsx(fp)
         elif scenario is None:
             # Always reload the default file to avoid using a possibly modified scenario as source
-            fp = self.main.paths.lq_table
+            fp = self.main.paths._lq_table
             self.lq_df = self.read_xlsx(fp)
         area_code_columns = [
             x for x in self.lq_df.columns if x.startswith(tuple(self.main.energy))

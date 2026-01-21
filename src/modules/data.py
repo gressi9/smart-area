@@ -48,7 +48,7 @@ class Data:
     def read_csv(self) -> pd.DataFrame:
         """Reads the CSV file and processes it into a DataFrame."""
         df = pd.read_csv(
-            filepath_or_buffer=self.main.paths.csv,
+            filepath_or_buffer=self.main.paths._csv_survey_results,
             sep=",",
             header=0,
             index_col=0,

@@ -169,7 +169,7 @@ class Raster:
         aoi = None
         if save:
             try:
-                aoi = gpd.read_file(self.main.paths.aoi)
+                aoi = gpd.read_file(self.main.paths._aoi)
             except Exception:
                 aoi = None
 

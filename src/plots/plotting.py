@@ -260,6 +260,7 @@ class Plotting:
                 scenario=scenario,
             )
             spec["cmap"], spec["norm"], ticks = self._define_custom_colormap(energy)
+            spec["cmap"] = "Paired"
             spec["tick_labels"] = ticks
             ticks = np.array(ticks)
             midpoints = (ticks[:-1] + ticks[1:]) / 2
@@ -435,7 +436,7 @@ class Plotting:
         self,
         language: str,
     ) -> None:
-        aoi = gpd.read_file(self.main.paths.aoi)
+        aoi = gpd.read_file(self.main.paths._aoi)
         color = "black"
         lw = 1.5
         aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.ax, zorder=5)
@@ -458,7 +459,7 @@ class Plotting:
         self,
         language: str,
     ) -> None:
-        aoi = gpd.read_file(self.main.paths.aoi_county)
+        aoi = gpd.read_file(self.main.paths._aoi_county)
         color = "black"
         lw = 1.5
         aoi.plot(color="none", lw=lw, edgecolor=color, ax=self.ax, zorder=5)
@@ -493,13 +494,13 @@ class Plotting:
         self,
         language: str,
     ) -> None:
-        if self.main.paths.windzones is None:
+        if self.main.paths._windzones is None:
             warnings.warn(
                 f"Wind suitability zones are not available for the region {self.main.region}."
             )
             return  # Skip if windzones not available for this region
 
-        wind = gpd.read_file(self.main.paths.windzones)
+        wind = gpd.read_file(self.main.paths._windzones)
         color = wind_zone_color
         lw = 1.25
         hatch = "///"
@@ -527,7 +528,7 @@ class Plotting:
         self,
         language: str,
     ) -> None:
-        wea = gpd.read_file(self.main.paths.wea)
+        wea = gpd.read_file(self.main.paths._wea)
         wea = wea.to_crs(self.main.crs)
         color = "red"
         ms = 0.95
@@ -650,7 +651,7 @@ class Plotting:
         ger_shp = gpd.read_file(fp_shape_ger)
         ger_shp.plot(color="none", linewidth=0.5, edgecolor="k", ax=inset_map)
 
-        aoi_shp = gpd.read_file(self.main.paths.aoi)
+        aoi_shp = gpd.read_file(self.main.paths._aoi)
         aoi_shp = aoi_shp.to_crs(ger_shp.crs)  # type: ignore
         aoi_shp.plot(facecolor="red", linewidth=0, ax=inset_map)
 
@@ -836,6 +837,7 @@ class Plotting:
         plot_wea_zones: bool = False,
         simple_ticks: bool = False,
         region_title: bool = True,
+        comparison_legend: bool = True,
         # scenario selection (optional)
         scenario: Optional[str] = None,
         # save option
@@ -955,8 +957,9 @@ class Plotting:
 
             # add category coding legend for comparison plots
             if kind == "comparison":
-                self._annotate_categories(language)
-                self._add_category_coding_legend()
+                if comparison_legend:
+                    self._annotate_categories(language)
+                    self._add_category_coding_legend()
 
             self._plot_aoi(language)
             if plot_county:
