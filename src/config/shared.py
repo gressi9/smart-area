@@ -23,3 +23,5 @@ PlotKind = Literal[
     "restriction",
     "mean",
 ]
+
+Level = Literal["base", "dissolved", "overlay", "merged"]
