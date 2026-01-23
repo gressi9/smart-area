@@ -60,13 +60,23 @@ def get_mtime(path) -> float | None:
     return os.path.getmtime(path) if os.path.exists(path) else None
 
 
-def is_outdated(pipeline, step_name, output, deps):
+def is_outdated(pipeline, step_name, output, deps, current_args=None, debug=False):
     """
     Check if the output is outdated:
     - any output file missing → outdated
     - any output file older than any dependency → outdated
     - any output file externally modified → outdated
+
+    Parameters:
+        pipeline: Pipeline instance
+        step_name: Name of the current step
+        output: Output specification (path, dict of paths, etc.)
+        deps: List of dependency specifications
+        current_args: Arguments for the current run (used for resolving templates)
+        debug: Enable debug output
     """
+    if current_args is None:
+        current_args = pipeline._current_args
 
     def _collect_paths(obj):
         if not obj:
@@ -98,32 +108,59 @@ def is_outdated(pipeline, step_name, output, deps):
     if not output_mtimes:
         return False
 
+    if debug:
+        print(f"\n🔍 DEBUG: Checking if '{step_name}' is outdated")
+        print(f"  Current args for this check: {current_args}")
+        print(f"  Output files ({len(out_paths)} total):")
+        for p in out_paths[:3]:  # show first 3
+            print(f"    - {os.path.basename(p)}: mtime={get_mtime(p)}")
+        if len(out_paths) > 3:
+            print(f"    ... and {len(out_paths) - 3} more")
+        print(f"  Oldest output: {min(output_mtimes)}")  # type: ignore
+
     # Check dependencies
     for dep in deps:
         dep_name = dep["name"]
-        dep_paths = _collect_paths(pipeline.steps.get(dep_name, {}).get("last_output"))
         dep_out_template = pipeline.steps.get(dep_name, {}).get("output")
-        if not dep_paths and dep_out_template:
+        dep_paths = []
+
+        if debug:
+            print(f"\n  Checking dependency '{dep_name}':")
+
+        # Always try to resolve dependency output with current args first
+        if dep_out_template:
             try:
                 # handle callable templates (bound method or function)
                 if callable(dep_out_template):
                     owner = getattr(pipeline.steps[dep_name]["func"], "__self__", None)
                     try:
                         dep_out = (
-                            dep_out_template(owner, **pipeline._current_args)
+                            dep_out_template(owner, **current_args)
                             if owner is not None
-                            else dep_out_template(**pipeline._current_args)
+                            else dep_out_template(**current_args)
                         )
-                    except Exception:
+                        if debug:
+                            print(f"    Resolved dependency output with current_args")
+                    except Exception as e:
                         dep_out = None
+                        if debug:
+                            print(f"    Failed to resolve with current_args: {e}")
                 else:
                     # string/dict templates
-                    dep_out = format_output_template(
-                        dep_out_template, **pipeline._current_args
-                    )
+                    dep_out = format_output_template(dep_out_template, **current_args)
                 dep_paths = _collect_paths(dep_out) if dep_out is not None else []
-            except Exception:
+            except Exception as e:
                 dep_paths = []
+                if debug:
+                    print(f"    Exception resolving template: {e}")
+
+        # Fallback to last_output only if template resolution failed
+        if not dep_paths:
+            dep_paths = _collect_paths(
+                pipeline.steps.get(dep_name, {}).get("last_output")
+            )
+            if debug and dep_paths:
+                print(f"    Using last_output (fallback) - {len(dep_paths)} files")
 
         if not dep_paths:
             continue
@@ -136,21 +173,51 @@ def is_outdated(pipeline, step_name, output, deps):
         if not dep_mtimes:
             continue
 
-        # Any dependency newer than any output → outdated
-        for out_m in output_mtimes:
-            for dep_m in dep_mtimes:
-                if dep_m > out_m:  # type: ignore
-                    return True
+        if debug:
+            print(f"  Dependency '{dep_name}' ({len(dep_paths_exist)} files exist):")
+            for p in dep_paths_exist[:3]:  # show first 3
+                print(f"    - {os.path.basename(p)}: mtime={get_mtime(p)}")
+            if len(dep_paths_exist) > 3:
+                print(f"    ... and {len(dep_paths_exist) - 3} more")
+            print(f"  Newest dependency: {max(dep_mtimes)}")  # type: ignore
+
+        # If the newest dependency is newer than the oldest output → outdated
+        newest_dep = max(dep_mtimes)  # type: ignore
+        oldest_out = min(output_mtimes)  # type: ignore
+        if newest_dep > oldest_out:
+            if debug:
+                import datetime
+
+                print(
+                    f"  ❌ OUTDATED: newest dep ({datetime.datetime.fromtimestamp(newest_dep)}) > oldest out ({datetime.datetime.fromtimestamp(oldest_out)})"
+                )
+            return True
 
     # Check external modification: compare current mtimes to last recorded
+    # Only check files that were actually recorded in the previous run (same output set)
     last_recorded = pipeline.steps.get(step_name, {}).get("_last_output_mtimes")
     if last_recorded:
         for p in out_paths:
-            if os.path.exists(p):
+            if (
+                os.path.exists(p) and p in last_recorded
+            ):  # Only check if file was in previous run
                 mtime = get_mtime(p)
                 if last_recorded.get(p) != mtime:
+                    if debug:
+                        import datetime
+
+                        print(f"  ❌ OUTDATED: External modification detected")
+                        print(f"    File: {os.path.basename(p)}")
+                        print(
+                            f"    Recorded: {datetime.datetime.fromtimestamp(last_recorded.get(p)) if last_recorded.get(p) else 'N/A'}"  # type: ignore
+                        )
+                        print(
+                            f"    Current:  {datetime.datetime.fromtimestamp(mtime) if mtime else 'N/A'}"  # type: ignore
+                        )
                     return True
 
+    if debug:
+        print(f"  ✅ NOT OUTDATED\n")
     return False
 
 

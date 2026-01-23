@@ -132,6 +132,10 @@ class Pipeline:
             **kwargs,
         }  # temporarily store args for formatting
 
+        # Save current args for this specific step (will be used later for outdated check)
+        # This is needed because running dependencies will overwrite self._current_args
+        step_current_args = self._current_args.copy()
+
         # build output name dynamically (supports str or dict)
         # try to get concrete expected output BEFORE running the step.
         # if step["output"] is a callable, call it with the bound instance (if available).
@@ -225,8 +229,10 @@ class Pipeline:
             file_exists = all(os.path.exists(v) for v in out.values())
         else:
             file_exists = out and os.path.exists(out)  # type: ignore
-        # check if output is outdated
-        outdated = is_outdated(self, name, out, step["deps"])
+        # check if output is outdated (use saved args, not current self._current_args which may have been overwritten by deps)
+        outdated = is_outdated(
+            self, name, out, step["deps"], current_args=step_current_args, debug=False
+        )
 
         # format output for print (type-safe)
         if isinstance(out, dict):
