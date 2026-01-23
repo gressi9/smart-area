@@ -2,8 +2,6 @@
 
 from main import ingo, lauspree
 
-# ingo.toniplot.start_plotting(AC=[2210], save = False)
-
 # ingo.pipeline.run("toniplot.start_plotting", AC=[2210], save=False)
 
 # ingo.pipeline.run(
@@ -13,38 +11,28 @@ from main import ingo, lauspree
 #     cascade=False,
 # )
 
-# lauspree.ls.create_ls()
 
-# lauspree.ls.create_lq_dict()
-
-# print(lauspree.ls.lq_dict)
-
-# ingo.ls._create_ls_output()
-
-# ingo.plot.plot(
-#     kind="mean",
+# lauspree.plot.plot(
+#     kind="comparison",
 #     mode="single",
-#     energy="pv",
-#     language="de",
+#     energy="wind",
+#     language="en",
 #     region_title=True,
+#     comparison_legend=False,
 #     save=False,
 #     # simple_ticks=True,
 # )
 
-agreement = "free"
 
-# ingo.paths._map_out(
-#     kind="agreement",
-#     agreement=agreement,
-#     # cluster="1",
-#     energy="wind",
-#     language="en",
-#     double=False,
-#     scenario="nature",
-# )  # Example usage
+# lauspree.paths.raster_mean_subset_out(energy="wind", subset="Natur", data="column", column="field")
 
-# ingo.paths.plot_boxplot_out(
-#     energy="wind", input_data="region", language="en"
-# )  # Example usage
+# lauspree.raster.raster_mean_subset_by_id("wind", "columns", "field", save=False)
 
-ingo.stats.friedman_test("wind", "fdr_bh", True, False, False)
+# lauspree.paths.gis_means_out("landscapes")
+
+# lauspree.raster.gis_means("landscapes", save=True)
+
+# for energy in ingo.energy:
+#     lauspree.pipeline.run("raster.rasterize", group="id", energy=energy, save=True, overwrite=False, cascade=False)
+
+ingo.stats.friedman_test("wind", "fdr_bh", True, True, False)
