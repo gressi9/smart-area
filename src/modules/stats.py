@@ -9,6 +9,7 @@ from matplotlib import pyplot as plt
 from matplotlib import rcParams
 import matplotlib.colors as mcolors
 from matplotlib import ticker
+from matplotlib.patches import Circle
 import seaborn as sns
 from scipy.stats import (
     mannwhitneyu,
@@ -456,6 +457,7 @@ class Statistics:
             p_values = []
             pairwise_results = {}
             pairwise_results_df = []
+            pairwise_effect_sizes = {}
 
             for pair in pairs:
                 # Get the data for the pair of landscapes
@@ -492,6 +494,7 @@ class Statistics:
 
                 # Store the results for the heatmap (pair: p-value)
                 pairwise_results[pair] = p
+                pairwise_effect_sizes[pair] = r
 
                 # Store the results
                 pairwise_results_df.append(
@@ -546,6 +549,7 @@ class Statistics:
             landscapes = pivoted.columns
 
             heatmap_matrix = np.full((len(landscapes), len(landscapes)), np.nan)
+            effect_size_matrix = np.full((len(landscapes), len(landscapes)), np.nan)
 
             for i, landscape1 in enumerate(landscapes):
                 for j, landscape2 in enumerate(landscapes):
@@ -554,8 +558,13 @@ class Statistics:
                     ):  # We only need to fill half of the matrix (upper triangle)
                         pair = (landscape1, landscape2)
                         corrected_p = pairwise_results.get(pair, np.nan)
+                        effect_r = pairwise_effect_sizes.get(pair, np.nan)
+
                         heatmap_matrix[i, j] = corrected_p
                         heatmap_matrix[j, i] = corrected_p  # Symmetric matrix
+
+                        effect_size_matrix[i, j] = effect_r
+                        effect_size_matrix[j, i] = effect_r
 
             # Your thresholds and colors
             bounds = [0, 0.001, 0.01, 0.05, 1.0]  # thresholds for significant p values
@@ -595,7 +604,7 @@ class Statistics:
                         annot_data[i, j] = ""
 
             # Create a heatmap
-            plt.figure(figsize=(8, 6))
+            plt.figure(figsize=(10, 8))
             sns.set_style("white")
             ax = sns.heatmap(
                 heatmap_matrix,
@@ -612,6 +621,39 @@ class Statistics:
                 fmt="",
                 mask=None if full_matrix else mask,
             )
+
+            max_r = np.nanmax(np.abs(effect_size_matrix))  # Für Skalierung
+            min_circle_size = 50
+            max_circle_size = 800
+            circle_color = "#585858"
+            circle_alpha = 0.5
+
+            for i in range(len(landscapes)):
+                for j in range(len(landscapes)):
+                    # Draw circles only where heatmap cells are visible
+                    if (full_matrix and i != j) or (not full_matrix and i > j):
+                        r_val = effect_size_matrix[i, j]
+                        if not np.isnan(r_val):
+                            # Skaliere Kreisgröße proportional zu |r|
+                            abs_r = abs(r_val)
+                            size = min_circle_size + (abs_r / max_r) * (
+                                max_circle_size - min_circle_size
+                            )
+
+                            # Use black for better visibility against cell background
+                            color = circle_color
+                            alpha = circle_alpha
+
+                            # Zeichne Kreis
+                            circle = Circle(
+                                (j + 0.5, i + 0.5),
+                                radius=np.sqrt(size) / 80,
+                                color=color,
+                                alpha=alpha,
+                                ec=circle_color,
+                                linewidth=0.5,
+                            )
+                            ax.add_patch(circle)
 
             # Get the colorbar
             colorbar = ax.collections[0].colorbar
@@ -634,8 +676,36 @@ class Statistics:
                         transform=cbar_ax.transData,
                     )
 
+            legend_sizes = [0.1, 0.3, 0.5, 0.7]
+            legend_elements = []
+            for r_example in legend_sizes:
+                size = min_circle_size + (r_example / max_r) * (
+                    max_circle_size - min_circle_size
+                )
+                legend_elements.append(
+                    plt.scatter(
+                        [],
+                        [],
+                        s=size,
+                        c="gray",
+                        alpha=circle_alpha,
+                        ec=circle_color,
+                        linewidth=0.5,
+                        label=rf"$|r|$ = {r_example:.1f}",
+                    )
+                )
+
+            leg = ax.legend(
+                handles=legend_elements,
+                title=r"Effect size $|r|$",
+                loc="center left",
+                bbox_to_anchor=(1.25, 0.5),
+                frameon=False,
+                labelspacing=1.85,
+            )
+
             plt.title(
-                f"Pairwise Wilcoxon Test - Corrected p-values ({self.main.region}, {energy})",
+                f"Pairwise Wilcoxon Test - Corrected p-values and effect sizes ({self.main.region}, {energy})",
                 pad=10,
             )
 
