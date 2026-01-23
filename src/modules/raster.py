@@ -142,7 +142,9 @@ class Raster:
                         continue
                     key = f"ID_{i}_{landscape}_{energy}"
                     out[key] = self.main.paths.raster_id_single_value_out(
-                        i, energy, landscape
+                        energy=energy,
+                        landscape=landscape,
+                        id_nr=str(i),
                     )
             else:
                 key = f"{landscape}_{energy}"
@@ -232,7 +234,9 @@ class Raster:
 
                     if i is not None:
                         save_fn_raster = self.main.paths.raster_id_single_value_out(
-                            i, energy, landscape
+                            energy=energy,
+                            landscape=landscape,
+                            id_nr=str(i),
                         )
                         plot_title = f"Mean value for {landscape} and {energy} and ID{i} in {self.main.short}"
                     else:
@@ -594,7 +598,7 @@ class Raster:
         if data == "columns":
             validate_inputs(
                 column,
-                ["field", "category", None],
+                ["field", "category"],
                 "column",
             )
 
@@ -636,7 +640,7 @@ class Raster:
                 energy,
                 subset,
                 data,
-                column,  # type: ignore
+                column,
             )
             rasters = [
                 rio.open(path).read(1) for path in paths_list if energy in path.name
