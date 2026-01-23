@@ -3,17 +3,16 @@ from typing import Optional
 
 from .shared import PlotKind
 
-ROOT = Path("X:/SmartArea")
+ROOT = Path("X:/SmartArea/python")
 
 
 class Paths:
     ROOT = ROOT
-    GIS_SOURCE = ROOT / "python" / "gis_source"
-    GIS_EXPORT = ROOT / "python" / "gis_export"
-    DATA_SOURCE = ROOT / "python" / "data_source"
-    DATA_EXPORT = ROOT / "python" / "data_export"
-    PLOTS = ROOT / "python" / "plots"
-    TABLES = ROOT / "Tabellen"
+    GIS_SOURCE = ROOT / "gis_source"
+    GIS_EXPORT = ROOT / "gis_export"
+    DATA_SOURCE = ROOT / "data_source"
+    DATA_EXPORT = ROOT / "data_export"
+    PLOTS = ROOT / "plots"
 
     def __init__(self, short: str):
         self.short = short
@@ -103,11 +102,11 @@ class Paths:
 
     @property
     def _lq_table(self) -> Path:
-        return ROOT / "Tabellen" / f"LQ_{self.short}.xlsx"
+        return self.DATA_SOURCE / f"LQ_{self.short}.xlsx"
 
     @property
     def _csv_survey_results(self) -> Path:
-        return ROOT / "Tabellen" / f"{self.short}_complete.csv"
+        return self.DATA_SOURCE / f"{self.short}_complete.csv"
 
     @property
     def _shapes(self) -> Path:
@@ -140,7 +139,7 @@ class Paths:
     # ---------- SPECIFIC INPUT FILES ----------
 
     def _scenario_table(self, scenario: str) -> Path:
-        return self.TABLES / f"LQ_{self.short}_scenario_{scenario}.xlsx"
+        return self.DATA_SOURCE / f"LQ_{self.short}_scenario_{scenario}.xlsx"
 
     # ---------- DERIVED / CONTEXT-SPECIFIC FILES ----------
 
@@ -148,7 +147,7 @@ class Paths:
         filename = self._build_filename(
             self.short, "pv_free_overlay", scenario=scenario, extension=".shp"
         )
-        return self._output_path(self._restriction_shapes, filename)
+        return self._output_path(self._pv_centroids, filename)
 
     @property
     def _exc_path(self) -> Path:
@@ -168,15 +167,15 @@ class Paths:
 
     @property
     def _landscape_services(self) -> Path:
-        return self._get_gis_export_path("landscape_services")
+        return self._get_gis_export_path("landscape services")
 
     @property
     def _ls_dir(self) -> Path:
-        return self._landscape_services / "shapes_ls"
+        return self._landscape_services / "LS"
 
     @property
     def _lq_dir(self) -> Path:
-        return self._landscape_services / "shapes_lq"
+        return self._landscape_services / "LQ"
 
     @property
     def _survey(self) -> Path:
@@ -267,15 +266,15 @@ class Paths:
     ## ------ RASTER PROCESSING ------
 
     def gis_means_out(self, group: str) -> Path:
-        filename = self._build_filename(
-            self.short, "gis_means", group, extension=".xlsx"
-        )
+        filename = self._build_filename(self.short, "means", group, extension=".xlsx")
         return self._output_path(self._excel, filename)
 
     def raster_id_single_value_out(
-        self, energy: str, landscape: str, id_nr: str
+        self, *, energy: str, landscape: str, id_nr: str
     ) -> Path:
-        return self._output_raster(self._raster_id_dir, energy, f"ID{id_nr}", landscape)
+        return self._output_raster(
+            self._raster_single_id_dir, energy, f"ID{id_nr}", landscape
+        )
 
     def raster_landscape_mean_out(self, energy: str, landscape: str) -> Path:
         return self._output_raster(
@@ -289,11 +288,17 @@ class Paths:
         return self._output_raster(self._raster_id_dir, energy, f"ID{id_nr}", "mean")
 
     def raster_mean_subset_out(
-        self, energy: str, subset: str, data: str, column: str
+        self,
+        energy: str,
+        subset: str,
+        data: str,
+        column: Optional[str],
     ) -> Path:
         folder = "cluster" if data == "cluster" else column
+        if folder is None:
+            raise ValueError("column cannot be None when data != 'cluster'")
         return self._output_raster(
-            self._raster_subset / folder, energy, f"subset_{subset}", "mean"
+            (self._raster_subset / folder), energy, subset, "mean"
         )
 
     ## ------ RESTRICTIONS PROCESSING ------
