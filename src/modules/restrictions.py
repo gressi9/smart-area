@@ -136,7 +136,7 @@ class Restrictions:
         return results
 
     @pipeline_step(
-        output=lambda self: self.main.paths.exc_dissolved_out(),
+        output=lambda self, **kw: self.main.paths.exc_dissolved_out(),
         deps=[{"name": "ls.create_lq", "args": {"lq_to_create": "EXC"}}],
     )
     def dissolve_texc(
