@@ -246,7 +246,7 @@ class Restrictions:
             plot_title = f"Dissolved shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
             shp_path = self.main.paths.restrictions_out(
-                energy, restriction, "dissolved", scenario
+                energy, restriction, "base", scenario
             )
             shp = gpd.read_file(shp_path)
             shp_dissolved = shp.dissolve()  # dissolve all geometries into a single one
@@ -488,17 +488,20 @@ class Restrictions:
 
     @pipeline_step(
         output={
-            "centroids": lambda self, scenario=None, **kwargs: self.main.paths.pv_centroids_points_out(
-                f"_scenario_{scenario}" if scenario else "",
+            "centroids": lambda self, **kw: self.main.paths.pv_centroids_points_out(
+                scenario=kw.get("scenario")
             ),
-            "filtered": lambda self, scenario=None, **kwargs: self.main.paths.pv_centroids_filtered_out(
-                f"_scenario_{scenario}" if scenario else "",
+            "filtered": lambda self, **kw: self.main.paths.pv_centroids_filtered_out(
+                scenario=kw.get("scenario")
             ),
         },
         deps=[
             {
                 "name": "overlay_shapes_restriction",
-                "args": {"res_to_create": "free"},
+                "args": {
+                    "energy": "pv",
+                    "res_to_create": "free",
+                },
             }
         ],
     )
@@ -515,13 +518,11 @@ class Restrictions:
                 "scenario",
             )
 
-        scenario_suffix = f"_scenario_{scenario}" if scenario else ""
-
-        save_fn_centroid = self.main.paths.pv_centroids_points_out(scenario_suffix)
-        save_fn_filtered = self.main.paths.pv_centroids_filtered_out(scenario_suffix)
+        save_fn_centroid = self.main.paths.pv_centroids_points_out(scenario)
+        save_fn_filtered = self.main.paths.pv_centroids_filtered_out(scenario)
 
         # load shapefile
-        shape_fp = self.main.paths._pv_free_overlay(scenario_suffix)
+        shape_fp = self.main.paths._pv_free_overlay(scenario)
         shp = gpd.read_file(shape_fp)
         # explode shapefile to get unique polygons again
         shp_exploded = shp.explode(index_parts=False).reset_index(drop=True)

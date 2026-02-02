@@ -412,7 +412,7 @@ class Raster:
 
         elif group == "id":
             print(f"🛠️ [raster_mean]: creating raster mean for IDs {energy}...")
-            raster_pathlist = self.main.paths._raster_single_id_dir.glob("*.tif")
+            raster_pathlist = list(self.main.paths._raster_single_id_dir.glob("*.tif"))
             id_list = [
                 str(k)
                 for k in self.main.data.df_survey.index.get_level_values("ID")
@@ -618,7 +618,7 @@ class Raster:
             "subset_to_create",
         )
 
-        raster_pathlist = self.main.paths._raster_id_dir.glob("*.tif")
+        raster_pathlist = list(self.main.paths._raster_id_dir.glob("*.tif"))
         results = {}
         # process each subset
         for subset in subsets:
