@@ -3,7 +3,7 @@ from typing import Optional
 
 from .shared import PlotKind
 
-ROOT = Path("X:/SmartArea/python")
+ROOT = Path("C:/SmartArea/python")
 
 
 class Paths:
