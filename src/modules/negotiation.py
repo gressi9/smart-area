@@ -8,7 +8,7 @@ import pandas as pd
 from shapely.geometry import mapping
 from rasterio.mask import mask
 from collections import Counter
-from typing import Dict, TYPE_CHECKING, Optional
+from typing import Dict, TYPE_CHECKING, Literal, Optional
 
 if TYPE_CHECKING:
     from main import Main
@@ -39,7 +39,7 @@ class Negotiation:
     def prepare_shape_restriction_numerical(
         self,
         energy: str,
-        how: str,
+        how: Literal["100", "1"],
         scenario: Optional[str] = None,
         save: bool = False,
     ) -> Path:
@@ -339,9 +339,18 @@ class Negotiation:
 
     @pipeline_step(
         output={
-            "match": "{restriction_path}raster/raster_endprodukt/{short}_{energy}_match_categorical.tif",
-            "comparison": "{restriction_path}raster/raster_endprodukt/{short}_{energy}_comparison_categorical.tif",
-            "csv": "{excel_path}{short}_{energy}_comparison_difference_survey_restriction.csv",
+            "match": lambda self, **kw: self.main.paths.comparison_match_out(
+                energy=kw.get("energy"),
+                scenario=kw.get("scenario"),
+            ),
+            "comparison": lambda self, **kw: self.main.paths.comparison_out(
+                energy=kw.get("energy"),
+                scenario=kw.get("scenario"),
+            ),
+            "csv": lambda self, **kw: self.main.paths.comparison_csv_out(
+                energy=kw.get("energy"),
+                scenario=kw.get("scenario"),
+            ),
         },
         deps=[
             {
@@ -462,24 +471,24 @@ class Negotiation:
 
         summary_df = pd.DataFrame(list(pairs.items()), columns=["Value Pair", "Count"])
         if not summary_df.empty:
-            summary_df[["Raster_Survey_Value", "Raster_Restriction_Value"]] = (
-                pd.DataFrame(summary_df["Value Pair"].tolist(), index=summary_df.index)
+            summary_df[["Restriction_Value", "Survey_Value"]] = pd.DataFrame(
+                summary_df["Value Pair"].tolist(), index=summary_df.index
             )
             summary_df = summary_df.drop(columns=["Value Pair"])
             summary_df = summary_df.dropna()
             # convert to int where possible
             summary_df = summary_df.astype(
-                {"Raster_Survey_Value": int, "Raster_Restriction_Value": int}
+                {"Restriction_Value": int, "Survey_Value": int}
             )
-            summary_df = summary_df[
-                summary_df["Raster_Restriction_Value"] != 0
-            ].reset_index(drop=True)
+            summary_df = summary_df[summary_df["Restriction_Value"] != 0].reset_index(
+                drop=True
+            )
             summary_df.sort_values(
-                by=["Raster_Survey_Value", "Raster_Restriction_Value"], inplace=True
+                by=["Restriction_Value", "Survey_Value"], inplace=True
             )
         else:
             summary_df = pd.DataFrame(
-                columns=["Raster_Survey_Value", "Raster_Restriction_Value", "Count"]
+                columns=["Restriction_Value", "Survey_Value", "Count"]
             )
         print(summary_df)
         if save:
