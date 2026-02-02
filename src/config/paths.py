@@ -147,11 +147,11 @@ class Paths:
         filename = self._build_filename(
             self.short, "pv_free_overlay", scenario=scenario, extension=".shp"
         )
-        return self._output_path(self._pv_centroids, filename)
+        return self._output_path(self._restriction_shapes, filename)
 
     @property
     def _exc_path(self) -> Path:
-        return self._landscape_services / "EXC.shp"
+        return self._landscape_services / "LQ" / "EXC.shp"
 
     # ---------- INTERNAL BASE DIRS ----------
     ## ------ MAPS ------
@@ -324,12 +324,12 @@ class Paths:
     def exc_dissolved_out(self) -> Path:
         return self._ensure_dir(self._restriction_shapes / "EXC_dissolved.shp")
 
-    def pv_centroids_points_out(self, scenario: Optional[str]) -> Path:
+    def pv_centroids_points_out(self, scenario: Optional[str] = None) -> Path:
         return self._output_shape(
             self._pv_centroids, "pv", "centroid_point", scenario=scenario
         )
 
-    def pv_centroids_filtered_out(self, scenario: Optional[str]) -> Path:
+    def pv_centroids_filtered_out(self, scenario: Optional[str] = None) -> Path:
         return self._output_shape(
             self._pv_centroids,
             "pv",
@@ -374,22 +374,24 @@ class Paths:
             parts.extend(restriction)
         return self._output_raster(self._negotiation_raster, *parts, scenario=scenario)
 
-    def raster_classified_out(self, energy: str, scenario: Optional[str]) -> Path:
+    def raster_classified_out(
+        self, energy: str, scenario: Optional[str] = None
+    ) -> Path:
         return self._output_raster(
             self._negotiation_raster, energy, "landscapes_classified", scenario=scenario
         )
 
-    def comparison_match_out(self, energy: str, scenario: Optional[str]) -> Path:
+    def comparison_match_out(self, energy: str, scenario: Optional[str] = None) -> Path:
         return self._output_raster(
             self._negotiation_raster, energy, "comparison_match", scenario=scenario
         )
 
-    def comparison_out(self, energy: str, scenario: Optional[str]) -> Path:
+    def comparison_out(self, energy: str, scenario: Optional[str] = None) -> Path:
         return self._output_raster(
             self._negotiation_raster, energy, "comparison", scenario=scenario
         )
 
-    def comparison_csv_out(self, energy: str, scenario: Optional[str]) -> Path:
+    def comparison_csv_out(self, energy: str, scenario: Optional[str] = None) -> Path:
         filename = self._build_filename(
             self.short, energy, "comparison", scenario=scenario, extension=".csv"
         )
