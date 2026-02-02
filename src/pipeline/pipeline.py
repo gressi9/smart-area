@@ -99,7 +99,8 @@ class Pipeline:
         start_complete = time.perf_counter()
         is_root_call = _root_kwargs is None
         if is_root_call:
-            self.logger.print_pipeline_start(name)
+            region = self.default_kwargs.get("short", "")
+            self.logger.print_pipeline_start(name, region)
             self._any_executed = False  # track if any step actually runs
         if _root_kwargs is None:
             # merge default kwargs from constructor with passed kwargs
@@ -161,23 +162,59 @@ class Pipeline:
                 except KeyError:
                     # missing placeholders -> unresolved/dynamic: we can't check before running
                     out = None
-                except Exception:
+                except Exception as e:
                     # any other error from expected helper -> treat as dynamic (safe)
+                    # but try to use last_output if available
                     out = None
+                    if self.logger.verbose:
+                        print(
+                            f"⚠️  Warning: Could not resolve output template for '{name}': {e}"
+                        )
             else:
                 # string/dict template: try to format using current args; if missing placeholders treat as dynamic
                 try:
-                    formatted = format_output_template(
-                        output_template, **self._current_args
-                    )
-                    if isinstance(formatted, dict):
-                        out = {k: abspath(v) for k, v in formatted.items()}
-                    elif isinstance(formatted, list):
-                        out = [abspath(v) for v in formatted]
+                    # Handle dict templates that might have callable values
+                    if isinstance(output_template, dict):
+                        owner = getattr(step["func"], "__self__", None)
+                        formatted = {}
+                        for k, v in output_template.items():
+                            if callable(v):
+                                # Call the lambda/function with owner and current_args
+                                try:
+                                    if owner is not None:
+                                        formatted[k] = v(owner, **self._current_args)
+                                    else:
+                                        formatted[k] = v(**self._current_args)
+                                except Exception:
+                                    # If callable fails, skip this key
+                                    formatted = None
+                                    break
+                            elif isinstance(v, str):
+                                formatted[k] = v.format(**self._current_args)
+                            else:
+                                formatted[k] = v
                     else:
-                        out = abspath(formatted) if formatted else None
+                        # Simple string template
+                        formatted = format_output_template(
+                            output_template, **self._current_args
+                        )
+
+                    if formatted is not None:
+                        if isinstance(formatted, dict):
+                            out = {k: abspath(v) for k, v in formatted.items()}
+                        elif isinstance(formatted, list):
+                            out = [abspath(v) for v in formatted]
+                        else:
+                            out = abspath(formatted) if formatted else None
+                    else:
+                        out = None
                 except KeyError:
                     out = None
+
+        # Only use last_output as fallback if there's no template (template is None)
+        # If template exists but couldn't be resolved, keep out=None to force rebuild
+        if out is None and output_template is None and "last_output" in step:
+            out = step["last_output"]
 
         # run dependencies
         for dep in step["deps"]:
@@ -231,7 +268,12 @@ class Pipeline:
             file_exists = out and os.path.exists(out)  # type: ignore
         # check if output is outdated (use saved args, not current self._current_args which may have been overwritten by deps)
         outdated = is_outdated(
-            self, name, out, step["deps"], current_args=step_current_args, debug=False
+            self,
+            name,
+            out,
+            step["deps"],
+            current_args=step_current_args,
+            debug=False,
         )
 
         # format output for print (type-safe)
@@ -300,7 +342,7 @@ class Pipeline:
             actual_out = os.path.abspath(out)  # type: ignore
             self.steps[name]["last_output"] = actual_out
             self.steps[name]["_last_output_mtimes"] = {
-                actual_out: (get_mtime(actual_out) if isinstance(out, str) else None)
+                actual_out: get_mtime(actual_out)
             }
 
         try:

@@ -28,9 +28,12 @@ class PipelineLogger:
             print("DEBUG: " + message)
 
     # ---- pretty print helpers ----
-    def print_pipeline_start(self, name):
+    def print_pipeline_start(self, name, region=None):
         prefix = "🚀  " if self.use_emoji else "START: "
-        self.info(f"{prefix}Starting pipeline execution for {name}...\n")
+        region_info = f"{region}" if region else ""
+        self.info(
+            f"{prefix}Starting pipeline execution for {name} and {region_info}...\n"
+        )
 
     def print_skip_executed(self, name):
         prefix = "⏭️  " if self.use_emoji else "SKIP: "
@@ -80,4 +83,4 @@ class PipelineLogger:
 
     def print_pipeline_end(self):
         prefix = "🏁  " if self.use_emoji else "END: "
-        self.info(f"\n{prefix}Pipeline execution completed.")
+        self.info(f"\n{prefix}Pipeline execution completed.\n")
