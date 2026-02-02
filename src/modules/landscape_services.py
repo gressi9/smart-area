@@ -418,7 +418,7 @@ class LandscapeServices:
         return results
 
     @pipeline_step(
-        output=lambda self: self.main.paths.lq_full_out(),
+        output=lambda self, **kw: self.main.paths.lq_full_out(),
         deps=["create_lq"],
     )
     def create_full_lq(
