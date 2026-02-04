@@ -126,7 +126,7 @@ class Raster:
             validate_inputs(
                 ls_to_rasterize,
                 self.main.ls.valid_ls_survey,
-                "landscape_to_rasterize",
+                "ls_to_rasterize",
             )
         validate_inputs(
             energy,

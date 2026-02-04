@@ -22,7 +22,7 @@ from core.survey import mappings
 class Data:
     def __init__(self, main: "Main"):
         self.main = main
-        self.df_survey = self.read_csv()
+        self.df_survey = self._read_csv()
         self.valid_columns: List[str] = [
             k for k in mappings.Attributes.COLUMNS.values() if "ID" not in k
         ]
@@ -120,17 +120,16 @@ class Data:
                 self.valid_columns,
                 "index_column",
             )
-        if self.df_survey is not None:
-            if index_column:
-                count = self.df_survey.groupby(index_column)[column].value_counts()
-            else:
-                count = self.df_survey[column].value_counts()
-            if printer:
-                print(
-                    f"Value count for column '{column}' in region {self.main.region}:\n{count}"
-                )
-            return count
-        return None
+
+        if index_column:
+            count = self.df_survey.groupby(index_column)[column].value_counts()
+        else:
+            count = self.df_survey[column].value_counts()
+        if printer:
+            print(
+                f"Value count for column '{column}' in region {self.main.region}:\n{count}"
+            )
+        return count
 
     def slice_data(
         self,

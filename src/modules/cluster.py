@@ -659,7 +659,7 @@ class Cluster:
 
     def cluster_plot(
         self,
-        other_region,
+        other_region: "Main",
         language: str = "en",
         save: bool = False,
     ) -> None:
@@ -699,11 +699,11 @@ class Cluster:
         )
         label_set = "cluster_plot"
         self.cluster_means()
-        other_region.clusters.cluster_means()
+        other_region.cluster.cluster_means()
 
         clusters = {
             self.main.region: self.assign_clustering_to_df(),
-            other_region.region: other_region.clusters.assign_clustering_to_df(),
+            other_region.region: other_region.cluster.assign_clustering_to_df(),
         }
         cluster_count = {
             self.main.region: clusters[self.main.region].groupby(level=1).size(),
@@ -711,12 +711,12 @@ class Cluster:
         }
         data = {
             self.main.region: self.qmeans,
-            other_region.region: other_region.clusters.qmeans,
+            other_region.region: other_region.cluster.qmeans,
         }
 
         means = {
             self.main.region: self.cluster_means(),
-            other_region.region: other_region.clusters.cluster_means(),
+            other_region.region: other_region.cluster.cluster_means(),
         }
 
         index_list = self.qmeans[0].index.tolist()

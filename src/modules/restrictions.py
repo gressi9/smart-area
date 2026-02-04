@@ -27,9 +27,6 @@ class Restrictions:
     def __init__(self, main: "Main"):
         self.main = main
 
-    def read_shape_lq(self) -> gpd.GeoDataFrame:
-        return gpd.read_file(self.main.paths.lq_full_out())
-
     def _select_restrictions_shape_output(
         self,
         energy: str,
@@ -153,7 +150,7 @@ class Restrictions:
                 scenario=scenario
             )
             restriction_ac_list = area_codes_restriction[energy][restriction]
-            shp_lq = self.read_shape_lq()
+            shp_lq = gpd.read_file(self.main.paths.lq_full_out())
             selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
             if plotter:
                 quick_plot("shape", selected_shp, plot_title)
