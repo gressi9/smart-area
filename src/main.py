@@ -68,7 +68,16 @@ class Main:
         self.register_pipeline_steps()
 
     def register_pipeline_steps(self):
-        """Automatically finds and registers decorated pipeline methods."""
+        """Automatically discover and register all @pipeline_step decorated methods.
+
+        Introspects all module instances attached to the Main class (neg, stats, cluster,
+        raster, plot, res, data, ls, toniplot) to find methods decorated with @pipeline_step.
+        Registers each discovered method with the Pipeline instance, resolving dependency
+        names by prefixing module-local dependencies with their module name (e.g., "method"
+        becomes "module.method") while preserving cross-module dependencies (e.g., "other.method"
+        remains unchanged). This enables automatic pipeline construction without manual
+        step-by-step registration, maintaining the dependency graph declared in decorators.
+        """
         for module_name, module in inspect.getmembers(self):
             # Skip non-objects or built-in attributes
             if module_name.startswith("__"):

@@ -39,6 +39,21 @@ class Plotting:
         }
 
     def get_shp_list(self) -> List[Path]:
+        """Retrieve and prepare a list of spatial data files in GeoJSON format.
+
+        Searches for shapefiles (.shp) and GeoJSON files (.geojson) in the configured
+        input directories. If shapefiles are found, they are automatically converted to
+        GeoJSON format for consistent downstream processing. This method ensures all
+        spatial data is available in a standardized format for plotting and analysis.
+
+        Returns
+        -------
+        List[Path]
+            List of Path objects pointing to GeoJSON files. If shapefiles were found in
+            the shapes directory, returns paths to the newly converted GeoJSON files. If
+            no shapefiles exist, returns the list of existing GeoJSON files from the
+            geojson directory.
+        """
         # Extracts list of input shapes and converts them to GeoJSON format.
         shapes_list = []
         shapes_list_shp = list(self.main.paths._shapes.glob("*.shp"))
@@ -57,6 +72,45 @@ class Plotting:
     def shp_to_geojson(
         self, shape_path: Path, output_path: Optional[Path] = None
     ) -> Path:
+        """Convert a shapefile to GeoJSON format or return existing GeoJSON file.
+
+        Checks the file extension of the input path and performs conversion if necessary.
+        If the file is already in GeoJSON format, returns the original path without
+        conversion. If the file is a shapefile (.shp), reads it with geopandas and writes
+        it to GeoJSON format in the specified output directory. The converted file retains
+        the same base filename with a .geojson extension. This ensures all spatial data is
+        available in a standardized format for downstream plotting and analysis workflows.
+
+        Parameters
+        ----------
+        shape_path : Path
+            Path to the input spatial data file. Must have either .shp (shapefile) or
+            .geojson extension. For shapefiles, the associated sidecar files (.shx, .dbf,
+            .prj, etc.) must be present in the same directory for successful reading.
+        output_path : Optional[Path], optional
+            Directory where the converted GeoJSON file will be saved. If None, uses
+            self.main.paths._geojson as the default output directory. The filename will
+            be the same as the input file stem with .geojson extension. By default None.
+
+        Returns
+        -------
+        Path
+            Path to the GeoJSON file. If the input was already GeoJSON, returns the
+            original shape_path unchanged. If conversion was performed, returns the path
+            to the newly created GeoJSON file in the output directory.
+
+        Raises
+        ------
+        ValueError
+            If shape_path does not have .shp or .geojson extension, indicating an
+            unsupported file format.
+
+        Notes
+        -----
+        The conversion uses geopandas.read_file() to read the shapefile and
+        GeoDataFrame.to_file() with driver="GeoJSON" to write the output. All geometry
+        types and attributes are preserved during conversion.
+        """
         # Converts a shapefile to GeoJSON format if it is a .shp file.
         if not shape_path.suffix in [".shp", ".geojson"]:
             raise ValueError(
@@ -85,9 +139,49 @@ class Plotting:
         AC: Optional[List[int]] = None,
         all: bool = False,
     ) -> List[str]:
-        # Function for selecting LQ, LS and/or AC either upwards or downwards (can also be None and selects only the unput one gives)
-        # Returns three lists: lq_selection, ls_selection and ac_selection (even if a list is empty)
-        # if all is true, all shapefiles will be selected
+        """Select landscape categories with hierarchical expansion logic for plotting.
+
+        Builds selection lists for Landscape Quality (LQ), Landscape Structure (LS), and
+        Area Code (AC) categories with support for hierarchical navigation. The direction
+        parameter controls whether to expand the selection upward (to parent categories),
+        downward (to child categories), or not at all. This enables flexible filtering for
+        landscape visualization, allowing users to plot individual categories or entire
+        hierarchical branches. If no parameters are provided, launches an interactive
+        prompt to guide user selection. The method validates all inputs against acceptable
+        category lists and supports selecting all categories at once.
+
+        Parameters
+        ----------
+        direction : Optional[str], optional
+            Hierarchical selection direction. "up" expands to include all parent categories
+            (e.g., selecting an AC includes its LS and LQ parents). "down" expands to include
+            all child categories (e.g., selecting an LQ includes all its LS and AC children).
+            "none" selects only the specified categories without expansion. If None, prompts
+            user interactively. By default None.
+        LQ : Optional[List[str]], optional
+            List of Landscape Quality category identifiers to select. Must be valid values
+            from self.main.ls.valid_lq plus "LQ" for all categories. If None and other
+            parameters are also None, triggers interactive prompting. By default None.
+        LS : Optional[List[str]], optional
+            List of Landscape Structure category identifiers to select. Must be valid values
+            from self.main.ls.valid_ls or "all" for all categories. If None and other
+            parameters are also None, triggers interactive prompting. By default None.
+        AC : Optional[List[int]], optional
+            List of Area Code category identifiers to select (as integers). Must be valid
+            values from self.main.ls.valid_ac or "all" for all categories. If None and other
+            parameters are also None, triggers interactive prompting. By default None.
+        all : bool, optional
+            If True, selects all categories from all three hierarchical levels (LQ, LS, AC),
+            ignoring other parameters and direction. By default False.
+
+        Returns
+        -------
+        Tuple[List[str], List[str], List[str]]
+            Three-element tuple containing (lq_selection, ls_selection, ac_selection) lists.
+            Each list contains string identifiers for the selected categories at that
+            hierarchical level. Lists may be empty if no categories were selected at that
+            level. All lists are guaranteed to be returned even if empty.
+        """
 
         ls_selection, lq_selection, ac_selection = [], [], []
 
@@ -667,6 +761,50 @@ class Plotting:
         save: bool = False,
         save_fn: Optional[Path] = None,
     ):
+        """Create a comprehensive landscape quality map with multiple visual layers.
+
+        Generates a complete cartographic visualization combining landscape category data,
+        area of interest boundaries, excluded zones, city markers, legends, north arrow,
+        scalebar, and a Germany overview inset map. This method orchestrates multiple
+        plotting components to produce publication-ready maps showing renewable energy
+        siting suitability or landscape quality assessments. The map includes proper
+        cartographic elements positioned to avoid overlap, with customizable legend layouts
+        depending on the number of categories. Execution time is tracked and reported for
+        performance monitoring.
+
+        Parameters
+        ----------
+        shp : Optional[gpd.GeoDataFrame], optional
+            GeoDataFrame containing the landscape category polygons to visualize. Must
+            include an "AREA_CODE" column for category identification and color mapping.
+            If None, no category layers will be plotted. By default None.
+        LQ : Optional[str], optional
+            Landscape Quality category identifier for title generation. Used to create
+            descriptive plot titles from translation dictionaries. Should be a valid key
+            in self.main.ls.lq_names_dict or "LQ" for generic title. By default None.
+        LS : Optional[str], optional
+            Landscape Structure category identifier for title generation. Used to create
+            descriptive plot titles from translation dictionaries. Should be a valid key
+            in self.main.ls.ls_names_dict. By default None.
+        AC : Optional[str], optional
+            Area Code category identifier for title generation. Used to create descriptive
+            plot titles from translation dictionaries. Should be a valid key in
+            self.main.ls.ac_names_dict. By default None.
+        ac_list : Optional[List[str]], optional
+            List of area codes to plot in specific order. If provided, overrides default
+            ordering and simplifies the title to just the region name. By default None.
+        LQ_check : bool, optional
+            Controls legend layout mode. If True, uses specialized layout for Landscape
+            Quality maps with potentially many categories (supports up to 2-column legends).
+            If False, uses standard layout for fewer categories. By default False.
+        save : bool, optional
+            If True, saves the figure to disk at the path specified by save_fn. If False,
+            only displays the plot without saving. By default False.
+        save_fn : Optional[Path], optional
+            File path where the figure should be saved when save=True. Should include
+            appropriate extension (.png, .pdf, etc.). If save=True but save_fn=None, the
+            figure will not be saved. By default None.
+        """
         self.main.plot.handles = (
             []
         )  # Reset handles at the start of each plot (otherwise the legend handles pile up for consecutive plot calls)
@@ -725,6 +863,47 @@ class Plotting:
         all: bool = False,
         save: bool = False,
     ):
+        """Generate multiple landscape quality maps in batch based on category selection.
+
+        Orchestrates batch map generation by building a category selection using the
+        hierarchical selection logic, loading the full landscape dataset, and iterating
+        through each selected category to create individual maps. This method filters the
+        complete shapefile by category identifiers (LQ_TEXT, LS_TEXT, or AREA_CODE) and
+        produces separate publication-ready maps for each selection. Useful for generating
+        comprehensive map sets for reports, presentations, or documentation where multiple
+        landscape categories need visualization. Each map is saved to a category-specific
+        output path determined by the path configuration.
+
+        Parameters
+        ----------
+        LQ : Optional[List[str]], optional
+            List of Landscape Quality category identifiers to plot. Must be valid values
+            from self.main.ls.valid_lq. Each category will be filtered from the full
+            shapefile and plotted separately. If None, no LQ-level plots are generated.
+            By default None.
+        LS : Optional[List[str]], optional
+            List of Landscape Structure category identifiers to plot. Must be valid values
+            from self.main.ls.valid_ls. Each category will be filtered from the full
+            shapefile and plotted separately. If None, no LS-level plots are generated.
+            By default None.
+        AC : Optional[List[Union[str, int]]], optional
+            List of Area Code category identifiers to plot (accepts strings or integers).
+            Must be valid values from self.main.ls.valid_ac. Each category will be filtered
+            from the full shapefile and plotted separately. If None, no AC-level plots are
+            generated. By default None.
+        direction : Optional[str], optional
+            Hierarchical selection direction passed to self.selection(). "up" expands to
+            parent categories, "down" expands to child categories, "none" selects only
+            specified categories. If None, defaults to "none" (no expansion). By default None.
+        all : bool, optional
+            If True, generates maps for all categories at all hierarchical levels (LQ, LS,
+            AC), ignoring other category parameters and direction. By default False.
+        save : bool, optional
+            If True, saves each generated map to disk at paths determined by
+            self.main.paths.lq_landscape_map_out(), ls_landscape_map_out(), or
+            ac_landscape_map_out(). If False, only displays maps without saving.
+            By default False.
+        """
         # General shapefile plot
         print("Checking selection.")
 
@@ -796,7 +975,60 @@ class Plotting:
         direction: Optional[str] = None,
         all: bool = False,
         save: bool = False,
-    ):
+    ) -> None:
+        """Pipeline entry point for batch landscape quality map generation with user interaction.
+
+        Serves as the pipeline-registered wrapper for landscape map generation, providing
+        interactive user prompting for save confirmation before delegating to plotting_general()
+        for batch map creation. This method is designed to be called by the pipeline orchestrator
+        or GUI, ensuring the full LQ shapefile is created before plotting begins (via pipeline
+        dependency on "ls.create_full_lq"). After successful completion, prints a completion
+        message to indicate the batch plotting workflow has finished. The interactive save
+        prompt allows users to confirm their intention before generating potentially many maps.
+
+        Parameters
+        ----------
+        LQ : Optional[List[str]], optional
+            List of Landscape Quality category identifiers to plot. Passed directly to
+            plotting_general(). Must be valid values from self.main.ls.valid_lq. By default None.
+        LS : Optional[List[str]], optional
+            List of Landscape Structure category identifiers to plot. Passed directly to
+            plotting_general(). Must be valid values from self.main.ls.valid_ls. By default None.
+        AC : Optional[List[int]], optional
+            List of Area Code category identifiers to plot. Passed directly to
+            plotting_general(). Must be valid values from self.main.ls.valid_ac. By default None.
+        direction : Optional[str], optional
+            Hierarchical selection direction ("up", "down", or "none"). Passed directly to
+            plotting_general() for category expansion logic. By default None.
+        all : bool, optional
+            If True, generates maps for all categories at all hierarchical levels. Passed
+            directly to plotting_general(). By default False.
+        save : bool, optional
+            Controls whether to save generated maps to disk. If None, prompts user
+            interactively with "Do you want to save the plots? (y/n)". If explicitly set
+            to True or False, uses that value without prompting. By default False.
+
+        Notes
+        -----
+        Pipeline integration:
+        - Decorated with @pipeline_step to register with the pipeline orchestrator
+        - Dependency on "ls.create_full_lq" ensures full landscape shapefile exists
+        - Output=None indicates this is an end node in the pipeline (generates files as
+          side effects rather than returning data for downstream steps)
+
+        Interactive behavior:
+        - If save parameter is None, launches interactive prompt asking user to confirm
+          save intention with yes/no input
+        - Converts user response ("y"/"n") to boolean before passing to plotting_general()
+
+        Workflow:
+        1. Checks if save is None and prompts user if needed
+        2. Calls plotting_general() with all parameters to perform batch map generation
+        3. Prints completion message with visual separator line
+
+        This method acts as a thin wrapper providing pipeline integration and user
+        interaction around the core plotting_general() functionality.
+        """
 
         # Plotting shapefiles
         if save == None:

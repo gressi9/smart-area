@@ -1,9 +1,55 @@
 # translations.py
 
-from typing import Dict, List, Union
+from typing import Dict
 
 
 def translate(translations, language, label_set, key, **kwargs):
+    """Retrieve and format a translated string from the translation dictionary.
+
+    Looks up a translation template from the nested translation dictionary structure and
+    formats it with provided keyword arguments. Handles language-specific formatting,
+    particularly German number formatting where decimal points are replaced with commas.
+    The function navigates a three-level dictionary hierarchy (language → label_set → key)
+    to retrieve the appropriate translation string or list. This centralized translation
+    mechanism supports internationalization (i18n) for plot labels, map titles, and UI text
+    across the application.
+
+    Parameters
+    ----------
+    translations : dict
+        Nested dictionary containing all translations organized by language, label set,
+        and key. Structure: translations[language][label_set][key] → str or list.
+        Typically uses the module-level `translations` dictionary containing "en" and
+        "de" language codes.
+    language : str
+        Two-letter language code specifying the target language. Must be a valid top-level
+        key in the translations dictionary (e.g., "en" for English, "de" for German).
+    label_set : str
+        Category or context identifier for grouping related translations. Examples include
+        "map_mean", "cluster_plot", "legend_restriction", "energy_name". Must be a valid
+        second-level key under the specified language.
+    key : str
+        Specific translation identifier within the label set. Examples include "title_single",
+        "ylabel", "legend_1", "wind". Must be a valid third-level key under the specified
+        label_set.
+    **kwargs : dict, optional
+        Keyword arguments for string formatting using Python's str.format() syntax. Variable
+        names in kwargs should match placeholders in the translation template (e.g., {region},
+        {energy_name}, {samplesize}). Used to inject dynamic values into translation strings.
+
+    Returns
+    -------
+    str or list
+        The translated and formatted string, or a list of translated items if the template
+        is a list. For German language ("de"), returns strings with decimal points converted
+        to commas (e.g., "3.14" → "3,14"). For other languages, returns the formatted string
+        with standard English number formatting.
+
+    Notes
+    -----
+    The function assumes the translation key path exists; KeyError will be raised if
+    any level of the nested dictionary lookup fails.
+    """
     template = translations[language][label_set][key]
     if isinstance(template, list):
         return template

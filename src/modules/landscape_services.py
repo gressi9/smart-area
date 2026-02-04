@@ -64,6 +64,25 @@ class LandscapeServices:
         return self.lq_df["AREA_CODE"].unique().tolist()
 
     def read_xlsx(self, fp) -> pd.DataFrame:
+        """Read landscape quality (LQ) table from Excel file.
+
+        Loads an Excel spreadsheet containing landscape service and quality definitions,
+        reading columns A through P with the first row as header. Used to import the
+        structured LQ reference tables that define landscape characteristics, area codes,
+        and restriction mappings.
+
+        Parameters
+        ----------
+        fp : Path or str
+            File path to the Excel file (.xlsx) containing the LQ table
+
+        Returns
+        -------
+        pd.DataFrame
+            DataFrame with landscape quality data including columns for landscape services
+            (LS_TEXT), landscape qualities (LQ_TEXT), area codes (AREA_CODE), and
+            restriction categories
+        """
         df = pd.read_excel(fp, header=0, usecols="A:P")
         return df
 
@@ -72,12 +91,24 @@ class LandscapeServices:
         mindex: bool = False,
         printer: bool = False,
     ) -> None:
-        # columns_to_fill = self.lq_df.columns[:6].tolist()
-        # self.lq_df[columns_to_fill] = self.lq_df[
-        #     columns_to_fill
-        # ].ffill()  # forward fill the columns, assign the filled columns back to original df
+        """Forward-fill empty cells in the first six columns of the LQ DataFrame.
 
-        # Choose the first six columns as before
+        Normalizes empty and whitespace-only strings to NaN, then propagates the last
+        valid value downward to fill gaps in the first six columns. This ensures that
+        hierarchical/grouped rows inherit values from their parent categories. Optionally
+        sets a multiindex on the filled columns for better DataFrame organization.
+
+        Parameters
+        ----------
+        mindex : bool, optional
+            Whether to set the first six columns as a MultiIndex on the DataFrame after
+            filling. Useful for hierarchical viewing but not required for processing,
+            by default False
+        printer : bool, optional
+            Whether to print the first 10 rows of the filled columns for diagnostic
+            purposes, by default False
+        """
+        # Choose the first six columns
         cols = self.lq_df.columns[:6].tolist()
 
         # Normalize empty/whitespace-only strings to NaN so ffill works reliably
@@ -89,9 +120,6 @@ class LandscapeServices:
         if printer:
             print(self.lq_df[cols].head(10))
 
-        # if printer:
-        #     print(f"Filled Dataframe for region {self.main.region}:\n{self.lq_df}\n")
-
         # optional setting of a multiindex for the dataframe (is not necessary as of now for the next steps, can be used for a better overview of the table)
         if mindex:
             self.lq_df = self.lq_df.set_index(cols)
@@ -101,6 +129,31 @@ class LandscapeServices:
         scenario: Optional[str] = None,
         printer: bool = False,
     ) -> Dict[str, Dict[str, List[int]]]:
+        """Extract area codes grouped by energy type and restriction category.
+
+        Loads the appropriate LQ table (default or scenario-specific) and extracts area
+        codes for each restriction type (exc, res, free, texc) per energy type. Identifies
+        restriction columns by energy type prefix and parses restriction types from column
+        suffixes. Used to map which landscape areas fall under different restriction levels
+        for renewable energy planning.
+
+        Parameters
+        ----------
+        scenario : Optional[str], optional
+            Scenario identifier to load scenario-specific restriction mappings. If None,
+            uses the default LQ table. Must be a valid scenario from config.scenarios,
+            by default None
+        printer : bool, optional
+            Whether to print the extracted area codes dictionary for diagnostic purposes,
+            by default False
+
+        Returns
+        -------
+        Dict[str, Dict[str, List[int]]]
+            Nested dictionary with structure {energy_type: {restriction_type: [area_codes]}}.
+            For example: {"wind": {"exc": [1110, 1112], "res": [2234], "free": [3314, 3325]},
+            "pv": {"exc": [1114], "res": [2012, 2013], "free": [3012]}}
+        """
         validate_inputs(
             scenario,
             scenarios,
@@ -138,6 +191,25 @@ class LandscapeServices:
         self,
         printer: bool = False,
     ) -> Dict[str, str]:
+        """Create mapping dictionary from LQ codes to their German full names.
+
+        Extracts the German descriptive names for all landscape quality (LQ) codes from
+        the "Landschaftsqualitäten" column in the LQ DataFrame. Used for generating
+        human-readable labels in maps, reports, and visualizations where LQ abbreviations
+        need to be expanded to their full German names.
+
+        Parameters
+        ----------
+        printer : bool, optional
+            Whether to print the extracted LQ names dictionary for diagnostic purposes,
+            by default False
+
+        Returns
+        -------
+        Dict[str, str]
+            Dictionary mapping LQ codes to German names. For example:
+            {"ALQ": "Ästhetische Landschaftsqualität", ...}
+        """
         lq_names_dict = {}
         for lq in self.valid_lq:
             name = self.lq_df.loc[
@@ -158,6 +230,25 @@ class LandscapeServices:
         self,
         printer: bool = False,
     ) -> Dict[str, str]:
+        """Create mapping dictionary from LS codes to their German full names.
+
+        Extracts the German descriptive names for all landscape service (LS) codes from
+        the "Landschaftsleistung" column in the LQ DataFrame. Used for generating
+        human-readable labels in maps, reports, and visualizations where LS abbreviations
+        need to be expanded to their full German names.
+
+        Parameters
+        ----------
+        printer : bool, optional
+            Whether to print the extracted LS names dictionary for diagnostic purposes,
+            by default False
+
+        Returns
+        -------
+        Dict[str, str]
+            Dictionary mapping LS codes to German names. For example:
+            {"AGR": "Agrarlandschaft", "FOR": "Forstlandschaft", ...}
+        """
         ls_names_dict = {}
         for ls in self.valid_ls:
             name = self.lq_df.loc[
@@ -178,6 +269,26 @@ class LandscapeServices:
         self,
         printer: bool = False,
     ) -> Dict[str, str]:
+        """Create mapping dictionary from area codes to their descriptive text names.
+
+        Extracts the descriptive text names for all area codes (AC) from the "AREA_TEXT"
+        column in the LQ DataFrame. Area codes represent specific landscape classifications
+        or zones within the study region. Used for generating human-readable labels in
+        maps, reports, and visualizations where numeric area codes need to be expanded
+        to their descriptive names.
+
+        Parameters
+        ----------
+        printer : bool, optional
+            Whether to print the extracted area code names dictionary for diagnostic
+            purposes, by default False
+
+        Returns
+        -------
+        Dict[str, str]
+            Dictionary mapping area codes to their text descriptions. For example:
+            {1110: "Wald", 2234: "Acker", 3314: "Siedlung", ...}
+        """
         ac_names_dict = {}
         for ac in self.valid_ac:
             name = self.lq_df.loc[self.lq_df["AREA_CODE"] == ac, "AREA_TEXT"].iloc[0]  # type: ignore
@@ -194,6 +305,26 @@ class LandscapeServices:
         self,
         printer: bool = False,
     ) -> Dict[int, str]:
+        """Extract color codes for area codes from the LQ DataFrame.
+
+        Retrieves the color codes associated with each area code from the "COLOR_CODE"
+        column in the LQ DataFrame. Color codes are typically used for consistent
+        visualization styling across maps and plots, ensuring each area type is displayed
+        with its designated color scheme. Creates a mapping dictionary for quick color
+        lookup during rendering operations.
+
+        Parameters
+        ----------
+        printer : bool, optional
+            Whether to print the extracted color codes dictionary for diagnostic purposes,
+            by default False
+
+        Returns
+        -------
+        Dict[int, str]
+            Dictionary mapping area codes to their color code strings. For example:
+            {1110: "#228B22", 2234: "#FFD700", 3314: "#CD853F", ...}
+        """
         color_codes_list = self.lq_df["COLOR_CODE"].astype(str).tolist()
 
         color_dict = {
@@ -217,6 +348,28 @@ class LandscapeServices:
         self,
         printer: bool = False,
     ) -> Dict[str, Dict[str, Dict[int, Path]]]:
+        """Build hierarchical dictionary mapping LQ → LS → Area Code → Shapefile paths.
+
+        Creates a three-level nested dictionary structure that organizes shapefile paths
+        by their landscape quality (LQ), landscape service (LS), and area code (AC)
+        classifications. This hierarchical organization enables efficient lookup and
+        processing of shapefiles based on their landscape characteristics. Used throughout
+        the module to systematically generate and aggregate landscape service and quality
+        shapefiles.
+
+        Parameters
+        ----------
+        printer : bool, optional
+            Whether to print the complete LQ dictionary structure for diagnostic purposes,
+            by default False
+
+        Returns
+        -------
+        Dict[str, Dict[str, Dict[int, Path]]]
+            Three-level nested dictionary with structure {LQ: {LS: {AC: shapefile_path}}}.
+            For example: {"ALQ": {"RTL": {1110: Path("...1110.shp"), 1112: Path("...1112.shp")},
+            "AGR": {2234: Path("...2234.shp")}}, ...}
+        """
         lq_dict = {
             lq: {
                 ls: {
@@ -247,6 +400,12 @@ class LandscapeServices:
         ls_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
     ) -> Dict[str, str]:
+        """Return output file paths for ls shapefiles without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for shapefiles.
+        Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
+        """
         if ls_to_create:
             validate_inputs(
                 ls_to_create,
@@ -271,6 +430,35 @@ class LandscapeServices:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, str]:
+        """Aggregate area code shapefiles into landscape service (LS) shapefiles.
+
+        Pipeline step that concatenates all area code shapefiles belonging to each
+        landscape service (LS) category into unified LS shapefiles. Reads shapefiles
+        from the hierarchical lq_dict structure, reprojects them to the project CRS,
+        concatenates geometries, and optionally saves the aggregated results. This is
+        the first aggregation level in the landscape processing pipeline, grouping
+        detailed area codes into broader service categories.
+
+        Parameters
+        ----------
+        ls_to_create : Optional[Union[str, List[str]]], optional
+            LS code(s) to process. If provided, only the specified LS categories will
+            be aggregated (e.g., "AGR", "FOR"). Must be valid LS codes from self.valid_ls.
+            If None, processes all LS categories found in the lq_dict, by default None
+        save : bool, optional
+            Whether to save the aggregated LS shapefiles to disk using the ESRI Shapefile
+            driver. Output paths are determined by self.main.paths.ls_out(), by default False
+        plotter : bool, optional
+            Whether to display a quick plot of each aggregated LS shapefile for visual
+            verification during processing, by default False
+
+        Returns
+        -------
+        Dict[str, str]
+            Dictionary mapping LS codes to their output shapefile paths. Keys are LS
+            code strings (e.g., "AGR", "FOR"), values are absolute file path strings
+            where the shapefiles are (or would be) saved
+        """
         if ls_to_create:
             validate_inputs(
                 ls_to_create,
@@ -337,6 +525,12 @@ class LandscapeServices:
         lq_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
     ) -> Dict[str, str]:
+        """Return output file paths for ls shapefiles without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for shapefiles.
+        Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
+        """
         if lq_to_create:
             validate_inputs(
                 lq_to_create,
@@ -361,6 +555,36 @@ class LandscapeServices:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, str]:
+        """Aggregate landscape service (LS) shapefiles into landscape quality (LQ) shapefiles.
+
+        Pipeline step that concatenates all landscape service (LS) shapefiles belonging
+        to each landscape quality (LQ) category into unified LQ shapefiles. Depends on
+        create_ls() to provide the LS shapefiles as input. Reads LS shapefiles from paths
+        generated by the previous pipeline step, reprojects them to the project CRS,
+        concatenates geometries, and optionally saves the aggregated results. This is
+        the second aggregation level in the landscape processing pipeline, grouping
+        landscape services into broader quality categories.
+
+        Parameters
+        ----------
+        lq_to_create : Optional[Union[str, List[str]]], optional
+            LQ code(s) to process. If provided, only the specified LQ categories will
+            be aggregated (e.g., "ALQ", "EXC"). Must be valid LQ codes from self.valid_lq.
+            If None, processes all LQ categories found in the lq_dict, by default None
+        save : bool, optional
+            Whether to save the aggregated LQ shapefiles to disk using the ESRI Shapefile
+            driver. Output paths are determined by self.main.paths.lq_out(), by default False
+        plotter : bool, optional
+            Whether to display a quick plot of each aggregated LQ shapefile for visual
+            verification during processing, by default False
+
+        Returns
+        -------
+        Dict[str, str]
+            Dictionary mapping LQ codes to their output shapefile paths. Keys are LQ
+            code strings (e.g., "ALQ", "EXC"), values are absolute file path strings
+            where the shapefiles are (or would be) saved
+        """
         if lq_to_create:
             validate_inputs(
                 lq_to_create,
@@ -426,6 +650,40 @@ class LandscapeServices:
         save: bool = False,
         plotter: bool = False,
     ) -> str:
+        """Create unified shapefile combining all landscape quality (LQ) categories.
+
+        Final aggregation pipeline step that concatenates all LQ shapefiles (excluding
+        exclusion zones with "EXC" in their names) into a single comprehensive landscape
+        quality shapefile covering the entire study region. Depends on create_lq() to
+        provide the individual LQ shapefiles as input. Reads all non-exclusion LQ
+        shapefiles, reprojects them to the project CRS, concatenates geometries, and
+        optionally saves the result. This represents the complete landscape quality
+        assessment for the region, used for comprehensive spatial analysis and visualization.
+
+        Parameters
+        ----------
+        save : bool, optional
+            Whether to save the unified full LQ shapefile to disk using the ESRI Shapefile
+            driver. Output path is determined by self.main.paths.lq_full_out(), by default False
+        plotter : bool, optional
+            Whether to display a quick plot of the unified full LQ shapefile for visual
+            verification, by default False
+
+        Returns
+        -------
+        str
+            Absolute file path string where the unified full LQ shapefile is (or would be)
+            saved
+
+        Raises
+        ------
+        ValueError
+            If no LQ files are found to concatenate after filtering out exclusion zones.
+            This indicates missing input files from the create_lq() pipeline step
+        ValueError
+            If no valid GeoDataFrame frames could be loaded from the LQ files. This occurs
+            when all file reads fail due to missing files, corrupted data, or read errors
+        """
         save_fn = self.main.paths.lq_full_out()
         lq_paths = {lq: self.main.paths.lq_out(lq) for lq in self.lq_dict.keys()}
 

@@ -20,6 +20,28 @@ def print_save_message(
     start_time: float,
     save: bool,
 ) -> None:
+    """Print a completion message with file creation time and save status.
+
+    Generates and prints a formatted message indicating successful file creation,
+    elapsed execution time, and whether the file was actually saved to disk. This
+    utility function provides user feedback for file operations, particularly useful
+    in batch processing workflows where multiple files are generated. The message
+    includes the filename, execution time rounded to 2 decimal places, and an optional
+    note if save=False indicating the file was not persisted to disk.
+
+    Parameters
+    ----------
+    save_fn : Path
+        Path object representing the file that was created. Only the filename component
+        (save_fn.name) is included in the printed message, not the full path.
+    start_time : float
+        Timestamp from time.perf_counter() marking the start of the operation. Used to
+        calculate elapsed time by subtracting from the current time.perf_counter() value.
+    save : bool
+        Whether the file was actually saved to disk. If False, appends "(not saved as
+        save=False)" to the message to indicate the file was processed but not persisted.
+        If True, only shows the creation message without additional notes.
+    """
     filename = save_fn.name
     print(
         f"Done! Created file {filename} in {time.perf_counter() - start_time:0.2f} seconds"
@@ -28,6 +50,23 @@ def print_save_message(
 
 
 def check_existing_directory(filepath: str) -> None:
+    """Ensure the directory for a file path exists, creating it if necessary.
+
+    Extracts the directory path from the given filepath and creates the directory
+    (including any missing parent directories) if it doesn't already exist. If
+    directory creation fails, prints an error message and exits the program.
+
+    Parameters
+    ----------
+    filepath : str
+        Full file path (including filename) whose parent directory should be verified
+        or created. The directory portion is extracted using os.path.dirname().
+
+    Raises
+    ------
+    SystemExit
+        If directory creation fails due to OSError (e.g., permission denied).
+    """
     directory = os.path.dirname(filepath)
     if not os.path.exists(directory):
         try:
@@ -40,6 +79,23 @@ def check_existing_directory(filepath: str) -> None:
 def convert_string_to_list(
     input_string: Optional[Union[str, List[str]]],
 ) -> List[str]:
+    """Convert a string or list of strings to a list format.
+
+    Parameters
+    ----------
+    input_string : Optional[Union[str, List[str]]]
+        String to convert to list, list to pass through, or None for empty list.
+
+    Returns
+    -------
+    List[str]
+        List containing the input string(s), or empty list if input was None.
+
+    Raises
+    ------
+    ValueError
+        If input is not a string, list of strings, or None.
+    """
     if input_string is None:
         return []
     elif isinstance(input_string, str):
@@ -55,10 +111,21 @@ def validate_inputs(
     valid_options: Sequence[Any],
     input_name: str,
 ) -> None:
-    """
-    Validate that input_value (string or list) contains only items in valid_options.
-    - If input_value is None and None is allowed in valid_options, it's accepted.
-    - Error messages safely stringify valid_options so None won't break join().
+    """Validate that input values are in the list of valid options.
+
+    Parameters
+    ----------
+    input_value : Union[str, List[str], None]
+        Value(s) to validate, either a single string, list of strings, or None.
+    valid_options : Sequence[Any]
+        Allowed values for comparison. Items are stringified for validation.
+    input_name : str
+        Descriptive name of the input, used in error messages.
+
+    Raises
+    ------
+    ValueError
+        If any item in input_value is not found in valid_options.
     """
     # None handling: accept if None explicitly allowed, otherwise nothing to validate
     if input_value is None:
@@ -94,6 +161,31 @@ def create_raster(
     crs: str,  # The CRS of the raster
     all_touched: bool = False,  # If True, all pixels touched by geometries will be burned in. If false, only pixels whose center is within the polygon or that are selected by Bresenham’s line algorithm will be burned in.
 ) -> np.ndarray:
+    """Rasterize vector geometries to a GeoTIFF file within an area of interest.
+
+    Parameters
+    ----------
+    gdf : Union[ gpd.GeoDataFrame, gpd.GeoSeries ]
+        Vector geometries to rasterize.
+    value_column : str
+        Column name from gdf containing values to burn into the raster.
+    raster_fn : Path
+        Output file path for the created GeoTIFF raster.
+    aoi : gpd.GeoDataFrame
+        Area of interest defining the raster extent and bounds.
+    res : int
+        Spatial resolution (pixel size) in CRS units.
+    crs : str
+        Coordinate reference system for the output raster.
+    all_touched : bool, optional
+        If True, burn all pixels touched by geometries. If False, burn only pixels
+        whose center is within geometries (default is False).
+
+    Returns
+    -------
+    np.ndarray
+        The rasterized array that was written to the output file.
+    """
     xmin, ymin, xmax, ymax = (
         aoi.total_bounds
     )  # get maximum outer bounds of region from aoi shapefile
@@ -145,6 +237,26 @@ def quick_plot(
     color_shape: bool = False,  # Whether to color the shapes based on their status
     ax: Optional[Axes] = None,  # The matplotlib axes to plot on, optional
 ) -> None:
+    """Create a quick visualization plot for vector shapes or raster data.
+
+    Parameters
+    ----------
+    type : str
+        Type of plot: "shape" for vector data or "raster" for raster arrays.
+    file : Any
+        Data to plot. GeoDataFrame for shapes or NumPy array for rasters.
+    title : str
+        Title displayed on the plot.
+    texc_file : Optional[str], optional
+        Path to exclusion zones shapefile to overlay in grey (default is None).
+    cmap : Optional[str], optional
+        Colormap name for raster visualization (default is None).
+    color_shape : bool, optional
+        If True, color shapes by 'status' column (exc=red, res=orange, free=green).
+        Default is False.
+    ax : Optional[Axes], optional
+        Matplotlib axes to plot on. If None, creates new figure (default is None).
+    """
     if type == "shape":
         fig, ax = plt.subplots(figsize=(12, 8)) if ax is None else (None, ax)
         if texc_file:
@@ -172,13 +284,18 @@ def quick_plot(
 
 
 def format_p(p):
-    """Format p-value with significance stars.
+    """Format p-value with significance stars and remove leading zeros.
 
-    Args:
-        p (float or str): p-value to format
+    Parameters
+    ----------
+    p : float or str
+        P-value to format.
 
-    Returns:
-        str: Formatted p-value with significance indicators
+    Returns
+    -------
+    str
+        Formatted p-value with significance indicators: *** (p<0.001), ** (p<0.01),
+        * (p<0.05), or plain value without leading zero.
     """
     try:
         p_value = float(p)
@@ -199,6 +316,31 @@ def format_p(p):
 
 
 def ask(question: str, valid_list: List[str], v_name: str, silent: bool = False):
+    """Prompt user for input and validate against a list of valid options.
+
+    Parameters
+    ----------
+    question : str
+        Question to display to the user.
+    valid_list : List[str]
+        List of valid input options (str or int elements).
+    v_name : str
+        Variable name for error messages.
+    silent : bool, optional
+        If True, suppress confirmation message (default is False).
+
+    Returns
+    -------
+    str
+        User's validated input choice.
+
+    Raises
+    ------
+    TypeError
+        If valid_list contains elements that are not str or int.
+    SystemExit
+        If user presses ESC or provides invalid input.
+    """
     # Check that list elements in valid_list are either str or int and change int to str for answer to work
     for e in valid_list:
         if not isinstance(e, str) or isinstance(e, int):
@@ -233,6 +375,34 @@ def check_input(
     none_ok: bool = False,
     convert_to_str: bool = False,
 ):
+    """Validate input or interactively prompt user to choose from valid options.
+
+    Parameters
+    ----------
+    input_list : List[Optional[str]]
+        List of valid options to choose from.
+    name : str
+        Descriptive name of the input for prompts and messages.
+    input_v : Optional[Any], optional
+        Value to validate. If None, prompts user interactively (default is None).
+    question : Optional[Any], optional
+        Custom question for user prompt (default is None).
+    ask_again : bool, optional
+        If True, allows multiple selections interactively (default is False).
+    include_all : bool, optional
+        If True, adds "all" as valid option to select all items (default is True).
+    silent : bool, optional
+        If True, suppress confirmation messages (default is False).
+    none_ok : bool, optional
+        If True, allows None as valid input (default is False).
+    convert_to_str : bool, optional
+        If True, convert single-item result to string (default is False).
+
+    Returns
+    -------
+    List[str] or str or None
+        Validated input(s). Returns list, string (if convert_to_str=True), or None.
+    """
     # If input_variable is None, ask user to choose one from input_list
     # If ask_again is True (and silent is False), ask user again after input (does not work, if silent is True)
     # If 'all' is in input_list and chosen, return all elements of input_list

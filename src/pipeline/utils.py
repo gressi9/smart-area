@@ -8,14 +8,61 @@ from .exceptions import ArgumentError
 
 
 def abspath(path: str) -> str:
-    """Expand and normalize paths (~, $VARS, etc.)."""
+    """Convert path to absolute path with variable and user expansion.
+
+    Normalizes a file path by expanding user home directory symbols (~),
+    expanding environment variables, and converting to an absolute path.
+    This ensures consistent path handling across different environments and
+    user configurations. Used throughout the pipeline system to resolve
+    file paths reliably.
+
+    Parameters
+    ----------
+    path : str
+        Path string that may contain user home symbols (~), environment
+        variables (e.g., $HOME, %USERPROFILE%), or relative path components
+
+    Returns
+    -------
+    str
+        Fully expanded absolute path string with all variables and user
+        symbols resolved, normalized to the operating system's path format
+    """
     return os.path.abspath(os.path.expandvars(os.path.expanduser(path)))
 
 
 def format_output_template(template, **kwargs):
-    """
-    Format output templates (string or dict) with given kwargs.
-    Returns the formatted output (same structure as template).
+    """Format output template strings with keyword arguments for pipeline path resolution.
+
+    Processes output path templates by substituting placeholders with provided keyword
+    arguments using Python's str.format() syntax. Handles both simple string templates
+    and dictionary templates containing multiple output paths. Callable values in
+    dictionary templates are preserved without formatting for later resolution. Used
+    throughout the pipeline system to dynamically generate output file paths based on
+    runtime parameters like region, energy type, and scenario.
+
+    Parameters
+    ----------
+    template : str, dict, or None
+        Template to format. Can be a string with {placeholder} syntax, a dictionary
+        with string values containing placeholders, or None. Dictionary values that
+        are callable are preserved without formatting
+    **kwargs
+        Keyword arguments used to substitute placeholders in the template string(s).
+        Common keys include region, energy, scenario, etc.
+
+    Returns
+    -------
+    str, dict, or None
+        Formatted output matching the template structure. Returns None if template is
+        None, a formatted string if template is a string, or a dictionary with formatted
+        string values if template is a dict (callables preserved as-is)
+
+    Raises
+    ------
+    TypeError
+        If template is not a string, dictionary, or None. Only these types are supported
+        for pipeline output templates
     """
     if template is None:
         return None
@@ -36,7 +83,36 @@ def format_output_template(template, **kwargs):
 
 
 def filter_func_args(func, kwargs):
-    """Filter kwargs to match the function signature and check required args."""
+    """Filter keyword arguments to match function signature and validate required parameters.
+
+    Inspects a function's signature to determine which keyword arguments it accepts,
+    filters the provided kwargs dictionary to include only valid parameters, and
+    validates that all required parameters (those without default values) are present.
+    Used by the pipeline system to safely pass runtime arguments to pipeline step
+    functions without causing unexpected keyword argument errors. Automatically handles
+    bound methods by ignoring the 'self' parameter.
+
+    Parameters
+    ----------
+    func : callable
+        Function or method whose signature will be inspected. Can be a regular function,
+        bound method, or any callable with inspectable parameters
+    kwargs : dict
+        Dictionary of keyword arguments to filter. Keys are parameter names, values are
+        the arguments to pass to the function
+
+    Returns
+    -------
+    dict
+        Filtered dictionary containing only the keyword arguments that match the function's
+        accepted parameters. Keys are parameter names that exist in the function signature
+
+    Raises
+    ------
+    ArgumentError
+        If any required arguments (parameters without default values) are missing from
+        the filtered kwargs. The error message lists all missing required parameter names
+    """
     sig = inspect.signature(
         func
     )  # get name of the function, its parameters, their data types , default values and the return type
@@ -65,24 +141,69 @@ def filter_func_args(func, kwargs):
 
 
 def get_mtime(path) -> float | None:
-    """Get the modification time of a file, or None if it doesn't exist."""
+    """Get the modification time of a file as a Unix timestamp.
+
+    Safely retrieves the last modification time of a file if it exists on the
+    filesystem. Returns None for non-existent files instead of raising an exception,
+    making it convenient for checking file timestamps during dependency tracking.
+    Used by the pipeline system to compare file modification times for determining
+    whether outputs are outdated and need rebuilding.
+
+    Parameters
+    ----------
+    path : str or PathLike
+        File path to check for modification time. Can be an absolute or relative
+        path, string or PathLike object
+
+    Returns
+    -------
+    float | None
+        Unix timestamp (seconds since epoch) of the file's last modification if
+        the file exists, or None if the file does not exist or cannot be accessed
+    """
     return os.path.getmtime(path) if os.path.exists(path) else None
 
 
 def is_outdated(pipeline, step_name, output, deps, current_args=None, debug=False):
-    """
-    Check if the output is outdated:
-    - any output file missing → outdated
-    - any output file older than any dependency → outdated
-    - any output file externally modified → outdated
+    """Determine if pipeline step outputs are outdated and need regeneration.
 
-    Parameters:
-        pipeline: Pipeline instance
-        step_name: Name of the current step
-        output: Output specification (path, dict of paths, etc.)
-        deps: List of dependency specifications
-        current_args: Arguments for the current run (used for resolving templates)
-        debug: Enable debug output
+    Core dependency tracking function that checks whether a pipeline step's outputs
+    are outdated by evaluating three conditions: (1) any output file is missing,
+    (2) any output file is older than its dependencies, or (3) any output file has
+    been externally modified since the last pipeline run. Resolves output templates
+    using current arguments, compares modification times across dependency chains,
+    and maintains a record of expected file states. Used by the pipeline system to
+    implement intelligent incremental builds and skip unnecessary recomputation.
+
+    Parameters
+    ----------
+    pipeline : Pipeline
+        Pipeline instance containing step metadata, output records, and dependency
+        information needed for staleness checking
+    step_name : str
+        Name of the pipeline step being checked. Used to look up step metadata,
+        output specifications, and recorded modification times
+    output : str, dict, or PathLike
+        Output specification for the current step. Can be a single file path string,
+        a dictionary mapping keys to paths, or a PathLike object
+    deps : list of dict
+        List of dependency specifications. Each dict contains 'name' (str) for the
+        dependency step name, and optionally 'args' (dict) for dependency-specific
+        arguments used during output template resolution
+    current_args : dict, optional
+        Arguments for the current run used to resolve output path templates with
+        placeholders (e.g., {region}, {energy}). If None, uses pipeline._current_args,
+        by default None
+    debug : bool, optional
+        Whether to print detailed diagnostic information showing output paths,
+        modification times, dependency comparisons, and staleness decisions,
+        by default False
+
+    Returns
+    -------
+    bool
+        True if outputs are outdated and the step should be re-executed, False if
+        outputs are up-to-date and the step can be skipped
     """
     if current_args is None:
         current_args = pipeline._current_args
@@ -248,7 +369,26 @@ def is_outdated(pipeline, step_name, output, deps, current_args=None, debug=Fals
 
 
 def format_duration(d) -> str:
-    """Format a timedelta into a human-readable string."""
+    """Format duration in seconds to human-readable HH:MM:SS string.
+
+    Converts a numeric duration value (in seconds) into a zero-padded time string
+    with hours, minutes, and seconds separated by 'h', 'm', and 's' suffixes. Used
+    by the pipeline system to display execution times for pipeline steps in a
+    consistent, human-readable format. The output format is always HHhMMmSSs
+    (e.g., "02h15m43s" for 2 hours, 15 minutes, 43 seconds).
+
+    Parameters
+    ----------
+    d : int or float
+        Duration in seconds to format. Can be an integer or float representing
+        elapsed time from timing measurements (e.g., time.time() differences)
+
+    Returns
+    -------
+    str
+        Formatted duration string in HHhMMmSSs format with zero-padded components.
+        For example: "00h00m05s" for 5 seconds, "01h23m45s" for 5025 seconds
+    """
     td = timedelta(seconds=d)
     hours = td.seconds // 3600
     minutes = (td.seconds % 3600) // 60

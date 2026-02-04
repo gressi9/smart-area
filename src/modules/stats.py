@@ -51,8 +51,32 @@ class Statistics:
 
     def correlation_tests(
         self,
-        region_to_compare,
-    ):
+        region_to_compare: "Main",
+    ) -> None:
+        """Perform correlation tests comparing landscape suitability ratings between two regions.
+
+        Computes Pearson, Spearman, and Kendall correlation coefficients for mean suitability
+        ratings across landscapes and energy types. Generates scatter plots with regression lines
+        showing the relationships between regions.
+
+        Parameters
+        ----------
+        region_to_compare : Main
+            Another region instance to compare against the current region
+
+        Raises
+        ------
+        ValueError
+            If the regions are the same, raises an error.
+
+        Returns
+        -------
+        None
+        """
+
+        if self.main.region == region_to_compare.region:
+            raise ValueError("Cannot compare the same region to itself.")
+
         self_df = self.main.data.get_clean_data_landscapes(type="long")
         compare_df = region_to_compare.data.get_clean_data_landscapes(type="long")
         df = pd.concat([self_df, compare_df])
@@ -102,7 +126,7 @@ class Statistics:
 
     def mann_whitney_u_test(
         self,
-        region_to_compare,
+        region_to_compare: "Main",
         energy: str,
         input_data: Literal["region", "cluster"] = "region",
         alternative: str = "two-sided",
@@ -113,20 +137,50 @@ class Statistics:
         p_formatter: bool = True,
         printer: bool = False,
     ) -> Tuple[pd.DataFrame, Any]:
-        """Performs Mann–Whitney U tests between two groups (regions or clusters) for each landscape.
-        Args:
-            region_to_compare (Main): The Main instance of the region to compare against.
-            energy (str): The energy type to analyze (e.g., "wind" or "pv").
-            input_data (Literal["region", "cluster"], optional): Whether to compare by region or cluster. Defaults to "region".
-            alternative (str, optional): The alternative hypothesis for the test. Defaults to "two-sided".
-            method (str, optional): The method for calculating the p-value. Defaults to "asymptotic".
-            apply_correction (bool, optional): Whether to apply p-value correction for multiple testing. Defaults to True.
-            correction_method (str, optional): The method for p-value correction. Defaults to "fdr_bh".
-            save (bool, optional): Whether to save the results to an Excel file. Defaults to True.
-            p_formatter (bool, optional): Whether to format p-values in the output DataFrame. Defaults to True.
-            printer (bool, optional): Whether to print the results to the console. Defaults to False.
-        Returns:
-            Tuple[pd.DataFrame, Any]: A DataFrame with the test results and the corrected p-values.
+        """Perform Mann-Whitney U tests to compare landscape suitability ratings between groups.
+
+        Conducts non-parametric Mann-Whitney U tests for each landscape service to compare
+        suitability ratings between two regions or between clusters. Computes effect sizes (r),
+        confidence intervals, and applies multiple testing correction. Results are optionally
+        saved to an Excel file.
+
+        Parameters
+        ----------
+        region_to_compare : Main
+            Another region instance to compare against the current region (used when input_data="region")
+        energy : str
+            Energy type to analyze, either "wind" or "pv"
+        input_data : Literal["region", "cluster"], optional
+            Type of comparison - "region" compares between regions, "cluster" compares
+            between clusters within the current region, by default "region"
+        alternative : str, optional
+            Defines the alternative hypothesis - "two-sided", "less", or "greater",
+            by default "two-sided"
+        method : str, optional
+            Method for computing the p-value - "asymptotic" or "exact", by default "asymptotic"
+        apply_correction : bool, optional
+            Whether to apply multiple testing correction to p-values, by default True
+        correction_method : str, optional
+            Method for multiple testing correction (e.g., "fdr_bh", "bonferroni"),
+            by default "fdr_bh"
+        save : bool, optional
+            Whether to save results to an Excel file, by default True
+        p_formatter : bool, optional
+            Whether to format p-values (e.g., "< .001" for very small values), by default True
+        printer : bool, optional
+            Whether to print APA-style test results to console, by default False
+
+        Returns
+        -------
+        Tuple[pd.DataFrame, Any]
+            A tuple containing:
+            - DataFrame with test statistics, effect sizes, confidence intervals, and p-values
+            - Array of corrected p-values
+
+        Raises
+        ------
+        ValueError
+            If energy type is invalid or input_data is not "region" or "cluster"
         """
         validate_inputs(
             energy,
@@ -305,6 +359,32 @@ class Statistics:
         p_formatter: bool = True,
         save: bool = False,
     ) -> Tuple[pd.DataFrame, Any]:
+        """Perform paired Wilcoxon signed-rank tests comparing wind vs PV ratings for each landscape.
+
+        Conducts non-parametric paired Wilcoxon tests to compare within-subject differences
+        between wind and PV energy suitability ratings across landscape services. Computes
+        effect sizes (r), confidence intervals, and applies multiple testing correction.
+        Results are optionally saved to an Excel file.
+
+        Parameters
+        ----------
+        correction_method : str, optional
+            Method for multiple testing correction (e.g., "fdr_bh", "bonferroni"),
+            by default "fdr_bh"
+        apply_correction : bool, optional
+            Whether to apply multiple testing correction to p-values, by default True
+        p_formatter : bool, optional
+            Whether to format p-values (e.g., "< .001" for very small values), by default True
+        save : bool, optional
+            Whether to save results to an Excel file, by default False
+
+        Returns
+        -------
+        Tuple[pd.DataFrame, Any]
+            A tuple containing:
+            - DataFrame with test statistics, z-scores, effect sizes, confidence intervals, and p-values
+            - Array of corrected p-values
+        """
         start_time = time.perf_counter()
         # Load your dataset
         df = self.main.data.get_clean_data_landscapes(type="long")
@@ -424,6 +504,35 @@ class Statistics:
         full_matrix: bool = True,
         save: bool = False,
     ) -> pd.DataFrame:
+        """Perform Friedman test and pairwise Wilcoxon tests with heatmap visualization.
+
+        Conducts a non-parametric Friedman test to compare suitability ratings across all
+        landscape services for a specific energy type. If significant differences are found,
+        performs pairwise Wilcoxon signed-rank tests with multiple testing correction and
+        generates a heatmap showing p-values and effect sizes.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type to analyze, either "wind" or "pv"
+        correction_method : str, optional
+            Method for multiple testing correction (e.g., "fdr_bh", "bonferroni"),
+            by default "fdr_bh"
+        apply_correction : bool, optional
+            Whether to apply multiple testing correction to pairwise p-values, by default True
+        full_matrix : bool, optional
+            Whether to display the full heatmap matrix (True) or only lower triangle (False),
+            by default True
+        save : bool, optional
+            Whether to save results (Excel file and heatmap plot), by default False
+
+        Returns
+        -------
+        pd.DataFrame
+            DataFrame containing pairwise comparison results with columns: Region, Energy,
+            Pair 1, Pair 2, n, W-statistic, z-score, Effect size (r), 95% CI, and p value.
+            Returns empty DataFrame if Friedman test is not significant (p >= 0.05)
+        """
         # Temporarily enable LaTeX rendering for this plot
         rcParams["text.usetex"] = True  # Turn on LaTeX rendering
 
@@ -728,6 +837,19 @@ class Statistics:
             return pd.DataFrame()
 
     def shapiro_test(self) -> pd.DataFrame:
+        """Perform Shapiro-Wilk tests for normality on each landscape service.
+
+        Conducts Shapiro-Wilk tests to assess whether the suitability ratings for each
+        landscape service follow a normal distribution. This test is useful for determining
+        whether parametric or non-parametric statistical tests should be used for analysis.
+
+        Returns
+        -------
+        pd.DataFrame
+            DataFrame with columns: test (test name), landscape (landscape service code),
+            region (region identifier), w-statistic (Shapiro-Wilk test statistic), and
+            p-value (formatted significance value)
+        """
         results = []
         df = self.main.data.get_clean_data_landscapes("wide")
         for col in df.columns:
@@ -747,9 +869,9 @@ class Statistics:
 
     def boxplot_landscapes(
         self,
-        region_to_compare,
+        region_to_compare: "Main",
         energy: str,
-        correction_method: str,
+        correction_method: str = "fdr_bh",
         fig_nr: int = 1,
         language: str = "en",
         save: bool = False,
@@ -760,8 +882,49 @@ class Statistics:
         verbose: int = 0,
         plot_title: bool = False,
     ) -> None:
-        start_time = time.perf_counter()
+        """Generate boxplots comparing landscape suitability ratings across regions or clusters.
 
+        Creates publication-quality boxplots showing landscape service suitability ratings
+        with optional statistical annotations. Supports two plot types: 'single' creates a
+        2x2 grid comparing wind and PV across two regions, while 'grouped' creates grouped
+        boxplots with significance indicators from Mann-Whitney U tests.
+
+        Parameters
+        ----------
+        region_to_compare : "Main"
+            Another region instance to compare against the current region
+        energy : str
+            Energy type to analyze, either "wind" or "pv"
+        correction_method : str, optional
+            Method for multiple testing correction (e.g., "fdr_bh", "bonferroni"), by default "fdr_bh"
+        fig_nr : int, optional
+            Figure number to display in the plot title, by default 1
+        language : str, optional
+            Language code for plot labels and annotations ("en" for English, "de" for German), by default "en"
+        save : bool, optional
+            Whether to save the plot to a file, by default False
+        plot_type : str, optional
+            Type of plot - "single" for 2x2 grid or "grouped" for grouped boxplots with
+            statistical annotations, by default "single"
+        input_data : Literal["region", "cluster"], optional
+            Data grouping - "region" compares between regions, "cluster" compares between
+            clusters within the current region, by default "region"
+        custom_inputs : bool, optional
+            Whether to use custom pre-computed p-values (True) or compute them via the
+            Annotator class (False), by default True
+        apply_correction : bool, optional
+            Whether to apply multiple testing correction to p-values, by default True
+        verbose : int, optional
+            Verbosity level for statistical annotations (0=quiet, higher=more output),
+            by default 0
+        plot_title : bool, optional
+            Whether to display a descriptive title on the plot, by default False
+
+        Returns
+        -------
+        None
+            Displays the plot(s) and optionally saves them to file
+        """
         # Boxplot customization options
         boxprops = dict(color="black", linewidth=1)
         whiskerprops = dict(color="black", linestyle="--", linewidth=1)

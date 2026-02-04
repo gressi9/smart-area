@@ -55,6 +55,38 @@ class Plotting:
         self.main = main
 
     def _resolve_plot_spec(self, kind: PlotKind, **kwargs) -> Dict:
+        """Resolve plot specifications based on plot kind and parameters.
+
+        Parameters
+        ----------
+        kind : PlotKind
+            Type of plot (landscape, category, field, id_nr, cluster, mean,
+            restriction, agreement, match, or comparison).
+
+        Returns
+        -------
+        Dict
+            Plot specification dictionary with keys: raster_path, shape_path, cmap,
+            norm, ticks, tick_labels, minor_ticks, label_cmap, label_set, title_key,
+            translation_vars, shape_color, legend_items, legend_mode.
+
+        Raises
+        ------
+        ValueError
+            If required parameter 'landscape' is missing when kind='landscape'.
+        ValueError
+            If required parameter 'category' is missing when kind='category'.
+        ValueError
+            If required parameter 'field' is missing when kind='field'.
+        ValueError
+            If required parameter 'cluster' is missing when kind='cluster'.
+        ValueError
+            If required parameter 'restriction' is missing when kind='restriction'.
+        ValueError
+            If required parameter 'level' is missing when kind='restriction'.
+        ValueError
+            If required parameter 'agreement' is missing when kind='agreement'.
+        """
         mode = kwargs.get("mode")
         spec = {
             "raster_path": None,
@@ -818,7 +850,7 @@ class Plotting:
         self,
         *,
         kind: PlotKind,
-        mode: Literal["single", "double"],
+        mode: Literal["single", "double"] = "single",
         energy: Optional[str] = None,
         language: str = "en",
         # optional parameters for different kinds of plots
@@ -843,6 +875,162 @@ class Plotting:
         # save option
         save: bool = False,
     ) -> None:
+        """Generate comprehensive cartographic maps with customizable data layers and overlays.
+
+        Creates publication-ready maps for renewable energy spatial planning with support
+        for single or side-by-side comparison layouts. Automatically handles raster or
+        vector data visualization, applies appropriate colormaps and normalizations, adds
+        cartographic elements (north arrow, scalebar, inset overview map), and overlays
+        contextual features like boundaries, exclusion zones, and existing installations.
+        Supports multilingual labels and customizable styling options.
+
+        The method orchestrates multiple plotting steps: resolves plot specifications based
+        on kind and parameters, loads and visualizes raster/vector data, adds colorbars
+        and legends, overlays contextual layers (AOI boundaries, cities, exclusion zones,
+        wind plants), includes standard cartographic elements, and optionally saves the
+        figure to disk. Uses LaTeX rendering for enhanced typography.
+
+        Parameters
+        ----------
+        kind : PlotKind
+            Type of plot to generate. Supported values: "landscape" (landscape quality
+            assessment), "category" (demographic category), "field" (survey field), "id_nr"
+            (individual respondent), "cluster" (respondent cluster), "mean" (overall mean),
+            "restriction" (planning restrictions), "agreement" (stakeholder agreement),
+            "match" (planning vs stakeholder match), "comparison" (category comparison).
+        mode : Literal["single", "double"]
+            Layout mode. "single" creates one subplot for a specified energy type. "double"
+            creates two side-by-side subplots for wind and PV comparison with synchronized
+            styling and shared legends.
+        energy : Optional[str], optional
+            Energy type identifier ("wind" or "pv"). Required when mode="single" to specify
+            which energy type to visualize. Must be None when mode="double" (automatically
+            uses both energy types from self.main.energy). Default is None.
+        language : str, optional
+            Language code for labels, titles, and legends. Supported: "en" (English) or
+            "de" (German). Affects all text elements including colorbar labels, legend
+            entries, titles, and annotations. Default is "en".
+        landscape : Optional[str], optional
+            Landscape identifier for kind="landscape" plots. Specifies which landscape
+            quality assessment to visualize. Required when kind="landscape", ignored
+            otherwise. Default is None.
+        category : Optional[str], optional
+            Category identifier for kind="category" plots. Specifies which
+            survey respondent category to visualize. Required when kind="category", ignored
+            otherwise. Default is None.
+        field : Optional[str], optional
+            Survey field identifier for kind="field" plots. Specifies which survey field
+            to visualize. Required when kind="field", ignored otherwise. Default is None.
+        id_nr : Optional[str], optional
+            Individual respondent ID for kind="id_nr" plots. Visualizes preferences for
+            a specific survey respondent. Required when kind="id_nr", ignored otherwise.
+            Default is None.
+        cluster : Optional[str], optional
+            Cluster identifier for kind="cluster" plots. Specifies which respondent cluster
+            from hierarchical clustering analysis to visualize. Required when kind="cluster",
+            ignored otherwise. Default is None.
+        restriction : Optional[str], optional
+            Restriction type for kind="restriction" plots. Supported values: "exc" (exclusion
+            areas only), "res" (restricted areas only), "free" (areas free of restrictions),
+            "merged" (all restriction categories with color coding). Required when
+            kind="restriction", ignored otherwise. Default is None.
+        level : Optional[str], optional
+            Restriction level for kind="restriction" plots. Specifies the
+            level. Required when kind="restriction", ignored
+            otherwise. Default is None.
+        agreement : Optional[str], optional
+            Agreement type for kind="agreement" plots. Specifies which stakeholder agreement
+            metric to visualize (e.g., agreement on exclusion areas, restricted areas, or
+            merged agreement). Required when kind="agreement", ignored otherwise. Default
+            is None.
+        plot_county : bool, optional
+            If True, overlays county boundaries with black outline on the map. Useful for
+            showing administrative subdivisions within the study region. Adds county boundary
+            to legend. Default is False.
+        plot_texc : bool, optional
+            If True, overlays total exclusion zones (areas excluded from renewable energy
+            development) as grey shaded areas. These represent hard constraints from planning
+            law. Adds exclusion zones to legend. Default is True.
+        plot_wea : bool, optional
+            If True, overlays existing wind energy plants (WEA) as red circular markers with
+            black outline. Shows spatial distribution of current installations. Adds WEA
+            marker to legend. Default is False.
+        plot_wea_zones : bool, optional
+            If True, overlays wind suitability zones with hatched pattern and colored outline.
+            Shows designated areas for wind energy development. Only available for regions
+            with defined suitability zones; issues warning if unavailable. Adds suitability
+            zones to legend. Default is False.
+        simple_ticks : bool, optional
+            If True, simplifies colorbar tick labels to show only "Low" and "High" instead
+            of numeric values. Useful for simplified visual communication focusing on relative
+            patterns rather than absolute values. Default is False.
+        region_title : bool, optional
+            For mode="double" only: controls title prefix format. If True, uses region name
+            as prefix (e.g., "Region Name - Wind"). If False, uses energy type as prefix
+            (e.g., "Wind Energy - Region Name"). Ignored for mode="single". Default is True.
+        comparison_legend : bool, optional
+            For kind="comparison" only: if True, adds category coding legend explaining the
+            meaning of two-digit category codes (first digit: planning law perspective,
+            second digit: stakeholder perspective; 1=exclusion, 2=restricted, 3=free).
+            Ignored for other plot kinds. Default is True.
+        scenario : Optional[str], optional
+            Scenario identifier for selecting alternative planning scenarios. Used to load
+            scenario-specific raster or vector data files. If None, uses default/baseline
+            scenario. Default is None.
+        save : bool, optional
+            If True, saves the figure to disk at the path determined by self.main.paths._map_out()
+            with high DPI (defined in plotting_constants.dpi) and tight bounding box. File
+            format and location determined automatically. If False, only displays the figure.
+            Default is False.
+
+        Raises
+        ------
+        ValueError
+            If mode is not "single" or "double".
+        ValueError
+            If mode="single" and energy parameter is None (energy type must be specified
+            for single-subplot mode).
+        ValueError
+            If mode="double" and energy parameter is not None (energy type is determined
+            automatically for double-subplot mode).
+        ValueError
+            If required parameters for specific plot kinds are missing (e.g., landscape
+            parameter missing when kind="landscape", restriction and level parameters
+            missing when kind="restriction").
+
+        Notes
+        -----
+        The method temporarily enables LaTeX text rendering for enhanced typography and then
+        disables it after plotting. Each overlay layer is added with appropriate z-order to
+        ensure correct layering (e.g., cities and labels appear above raster data).
+
+        For double-subplot mode, the method iterates through both energy types (wind and PV)
+        and creates synchronized visualizations with consistent styling. Letter prefixes
+        (A, B) are automatically added to subplot titles.
+
+        Cartographic elements are positioned using region-specific logic (self.main.short)
+        to avoid overlapping with data features. The inset overview map shows the study
+        region's location within Germany as a red highlighted area.
+
+        Execution time is measured and printed after completion for performance monitoring.
+
+        Examples
+        --------
+        Create a single landscape quality map for wind energy:
+
+            self.plot(kind="landscape", mode="single", energy="wind",
+                      landscape="agricultural", save=True)
+
+        Create side-by-side comparison of restriction categories:
+
+            self.plot(kind="restriction", mode="double", restriction="merged",
+                      level="federal", plot_wea=True, save=True)
+
+        Create agreement visualization with simplified colorbar:
+
+            self.plot(kind="agreement", mode="single", energy="pv",
+                      agreement="exc", simple_ticks=True, language="de")
+        """
         start_time = time.perf_counter()
         # Temporarily enable LaTeX rendering for this plot
         rcParams["text.usetex"] = True  # Turn on LaTeX rendering

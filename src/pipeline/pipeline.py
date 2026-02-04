@@ -48,12 +48,35 @@ class Pipeline:
         _dep_tree(self)
 
     def add_step(self, name: str, func: Callable, output=None, deps=None):
-        """Register one step in the pipeline.
-        Parameters:
-            name (str): Name of the step.
-            func (Callable): The function to execute for this step.
-            output (str, optional): The output file for this step. Can contain placeholders, which will be filled with keyword arguments passed at runtime.
-            deps (list, optional): List of dictionaries of dependent functions and their arguments. Structure: {"name": "stepname", "args": {...}}.
+        """Register a new step in the pipeline with its function, output, and dependencies.
+
+        Adds a computational step to the pipeline by associating a unique name with
+        a callable function, an optional output specification (file path template),
+        and optional dependencies on other steps. Dependencies can be specified as
+        simple step name strings or as dictionaries with additional arguments for
+        dependency resolution. This method is the core mechanism for building the
+        pipeline's dependency graph and execution order.
+
+        Parameters
+        ----------
+        name : str
+            Unique identifier for the pipeline step. Used to reference this step in
+            dependency declarations and when running the pipeline. Must be unique
+            across all registered steps
+        func : Callable
+            Function or method to execute when the step runs. Will be called with
+            filtered keyword arguments matching its signature. Should return output
+            file path(s) or None if outputs are specified via the output parameter
+        output : str, dict, callable, or None, optional
+            Output specification for the step. Can be a string template with
+            {placeholder} syntax, a dictionary mapping keys to path templates, a
+            callable that returns path(s) dynamically, or None if the step has no
+            file outputs. Used for dependency tracking and staleness checks, by default None
+        deps : list of str or dict, optional
+            List of dependencies that must execute before this step. Each dependency
+            can be a step name string or a dict with 'name' (str) and 'args' (dict)
+            keys. The 'args' dict specifies additional arguments to pass when resolving
+            that dependency's outputs, by default None
         """
         formatted_deps = []
         if deps:
@@ -83,17 +106,69 @@ class Pipeline:
         _stack=None,
         **kwargs,
     ):
-        """
-        Run a step in the pipeline.
+        """Execute a pipeline step with automatic dependency resolution and incremental builds.
 
-        Parameters:
-            name (str): Name of the step to run.
-            overwrite (bool): Whether to overwrite this step’s file.
-            cascade (bool): Whether to also overwrite all dependent files recursively.
-            _root_kwargs (dict, internal): top-level kwargs used to fill templates across the whole run.
-            _executed (set, internal): steps already completed in this run (avoid duplicates)
-            _stack (list, internal): current recursion stack (detect cycles)
-            **kwargs: Additional keyword arguments to pass to the step function for dependencies.
+        Core execution method that runs a named pipeline step and all its dependencies in
+        the correct order. Implements intelligent incremental builds by checking if outputs
+        exist and are up-to-date before executing. Supports forced recomputation with overwrite
+        mode and cascading overwrites through dependency chains. Recursively resolves and
+        executes dependencies, merges arguments from multiple sources, tracks execution state
+        to prevent duplicates and cycles, and records output modification times for staleness
+        detection in future runs.
+
+        Parameters
+        ----------
+        name : str
+            Name of the pipeline step to execute. Must be a registered step name from
+            add_step(). This is the entry point for the execution tree
+        overwrite : bool, optional
+            Whether to force re-execution of this step even if its outputs exist and are
+            up-to-date. Does not affect dependencies unless cascade=True, by default False
+        cascade : bool, optional
+            Whether to propagate the overwrite flag to all dependencies recursively. When
+            True, forces recomputation of the entire dependency tree regardless of file
+            staleness, by default False
+        _root_kwargs : dict, optional
+            Internal parameter. Top-level keyword arguments used for template resolution
+            across the entire execution tree. Automatically initialized on first call,
+            by default None
+        _executed : set, optional
+            Internal parameter. Set of step names already executed in this run to prevent
+            duplicate execution. Automatically initialized on first call, by default None
+        _stack : list, optional
+            Internal parameter. Current recursion stack for cycle detection. Contains step
+            names in the order they were called. Automatically initialized on first call,
+            by default None
+        **kwargs
+            Additional keyword arguments passed to the step function and used for resolving
+            output path templates. Merged with default_kwargs from Pipeline constructor.
+            Common keys include region, energy, scenario, etc.
+
+        Returns
+        -------
+        str, dict, or None
+            Output file path(s) produced by the step. Returns a string for single-file
+            outputs, a dict mapping keys to paths for multi-file outputs, or None if the
+            step has no file outputs. Paths are absolute and normalized
+
+        Raises
+        ------
+        DependencyError
+            If a cyclic dependency is detected in the execution stack, forming an infinite
+            loop that cannot be resolved
+        StepNotFoundError
+            If the requested step name is not registered in the pipeline via add_step()
+        DependencyError
+            If a dependency referenced by this step is not registered in the pipeline
+        ArgumentError
+            If required parameters for dependency argument formatting are missing from the
+            provided kwargs or default_kwargs
+        PipelineError
+            If an exception occurs during step function execution. The original exception
+            is chained for debugging
+        ValueError
+            If a step returns a dictionary with non-path values (not str, bytes, or PathLike).
+            All dictionary values must be valid file paths
         """
         # start timer for the whole run
         start_complete = time.perf_counter()

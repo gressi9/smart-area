@@ -79,13 +79,47 @@ class Paths:
             )
 
     def _ensure_dir(self, path: Path) -> Path:
-        """Ensure parent directory exists, create if necessary."""
+        """Ensure parent directories exist for a file path by creating them if necessary.
+
+        Helper method that creates all parent directories in the path hierarchy, similar
+        to `mkdir -p`. This allows files to be written to paths without manually creating
+        intermediate directories first.
+
+        Parameters
+        ----------
+        path : Path
+            Target file path for which parent directories should be created
+
+        Returns
+        -------
+        Path
+            The same path that was passed in, unchanged (parent directories now exist)
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
     # ---------- INTERNAL FORMATTERS/HELPERS ----------
 
     def _suffix(self, suffix: str, value: Optional[str]) -> str:
+        """Create a formatted suffix string for filenames with underscore delimiters.
+
+        Helper method that generates standardized filename suffixes in the format
+        "_suffix_value". Returns an empty string if value is None or empty, allowing
+        for optional suffix components in filename construction.
+
+        Parameters
+        ----------
+        suffix : str
+            Suffix label/key (e.g., "scenario", "language", "type")
+        value : Optional[str]
+            Suffix value to append (e.g., "planning", "en", "raster"). If None or empty,
+            no suffix is generated
+
+        Returns
+        -------
+        str
+            Formatted suffix string "_suffix_value" if value is provided, otherwise empty string
+        """
         if not value:
             return ""
         return f"_{suffix}_{value}"
@@ -102,14 +136,53 @@ class Paths:
         scenario: Optional[str] = None,
         extension: str,
     ) -> str:
-        """Build standardized filenames."""
+        """Build standardized filenames by joining components with underscores and adding extensions.
+
+        Helper method that constructs filenames from variable parts, optionally including
+        scenario suffixes, and appending file extensions. Filters out None/empty parts to
+        handle optional filename components gracefully.
+
+        Parameters
+        ----------
+        *parts : str
+            Variable filename components to join with underscores (e.g., region code,
+            energy type, descriptors). Empty or None values are automatically filtered out
+        scenario : Optional[str], optional
+            Scenario identifier to append as "_scenario_<value>" suffix before the extension,
+            by default None
+        extension : str
+            File extension including the dot (e.g., ".tif", ".shp", ".xlsx", ".png")
+
+        Returns
+        -------
+        str
+            Complete filename with underscores joining parts, optional scenario suffix,
+            and file extension
+        """
         filename = "_".join(filter(None, parts))
         if scenario:
             filename += self._suffix("scenario", scenario)
         return filename + extension
 
     def _output_path(self, directory: Path, filename: str) -> Path:
-        """Generic output path with directory creation."""
+        """Construct a full output file path and ensure its parent directory exists.
+
+        Helper method that combines a directory path with a filename and ensures all
+        parent directories are created before the file is written. Provides a consistent
+        way to build output paths throughout the path management system.
+
+        Parameters
+        ----------
+        directory : Path
+            Target directory where the file should be located
+        filename : str
+            Filename including extension to append to the directory path
+
+        Returns
+        -------
+        Path
+            Complete file path with all parent directories created and ready for file operations
+        """
         return self._ensure_dir(directory / filename)
 
     # ---------- GENERIC OUTPUT BUILDERS ----------
@@ -121,7 +194,29 @@ class Paths:
         *descriptors: str,
         scenario: Optional[str] = None,
     ) -> Path:
-        """Generic raster output builder."""
+        """Build standardized raster (.tif) output file paths with directory creation.
+
+        Generic helper that constructs complete raster file paths by combining region code,
+        energy type, optional descriptors, and scenario suffixes into a standardized filename
+        with .tif extension. Ensures parent directories exist before returning the path.
+
+        Parameters
+        ----------
+        directory : Path
+            Target directory where the raster file should be saved
+        energy : str
+            Energy type identifier (e.g., "wind", "pv")
+        *descriptors : str
+            Additional filename components to include (e.g., landscape names, processing levels,
+            "mean", "ID123"). Joined with underscores in the final filename
+        scenario : Optional[str], optional
+            Scenario identifier to append as "_scenario_<value>" suffix, by default None
+
+        Returns
+        -------
+        Path
+            Complete raster file path with .tif extension and all parent directories created
+        """
         filename = self._build_filename(
             self.short, energy, *descriptors, scenario=scenario, extension=".tif"
         )
@@ -134,7 +229,29 @@ class Paths:
         *descriptors: str,
         scenario: Optional[str] = None,
     ) -> Path:
-        """Generic shapefile output builder."""
+        """Build standardized shapefile (.shp) output file paths with directory creation.
+
+        Generic helper that constructs complete shapefile paths by combining region code,
+        energy type, optional descriptors, and scenario suffixes into a standardized filename
+        with .shp extension. Ensures parent directories exist before returning the path.
+
+        Parameters
+        ----------
+        directory : Path
+            Target directory where the shapefile should be saved
+        energy : str
+            Energy type identifier (e.g., "wind", "pv")
+        *descriptors : str
+            Additional filename components to include (e.g., restriction types, processing levels,
+            "centroid_point", "free_filtered"). Joined with underscores in the final filename
+        scenario : Optional[str], optional
+            Scenario identifier to append as "_scenario_<value>" suffix, by default None
+
+        Returns
+        -------
+        Path
+            Complete shapefile path with .shp extension and all parent directories created
+        """
         filename = self._build_filename(
             self.short, energy, *descriptors, scenario=scenario, extension=".shp"
         )
@@ -148,7 +265,32 @@ class Paths:
         double: bool = False,
         scenario: Optional[str] = None,
     ) -> Path:
-        """Generic map output builder."""
+        """Build standardized map visualization (.png) output file paths with directory creation.
+
+        Generic helper that constructs complete map file paths by combining region code,
+        descriptors, language code, and optional "double" suffix for side-by-side comparison
+        maps. Generates PNG filenames with scenario suffixes and ensures parent directories exist.
+
+        Parameters
+        ----------
+        directory : Path
+            Target directory where the map visualization should be saved
+        *descriptors : str
+            Additional filename components to include (e.g., energy type, landscape names,
+            "comparison", "agreement"). Joined with underscores in the final filename
+        language : str
+            Language code for map labels (e.g., "en", "de")
+        double : bool, optional
+            Whether to create a double/side-by-side comparison map. If True, appends "double"
+            to the filename, by default False
+        scenario : Optional[str], optional
+            Scenario identifier to append as "_scenario_<value>" suffix, by default None
+
+        Returns
+        -------
+        Path
+            Complete map file path with .png extension and all parent directories created
+        """
         parts = [self.short, *descriptors, language]
         if double:
             parts.append("double")
@@ -355,6 +497,37 @@ class Paths:
         data: str,
         column: Optional[str],
     ) -> Path:
+        """Build output paths for mean suitability rasters of respondent subsets.
+
+        Generates raster file paths for survey data subsets grouped by clustering results
+        or by specific attribute columns (e.g., category, field). Organizes output into
+        subdirectories based on the grouping method to maintain clear data organization.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier (e.g., "wind", "pv")
+        subset : str
+            Subset identifier (e.g., cluster number "1", "2" or attribute value)
+        data : str
+            Data grouping method. Use "cluster" for cluster-based subsets, or "columns"
+            for attribute-based subsets
+        column : Optional[str]
+            Column name for attribute-based subsets (e.g., "category", "field").
+            Required when data != "cluster", must be None when data == "cluster"
+
+        Returns
+        -------
+        Path
+            Complete raster file path in raster_subset/<folder>/ directory structure,
+            where folder is "cluster" or the column name
+
+        Raises
+        ------
+        ValueError
+            If column is None when data != "cluster" (column name required for
+            attribute-based subsets)
+        """
         folder = "cluster" if data == "cluster" else column
         if folder is None:
             raise ValueError("column cannot be None when data != 'cluster'")
@@ -371,6 +544,38 @@ class Paths:
         level: str,
         scenario: Optional[str] = None,
     ) -> Path:
+        """Build output paths for restriction zone shapefiles with hierarchical naming.
+
+        Generates shapefile paths for spatial restriction zones used in renewable energy
+        planning. Handles both individual restriction type/level combinations and fully
+        merged restriction maps. Uses special naming conventions when outputting merged
+        restriction maps.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier (e.g., "wind", "pv")
+        restriction : str
+            Restriction type identifier (e.g., "exc", "res", "free", "merged"). Use "merged"
+            for fully combined restriction maps containing all restriction types
+        level : str
+            Processing level identifier (e.g., "base", "dissolved", "overlay"). Cannot be
+            "merged" unless restriction is also "merged"
+        scenario : Optional[str], optional
+            Scenario identifier to append as "_scenario_<value>" suffix, by default None
+
+        Returns
+        -------
+        Path
+            Complete shapefile path in restriction_shapes directory with appropriate
+            descriptors based on whether restriction is merged or individual
+
+        Raises
+        ------
+        ValueError
+            If level="merged" when restriction != "merged" (merged level only valid for
+            merged restriction maps)
+        """
         if restriction == "merged":
             return self._output_shape(
                 self._restriction_shapes, energy, "restrictions", scenario=scenario
@@ -526,6 +731,38 @@ class Paths:
         id_nr: Optional[str] = None,
         cluster: Optional[str] = None,
     ) -> Path:
+        """Dispatch to appropriate raster path builder based on aggregation level.
+
+        Router method that selects the correct raster output path based on which optional
+        parameter is provided. Implements a hierarchical dispatch system with priority order:
+        landscape > category > field > id_nr > cluster > aggregate mean. Used to simplify
+        path selection logic in processing pipelines.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier (e.g., "wind", "pv")
+        landscape : Optional[str], optional
+            Landscape name for individual landscape mean rasters (highest priority),
+            by default None
+        category : Optional[str], optional
+            Category value for category-based subset rasters (second priority),
+            by default None
+        field : Optional[str], optional
+            Field value for field-based subset rasters (third priority), by default None
+        id_nr : Optional[str], optional
+            Respondent ID number for individual respondent mean rasters (fourth priority),
+            by default None
+        cluster : Optional[str], optional
+            Cluster identifier for cluster-based subset rasters (fifth priority),
+            by default None
+
+        Returns
+        -------
+        Path
+            Raster file path corresponding to the first non-None parameter in priority order,
+            or aggregate mean path if all parameters are None
+        """
         if landscape is not None:
             return self.raster_landscape_mean_out(energy, landscape)
         elif category is not None:
@@ -556,7 +793,68 @@ class Paths:
         agreement: Optional[str] = None,
         scenario: Optional[str] = None,
     ) -> Path:
-        """Generic map output path builder that handles all map kinds."""
+        """Build map visualization output paths for all supported map types with kind-based dispatch.
+
+        Unified map path builder that handles multiple map kinds through a dispatching system.
+        Supports single-parameter kinds (landscape, category, field, id_nr, cluster), simple
+        kinds (mean, match, comparison), and multi-parameter kinds (restriction, agreement).
+        Validates required parameters based on kind and constructs appropriate filename descriptors.
+
+        Parameters
+        ----------
+        kind : PlotKind
+            Type of map visualization to generate (e.g., "landscape", "mean", "restriction",
+            "agreement", "comparison", "match", "category", "field", "id_nr", "cluster")
+        language : str
+            Language code for map labels (e.g., "en", "de")
+        energy : Optional[str], optional
+            Energy type identifier (e.g., "wind", "pv"). Required for most kinds except
+            when double=True with single-parameter kinds, by default None
+        double : bool, optional
+            Whether to create side-by-side comparison map. Affects filename structure for
+            single-parameter kinds, by default False
+        landscape : Optional[str], optional
+            Landscape name for kind="landscape" maps. Required when kind="landscape",
+            by default None
+        category : Optional[str], optional
+            Category value for kind="category" maps. Required when kind="category",
+            by default None
+        field : Optional[str], optional
+            Field value for kind="field" maps. Required when kind="field", by default None
+        id_nr : Optional[str], optional
+            Respondent ID number for kind="id_nr" maps. Required when kind="id_nr",
+            by default None
+        cluster : Optional[str], optional
+            Cluster identifier for kind="cluster" maps. Required when kind="cluster",
+            by default None
+        restriction : Optional[str], optional
+            Restriction type for kind="restriction" maps (e.g., "exc", "res", "free", "merged").
+            Required when kind="restriction", by default None
+        level : Optional[str], optional
+            Processing level for kind="restriction" maps (e.g., "base", "dissolved", "overlay").
+            Required when kind="restriction", by default None
+        agreement : Optional[str], optional
+            Agreement descriptor for kind="agreement" maps. Optional additional descriptor
+            appended to agreement maps, by default None
+        scenario : Optional[str], optional
+            Scenario identifier to append as "_scenario_<value>" suffix, by default None
+
+        Returns
+        -------
+        Path
+            Complete map file path in appropriate subdirectory with .png extension,
+            organized by kind
+
+        Raises
+        ------
+        ValueError
+            If kind is one of the single-parameter kinds (landscape, category, field, id_nr,
+            cluster) but the corresponding parameter is None
+        ValueError
+            If kind="restriction" but restriction or level parameters are None
+        ValueError
+            If kind is not a recognized/supported PlotKind value
+        """
 
         directory = self._get_maps_dir(kind)
 

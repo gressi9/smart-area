@@ -37,9 +37,11 @@ class Restrictions:
         res_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
     ) -> Dict[str, Path]:
-        """
-        Lightweight helper that returns the same output dict (mapping restriction -> shapefile path)
-        as select_restrictions_shape, without reading or creating files.
+        """Return output file paths for restriction shapefiles without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for restriction
+        shapefiles. Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
         """
         validate_inputs(
             energy,
@@ -88,6 +90,33 @@ class Restrictions:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
+        """Select and extract restriction area shapefiles based on landscape quality classifications.
+
+        Filters the full landscape quality shapefile to extract specific restriction zones
+        (exclusion, restricted, or free areas) for renewable energy development based on
+        area codes. Creates individual shapefiles for each restriction type and optionally
+        visualizes and saves them.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type, either "wind" or "pv"
+        scenario : Optional[str], optional
+            Scenario name for different restriction configurations (e.g., spatial planning
+            scenarios), by default None
+        res_to_create : Optional[Union[str, List[str]]], optional
+            Specific restriction(s) to process - can be a single restriction name or list of
+            names (e.g., "exc", "res", "free"). If None, processes all restrictions, by default None
+        save : bool, optional
+            Whether to save the restriction shapefiles to disk, by default False
+        plotter : bool, optional
+            Whether to display plots of the restriction areas, by default False
+
+        Returns
+        -------
+        Dict[str, Path]
+            Dictionary mapping restriction names (keys) to their output shapefile paths (values)
+        """
         validate_inputs(
             energy,
             self.main.energy,
@@ -143,6 +172,22 @@ class Restrictions:
         self,
         save: bool = False,
     ) -> Path:
+        """Dissolve technical exclusion areas into a single unified geometry.
+
+        Reads the technical exclusion (EXC) shapefile and merges all individual geometries
+        into one continuous polygon representing areas where renewable energy development is
+        technically prohibited. Adds a "status" attribute labeling the area as "technical exclusion".
+
+        Parameters
+        ----------
+        save : bool, optional
+            Whether to save the dissolved shapefile to disk, by default False
+
+        Returns
+        -------
+        Path
+            Path to the output dissolved technical exclusion shapefile
+        """
         save_fn = self.main.paths.exc_dissolved_out()
         shp = self.main.paths._exc_path
         shp_texc = gpd.read_file(shp)
@@ -162,9 +207,11 @@ class Restrictions:
         res_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
     ) -> Dict[str, Path]:
-        """
-        Lightweight helper that returns the same output dict (mapping restriction -> dissolved shapefile path)
-        as dissolve_shp, without reading or creating files.
+        """Return output file paths for restriction shapefiles without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for dissolved restriction
+        shapefiles. Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
         """
         validate_inputs(
             energy,
@@ -213,6 +260,33 @@ class Restrictions:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
+        """Dissolve restriction area shapefiles into unified geometries for each restriction type.
+
+        Reads base restriction shapefiles (exclusion, restricted, or free areas) and merges
+        all individual geometries within each restriction type into single continuous polygons.
+        This simplifies the geometries for efficient spatial operations and creates cleaner
+        map boundaries.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type, either "wind" or "pv"
+        scenario : Optional[str], optional
+            Scenario name for different restriction configurations (e.g., spatial planning
+            scenarios), by default None
+        res_to_create : Optional[Union[str, List[str]]], optional
+            Specific restriction(s) to dissolve - can be a single restriction name or list of
+            names (e.g., "exc", "res", "free"). If None, dissolves all restrictions, by default None
+        save : bool, optional
+            Whether to save the dissolved shapefiles to disk, by default False
+        plotter : bool, optional
+            Whether to display plots of the dissolved restriction areas, by default False
+
+        Returns
+        -------
+        Dict[str, Path]
+            Dictionary mapping restriction names (keys) to their dissolved shapefile paths (values)
+        """
         validate_inputs(
             energy,
             self.main.energy,
@@ -268,9 +342,11 @@ class Restrictions:
         res_to_create: Optional[Union[str, List[str]]] = None,
         **kwargs,
     ) -> Dict[str, Path]:
-        """
-        Lightweight helper that returns the same output dict (mapping restriction -> shapefile path)
-        as overlay_shapes_restriction, without reading or creating files.
+        """Return output file paths for restriction shapefiles without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for restriction
+        shapefiles. Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
         """
         validate_inputs(
             energy,
@@ -318,6 +394,41 @@ class Restrictions:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
+        """Create final restriction maps by applying spatial difference operations to remove overlapping areas.
+
+        Performs hierarchical spatial overlay operations to ensure restriction areas don't overlap
+        by subtracting higher-priority restrictions from lower-priority ones. The hierarchy is:
+        technical exclusion > exclusion > restricted > free. For example, "free" areas have all
+        exclusion, restricted, and technical exclusion zones removed to ensure clean boundaries
+        between restriction categories.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type, either "wind" or "pv"
+        scenario : Optional[str], optional
+            Scenario name for different restriction configurations (e.g., spatial planning
+            scenarios), by default None
+        res_to_create : Optional[Union[str, List[str]]], optional
+            Specific restriction(s) to process - can be a single restriction name or list of
+            names (e.g., "exc", "res", "free"). If None, processes all restrictions, by default None
+        save : bool, optional
+            Whether to save the overlayed shapefiles to disk, by default False
+        plotter : bool, optional
+            Whether to display plots of the overlayed restriction areas, by default False
+
+        Returns
+        -------
+        Dict[str, Path]
+            Dictionary mapping restriction names (keys) to their overlayed shapefile paths (values)
+
+        Raises
+        ------
+        ValueError
+            If an invalid restriction value is provided (not in "exc", "res", "free")
+        FileNotFoundError
+            If an expected dissolved shapefile path for a required restriction type is not found
+        """
         validate_inputs(
             energy,
             self.main.energy,
@@ -413,7 +524,12 @@ class Restrictions:
         scenario: Optional[str] = None,
         **kwargs,
     ) -> Path:
-        """Return expected path for merge_full_restriction_map without IO."""
+        """Return output file paths for restriction shapefiles without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for restriction
+        shapefiles. Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
+        """
         validate_inputs(
             energy,
             self.main.energy,
@@ -439,6 +555,30 @@ class Restrictions:
         save: bool = False,
         plotter: bool = False,
     ) -> Path:
+        """Merge all restriction types into a single comprehensive restriction map.
+
+        Combines all overlayed restriction shapefiles (exclusion, restricted, and free areas)
+        into a unified GeoDataFrame with a "status" attribute indicating the restriction type
+        for each polygon. This creates a complete spatial dataset showing all development
+        restrictions across the study area in one file.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type, either "wind" or "pv"
+        scenario : Optional[str], optional
+            Scenario name for different restriction configurations (e.g., spatial planning
+            scenarios), by default None
+        save : bool, optional
+            Whether to save the merged restriction map to disk, by default False
+        plotter : bool, optional
+            Whether to display a color-coded plot of the complete restriction map, by default False
+
+        Returns
+        -------
+        Path
+            Path to the output merged restriction shapefile
+        """
         validate_inputs(
             energy,
             self.main.energy,
@@ -511,6 +651,30 @@ class Restrictions:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
+        """Generate centroid points for suitable PV development areas filtered by minimum size requirements.
+
+        Processes PV free areas by exploding multi-part geometries into individual polygons,
+        filtering for areas larger than 1 hectare (10,000 m²) - the minimum viable size for
+        a PV plant, and creating representative centroid points for each polygon.
+        Uses representative_point() method to ensure centroid point is inside actual polygon boundaries, avoiding holes.
+        Returns both the centroid point locations and the filtered polygon areas with their coordinates.
+
+        Parameters
+        ----------
+        scenario : Optional[str], optional
+            Scenario name for different restriction configurations (e.g., spatial planning
+            scenarios), by default None
+        save : bool, optional
+            Whether to save the centroid points and filtered areas to disk, by default False
+        plotter : bool, optional
+            Whether to display plots of the centroids and filtered areas, by default False
+
+        Returns
+        -------
+        Dict[str, Path]
+            Dictionary with keys "centroids" (point shapefile paths) and "filtered" (polygon
+            shapefile paths with area and coordinate attributes)
+        """
         if scenario:
             validate_inputs(
                 scenario,

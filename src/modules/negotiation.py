@@ -43,6 +43,37 @@ class Negotiation:
         scenario: Optional[str] = None,
         save: bool = False,
     ) -> Path:
+        """Convert restriction shapefile status categories to numerical values.
+
+        Pipeline step that reads a merged restriction shapefile and maps categorical
+        status values (exc, res, free) to numerical codes for subsequent rasterization
+        or numerical analysis. Supports two encoding schemes:
+        "100" scale (100/200/300), or "1" scale (1/2/3).
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier ("wind" or "pv") specifying which energy-specific
+            restriction map to process. Must be a valid energy type from self.main.energy
+        how : Literal["100", "1"]
+            Numerical encoding scheme to apply.
+            "100" maps to {exc: 100, res: 200, free: 300}
+            "1" maps to {exc: 1, res: 2, free: 3}.
+        scenario : Optional[str], optional
+            Scenario identifier for alternative restriction configurations. If provided,
+            uses scenario-specific restriction maps. Must be a valid scenario from
+            config.scenarios. If None, uses default restrictions, by default None
+        save : bool, optional
+            Whether to save the numerically encoded shapefile to disk using the ESRI
+            Shapefile driver. Output path is determined by
+            self.main.paths.shape_restriction_numerical_out(), by default False
+
+        Returns
+        -------
+        Path
+            Absolute file path where the numerically encoded restriction shapefile is
+            (or would be) saved
+        """
         # validate inputs
         validate_inputs(
             energy,
@@ -104,6 +135,40 @@ class Negotiation:
         scenario: Optional[str] = None,
         save: bool = False,
     ) -> Path:
+        """Convert numerically encoded restriction shapefile to raster format.
+
+        Pipeline step that rasterizes the numerical restriction shapefile (created by
+        prepare_shape_restriction_numerical) into a regular grid raster. Uses the area
+        of interest (AOI) extent to define the raster bounds and applies a 100-meter
+        resolution. The "status" attribute containing numerical restriction codes is
+        burned into the raster cells. This raster format enables efficient pixel-wise
+        operations, spatial overlays with survey data, and agreement analysis for
+        renewable energy site suitability assessment.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier ("wind" or "pv") specifying which energy-specific
+            numerical restriction shapefile to rasterize. Must be a valid energy type
+            from self.main.energy
+        how : str
+            Numerical encoding scheme identifier ("100" or "1") matching the encoding
+            used in prepare_shape_restriction_numerical. Determines which numerical
+            shapefile to read as input
+        scenario : Optional[str], optional
+            Scenario identifier for alternative restriction configurations. If provided,
+            rasterizes scenario-specific numerical restrictions. Must be a valid scenario
+            from config.scenarios. If None, uses default restrictions, by default None
+        save : bool, optional
+            Whether to save the rasterized restriction map to disk as a GeoTIFF. Output
+            path is determined by self.main.paths.rasterized_restriction_out(). Creates
+            a 100-meter resolution raster clipped to AOI extent, by default False
+
+        Returns
+        -------
+        Path
+            Absolute file path where the rasterized restriction map is (or would be) saved
+        """
         # validate inputs
         validate_inputs(
             energy,
@@ -196,6 +261,44 @@ class Negotiation:
         res_to_create: Optional[str] = None,
         save: bool = False,
     ) -> Path:
+        """Compute agreement map combining survey preferences with restriction zones.
+
+        Pipeline step that creates an agreement/suitability raster by combining landscape
+        survey data (respondent preferences) with regulatory restriction zones. Supports
+        two modes: (1) whole-AOI agreement by adding survey and restriction rasters
+        pixel-wise, or (2) restriction-specific agreement by clipping the survey raster
+        to a specific restriction zone shape. The combined output identifies areas where
+        public landscape preferences align or conflict with regulatory restrictions for
+        renewable energy development.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier ("wind" or "pv") specifying which energy-specific
+            survey and restriction data to combine. Must be a valid energy type from
+            self.main.energy
+        scenario : Optional[str], optional
+            Scenario identifier for alternative restriction configurations. If provided,
+            uses scenario-specific restrictions in the agreement calculation. Must be a
+            valid scenario from config.scenarios. If None, uses default restrictions,
+            by default None
+        res_to_create : Optional[str], optional
+            Restriction type identifier ("exc", "res", or "free") to generate
+            agreement for a specific restriction zone only. If provided, clips the survey
+            raster by the specified restriction shapefile. If None, generates merged
+            agreement across the entire AOI by adding survey and restriction rasters,
+            by default None
+        save : bool, optional
+            Whether to save the agreement raster to disk as a GeoTIFF. Output path is
+            determined by self.main.paths.agreement_out(). For whole-AOI mode, creates
+            a combined raster with dtype uint16. For restriction-specific mode, creates
+            a clipped raster preserving survey values, by default False
+
+        Returns
+        -------
+        Path
+            Absolute file path where the agreement raster is (or would be) saved
+        """
         validate_inputs(
             energy,
             self.main.energy,
@@ -302,6 +405,36 @@ class Negotiation:
         scenario: Optional[str] = None,
         save: bool = False,
     ) -> Path:
+        """Classify continuous survey preference raster into discrete categories.
+
+        Pipeline step that discretizes the continuous landscape survey preference raster
+        (values 0-100) into three ordinal classes representing low, medium, and high
+        landscape quality preferences. Uses threshold bins at 33.33 and 66.66 to create
+        equal-width intervals. The classified raster simplifies comparison with categorical
+        restriction data and enables contingency analysis of preference-restriction
+        alignment for renewable energy siting.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier ("wind" or "pv") specifying which energy-specific
+            survey preference raster to classify. Must be a valid energy type from
+            self.main.energy
+        scenario : Optional[str], optional
+            Scenario identifier for alternative configurations. Currently not used in
+            this method but included for consistency with other pipeline steps. If
+            provided, must be a valid scenario from config.scenarios, by default None
+        save : bool, optional
+            Whether to save the classified survey raster to disk as a GeoTIFF. Output
+            path is determined by self.main.paths.raster_classified_out(). Creates a
+            uint8 raster with values 1 (low), 2 (medium), 3 (high), and 0 (nodata),
+            by default False
+
+        Returns
+        -------
+        Path
+            Absolute file path where the classified survey raster is (or would be) saved
+        """
         validate_inputs(
             energy,
             self.main.energy,
@@ -368,14 +501,45 @@ class Negotiation:
         scenario: Optional[str] = None,
         save: bool = False,
     ) -> Dict[str, Path]:
-        """
-        Compare classified survey raster and numeric restriction raster.
+        """Compare classified survey and restriction rasters for agreement analysis.
 
-        Behavior:
-        - Compute two outputs:
-            * match raster (0/1/2 logic)
-            * encoded pair raster (r1*10 + r2)
-        - Save rasters and a CSV summary if save=True.
+        Pipeline step that performs pixel-wise comparison between the classified survey
+        preference raster (1=low, 2=medium, 3=high) and the numerical restriction raster
+        (1=exc, 2=res, 3=free). Generates three outputs: (a) match raster indicating where
+        values agree (2) or disagree (1), (b) encoded comparison raster combining both
+        values as restriction*10 + survey for detailed contingency analysis, and (c) CSV
+        summary table with pairwise value counts. Used to quantify alignment between
+        public landscape preferences and regulatory restrictions for renewable energy siting.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type identifier ("wind" or "pv") specifying which energy-specific
+            classified survey and restriction rasters to compare. Must be a valid energy
+            type from self.main.energy
+        scenario : Optional[str], optional
+            Scenario identifier for alternative restriction configurations. If provided,
+            uses scenario-specific restrictions in the comparison. Must be a valid scenario
+            from config.scenarios. If None, uses default restrictions, by default None
+        save : bool, optional
+            Whether to save the comparison outputs to disk. Creates three files: match
+            raster (uint8, values 0/1/2), comparison raster (uint8, encoded pairs), and
+            CSV summary table with pairwise value counts. Paths determined by
+            self.main.paths.comparison_*_out() methods, by default False
+
+        Returns
+        -------
+        Dict[str, Path]
+            Dictionary with three keys mapping output types to file paths:
+            - "match": Path to match raster (1=disagree, 2=agree, 0=nodata)
+            - "comparison": Path to encoded comparison raster (restriction*10 + survey)
+            - "csv": Path to CSV summary table with Restriction_Value, Survey_Value, Count columns
+
+        Raises
+        ------
+        ValueError
+            If the two input rasters have different dimensions (shape mismatch), preventing
+            pixel-wise comparison. Both rasters must have identical rows and columns
         """
         validate_inputs(
             energy,

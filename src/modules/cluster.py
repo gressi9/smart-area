@@ -58,6 +58,34 @@ class Cluster:
         self,
         slice_name: str = "landscapes",
     ) -> np.ndarray:
+        """Impute missing values in survey data using k-Nearest Neighbors.
+
+        Extracts numeric columns from the specified survey data slice and fills missing
+        values (NaN) using KNNImputer with 2 nearest neighbors and distance weighting.
+        The imputation considers spatial relationships in the feature space to estimate
+        missing responses based on similar respondents. This preprocessing step is
+        essential before clustering to ensure all data points have complete feature vectors.
+
+        Parameters
+        ----------
+        slice_name : str, optional
+            Name of the predefined survey slice to process. Must be a valid key in
+            mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+
+        Returns
+        -------
+        np.ndarray
+            2D numpy array with shape (n_samples, n_features) containing the numeric
+            survey data with all missing values imputed. Each row represents a respondent,
+            each column represents a survey question.
+
+        Notes
+        -----
+        Uses sklearn's KNNImputer with n_neighbors=2 and weights="distance", giving
+        closer neighbors higher influence on the imputed value. Distance weighting
+        prevents bias from outliers.
+        """
         df_sliced = self.main.data.slice_data(slice_name)
 
         # only use numeric columns in input df
@@ -72,6 +100,35 @@ class Cluster:
         self,
         slice_name: str = "landscapes",
     ) -> np.ndarray:
+        """Perform Principal Component Analysis for dimensionality reduction to 2D.
+
+        Reduces the high-dimensional survey data to 2 principal components using PCA,
+        capturing the most significant variance patterns in the data. The transformed
+        2D representation enables visualization of respondent relationships and cluster
+        structure. Prints the cumulative explained variance ratio to indicate how much
+        information is preserved in the 2-component representation. Uses a fixed random
+        state for reproducible results.
+
+        Parameters
+        ----------
+        slice_name : str, optional
+            Name of the predefined survey slice to analyze. Must be a valid key in
+            mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+
+        Returns
+        -------
+        np.ndarray
+            2D numpy array with shape (n_samples, 2) containing the transformed survey
+            data in principal component space. Each row represents a respondent's position
+            in the 2D PC space, where PC1 and PC2 capture the maximum variance.
+
+        Notes
+        -----
+        Uses sklearn's PCA with n_components=2 and random_state=2 for reproducibility.
+        The explained variance ratio indicates the proportion of total variance captured
+        by the first two principal components.
+        """
         X = self.fill_missing_values(slice_name)
         pca = PCA(n_components=2, random_state=2)
         X_pca = pca.fit_transform(X)
@@ -87,6 +144,37 @@ class Cluster:
         slice_name: str = "landscapes",
         linkage: str = "ward",
     ) -> None:
+        """Visualize hierarchical clustering structure using a dendrogram plot.
+
+        Creates and displays a dendrogram showing the hierarchical relationship between
+        survey respondents based on Euclidean distance and the specified linkage method.
+        The dendrogram's y-axis represents distances at which clusters merge, helping
+        determine the optimal number of clusters by identifying large vertical gaps.
+        Useful for visual assessment before setting the distance threshold for
+        AgglomerativeClustering.
+
+        Parameters
+        ----------
+        slice_name : str, optional
+            Name of the predefined survey slice to cluster. Must be a valid key in
+            mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+        linkage : str, optional
+            Hierarchical clustering linkage method. Must be one of: "single", "complete",
+            "average", "centroid", "median", "ward", "weighted". Ward minimizes within-cluster
+            variance and is suitable for balanced clusters. By default "ward".
+
+        Raises
+        ------
+        ValueError
+            If linkage is not a valid linkage method from valid_linkage_methods.
+
+        Notes
+        -----
+        The plot displays Euclidean distances on the y-axis. Large vertical distances
+        between merges suggest natural cluster boundaries. The x-axis shows individual
+        respondents but tick labels are hidden for clarity.
+        """
         validate_inputs(
             linkage,
             self.valid_linkage_methods,
@@ -115,6 +203,51 @@ class Cluster:
         threshold: int = 600,
         printer: bool = False,
     ) -> List[int]:
+        """Perform hierarchical agglomerative clustering on survey data.
+
+        Applies AgglomerativeClustering using Euclidean distance and a distance threshold
+        to automatically determine the optimal number of clusters. Each respondent is
+        assigned a cluster label (0, 1, 2, ...) based on their similarity in the survey
+        response space. The threshold should be chosen based on dendrogram analysis,
+        where large vertical gaps indicate natural cluster boundaries. Includes region-
+        specific label swapping for Lausitz-Spreewald to ensure consistent cluster ordering.
+
+        Parameters
+        ----------
+        slice_name : str, optional
+            Name of the predefined survey slice to cluster. Must be a valid key in
+            mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+        linkage : str, optional
+            Hierarchical clustering linkage method. Must be one of: "single", "complete",
+            "average", "centroid", "median", "ward", "weighted". Ward minimizes within-cluster
+            variance. By default "ward".
+        threshold : int, optional
+            Distance threshold for cluster formation. Clusters merge below this distance.
+            Higher values produce fewer, larger clusters. Should be determined from
+            dendrogram inspection. By default 600.
+        printer : bool, optional
+            If True, prints cluster label frequency distribution to the console.
+            By default False.
+
+        Returns
+        -------
+        List[int]
+            List of cluster labels with length equal to number of respondents. Each
+            element is an integer cluster ID (0, 1, 2, ...) indicating which cluster
+            the corresponding respondent belongs to.
+
+        Raises
+        ------
+        ValueError
+            If linkage is not a valid linkage method from valid_linkage_methods.
+
+        Notes
+        -----
+        For the "lauspree" region with 2 or fewer clusters, cluster labels are swapped
+        (0↔1) to maintain consistent ordering across regions. This is a region-specific
+        adjustment to ensure comparable cluster interpretations.
+        """
         validate_inputs(
             linkage,
             self.valid_linkage_methods,
@@ -150,6 +283,46 @@ class Cluster:
         linkage: str = "ward",
         printer: bool = False,
     ) -> pd.DataFrame:
+        """Add cluster labels as a hierarchical index level to the survey DataFrame.
+
+        Performs hierarchical clustering on the specified survey slice and appends the
+        resulting cluster labels as a second level in the DataFrame's MultiIndex. The
+        resulting DataFrame has a two-level index (ID, cluster), enabling grouped
+        analysis of survey responses by cluster membership. This structure facilitates
+        cluster-specific statistics and comparisons.
+
+        Parameters
+        ----------
+        slice_name : str, optional
+            Name of the predefined survey slice to cluster. Must be a valid key in
+            mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+        linkage : str, optional
+            Hierarchical clustering linkage method. Must be one of: "single", "complete",
+            "average", "centroid", "median", "ward", "weighted". Ward minimizes within-cluster
+            variance. By default "ward".
+        printer : bool, optional
+            If True, prints the number of clusters, cluster label distribution, and the
+            resulting DataFrame with cluster assignments to the console. By default False.
+
+        Returns
+        -------
+        pd.DataFrame
+            Survey DataFrame with a MultiIndex (ID, cluster) where the cluster level
+            indicates each respondent's cluster membership (0, 1, 2, ...). Contains all
+            original survey question columns with the same data, now grouped by cluster.
+
+        Raises
+        ------
+        ValueError
+            If linkage is not a valid linkage method from valid_linkage_methods.
+
+        Notes
+        -----
+        The MultiIndex structure enables operations like df.xs(cluster_id, level=1) to
+        extract all respondents in a specific cluster, or df.groupby(level=1) to compute
+        cluster-wise statistics.
+        """
         validate_inputs(
             linkage,
             self.valid_linkage_methods,
@@ -173,6 +346,34 @@ class Cluster:
         return df_sliced_cluster
 
     def reshape_cluster_to_long(self):
+        """Transform clustered survey data from wide to long format by energy type.
+
+        Converts the wide-format clustered DataFrame (where each landscape-energy question
+        is a column) to long format with separate rows for each landscape-energy-cluster
+        combination. Wind and PV questions are separated into distinct rows with an "energy"
+        column indicator. Landscape codes are mapped to human-readable names. This tidy
+        format is ideal for grouped plotting, faceted analysis, and energy-type comparisons
+        within and across clusters.
+
+        Returns
+        -------
+        pd.DataFrame
+            Long-format DataFrame with columns ["ID", "cluster", "landscapes", "values",
+            "energy"]. Each row represents one respondent's response to one landscape
+            question for one energy type. The "energy" column contains "wind" or "pv",
+            "landscapes" contains mapped landscape names from Landscapes.CODES, and
+            "values" contains the survey response scores. Sorted by landscapes and energy.
+
+        Notes
+        -----
+        The transformation process:
+        1. Separates wind (W*) and PV (PV*) columns
+        2. Melts each energy type separately with ID and cluster as id_vars
+        3. Adds energy type indicators ("wind" or "pv")
+        4. Concatenates both long-format dataframes
+        5. Maps question codes to readable landscape names
+        6. Sorts by landscape and energy for consistent ordering
+        """
         df = self.assign_clustering_to_df()
 
         # Reset index to make Cluster a column
@@ -219,6 +420,45 @@ class Cluster:
         linkage: str = "ward",
         printer: bool = False,
     ) -> Dict[str, List[Any]]:
+        """Create a dictionary mapping cluster labels to lists of respondent IDs.
+
+        Performs hierarchical clustering and returns a dictionary where each key is a
+        cluster label (as string) and each value is the list of respondent IDs belonging
+        to that cluster. Useful for identifying which specific respondents belong to
+        each cluster, enabling targeted analysis, follow-up surveys, or cohort-specific
+        reporting.
+
+        Parameters
+        ----------
+        slice_name : str, optional
+            Name of the predefined survey slice to cluster. Must be a valid key in
+            mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+        linkage : str, optional
+            Hierarchical clustering linkage method. Must be one of: "single", "complete",
+            "average", "centroid", "median", "ward", "weighted". Ward minimizes within-cluster
+            variance. By default "ward".
+        printer : bool, optional
+            If True, prints the cluster ID dictionary to the console with region information.
+            By default False.
+
+        Returns
+        -------
+        Dict[str, List[Any]]
+            Dictionary mapping cluster labels (as strings like "0", "1", "2") to lists
+            of respondent IDs (as strings). Each key represents one cluster, and its
+            value is the list of all respondent IDs in that cluster.
+
+        Raises
+        ------
+        ValueError
+            If linkage is not a valid linkage method from valid_linkage_methods.
+
+        Notes
+        -----
+        Cluster labels are converted to strings for dictionary keys to ensure consistent
+        key types. Respondent IDs are also converted to strings for uniformity.
+        """
         validate_inputs(
             linkage,
             self.valid_linkage_methods,
@@ -242,6 +482,53 @@ class Cluster:
         linkage: str = "ward",
         printer: bool = False,
     ) -> dict[str, dict[int, float]]:
+        """Calculate mean survey response values for each cluster.
+
+        Computes cluster-level statistics including per-question means, grand means
+        (average across all questions), and energy-specific means (wind and PV separately).
+        Results are stored as instance attributes (self.qmeans, self.gmeans, self.wmeans,
+        self.pvmeans) for use in plotting and analysis. These statistics characterize each
+        cluster's response profile and enable comparisons across clusters and energy types.
+
+        Parameters
+        ----------
+        slice_name : str, optional
+            Name of the predefined survey slice to cluster and analyze. Must be a valid
+            key in mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+        linkage : str, optional
+            Hierarchical clustering linkage method. Must be one of: "single", "complete",
+            "average", "centroid", "median", "ward", "weighted". Ward minimizes within-cluster
+            variance. By default "ward".
+        printer : bool, optional
+            If True, prints detailed statistics for each cluster including descriptive
+            statistics, per-question means, grand mean, wind mean, and PV mean to the
+            console. By default False.
+
+        Returns
+        -------
+        dict[str, dict[int, float]]
+            Dictionary with three keys: "gmeans", "wmeans", "pvmeans". Each value is a
+            dict mapping cluster IDs (int) to mean values (float). "gmeans" contains the
+            overall mean across all questions per cluster, "wmeans" contains wind-specific
+            means, and "pvmeans" contains PV-specific means.
+
+        Raises
+        ------
+        ValueError
+            If linkage is not a valid linkage method from valid_linkage_methods.
+
+        Notes
+        -----
+        Instance attributes set by this method:
+        - self.qmeans: Dict mapping cluster_id to Series of per-question means
+        - self.gmeans: Dict mapping cluster_id to grand mean (float)
+        - self.wmeans: Dict mapping cluster_id to wind questions mean (float)
+        - self.pvmeans: Dict mapping cluster_id to PV questions mean (float)
+
+        Wind questions are identified by column names starting with "W", PV questions
+        by names starting with "PV".
+        """
         validate_inputs(
             linkage,
             self.valid_linkage_methods,
@@ -303,6 +590,40 @@ class Cluster:
         linkage: str = "ward",
         printer: bool = False,
     ) -> None:
+        """Analyze the distribution of categorical values within each cluster.
+
+        Computes value counts for a specified categorical column
+        within each cluster and calculates each cluster's share of the total count for each category value.
+
+        Parameters
+        ----------
+        column : str
+            Name of the categorical column to analyze. Must be a valid column name from
+            the survey data. Column must exist in valid_columns.
+        slice_name : str, optional
+            Name of the predefined survey slice to cluster. Must be a valid key in
+            mappings.SurveySlices.SLICES (e.g., "landscapes", "expansion", "siting").
+            By default "landscapes".
+        linkage : str, optional
+            Hierarchical clustering linkage method. Must be one of: "single", "complete",
+            "average", "centroid", "median", "ward", "weighted". Ward minimizes within-cluster
+            variance. By default "ward".
+        printer : bool, optional
+            If True, prints detailed output for each cluster including value counts and
+            proportional shares to the console. By default False.
+
+        Raises
+        ------
+        ValueError
+            If column is not a valid column name from valid_columns.
+        ValueError
+            If linkage is not a valid linkage method from valid_linkage_methods.
+
+        Notes
+        -----
+        The share values indicate what proportion of each category's total respondents
+        belong to each cluster.
+        """
         validate_inputs(
             column,
             self.main.data.valid_columns,
@@ -342,6 +663,35 @@ class Cluster:
         language: str = "en",
         save: bool = False,
     ) -> None:
+        """Create a comparative visualization of cluster preference profiles across two regions.
+
+        Generates a 2×2 subplot figure comparing cluster-level landscape preferences between
+        the current region and another region. Each subplot displays a bar chart of per-question
+        mean responses for one cluster, with horizontal reference lines indicating grand mean,
+        wind-specific mean, and PV-specific mean. Bars are color-coded by energy type (wind/PV).
+        This visualization enables cross-regional comparison of preference patterns and cluster
+        characteristics, helping identify similarities or differences in how respondents group
+        across different study areas.
+
+        Parameters
+        ----------
+        other_region : Main
+            Another Main instance representing a different study region to compare against.
+            Must have a `clusters` attribute (Cluster instance) and a `region` attribute
+            (region name string). The method assumes both regions have exactly 2 clusters each.
+        language : str, optional
+            Language code for plot labels and legend text. Must be a valid key in the
+            translations dictionary (e.g., "en" for English, "de" for German). By default "en".
+        save : bool, optional
+            If True, saves the figure to disk at the path specified by
+            self.main.paths.plot_cluster_out(language). If False, only displays the plot
+            without saving. By default False.
+
+        Raises
+        ------
+        ValueError
+            If language is not a valid language code in translations.
+        """
         validate_inputs(
             language,
             list(translations.keys()),

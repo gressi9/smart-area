@@ -38,6 +38,31 @@ class Raster:
         save: bool = False,
         printer: bool = False,
     ) -> pd.DataFrame:
+        """Calculate mean suitability scores grouped by landscape service and energy type.
+
+        Processes survey data by melting it, remapping landscape columns to GIS short names,
+        and computing grouped means. Results can be aggregated at the landscape level or
+        per individual respondent (ID), depending on the grouping parameter.
+
+        Parameters
+        ----------
+        group : str
+            Grouping level - either "landscapes" (aggregate across all respondents) or "id"
+            (compute means per individual respondent)
+        slice_name : str, optional
+            Data slice to process, typically "landscapes" for landscape service ratings,
+            by default "landscapes"
+        save : bool, optional
+            Whether to save the results to an Excel file, by default False
+        printer : bool, optional
+            Whether to print the results to console, by default False
+
+        Returns
+        -------
+        pd.DataFrame
+            DataFrame with mean suitability scores grouped by landscape service and energy type,
+            optionally including ID level if group="id"
+        """
         validate_inputs(
             group,
             ["landscapes", "id"],
@@ -86,9 +111,11 @@ class Raster:
         slice_name: str = "landscapes",
         **kwargs,
     ):
-        """
-        Lightweight: return expected dict of raster file paths without reading files.
-        Uses same naming convention as rasterize.
+        """Return output file paths for raster files without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for raster
+        files. Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
         """
         validate_inputs(
             group,
@@ -165,6 +192,40 @@ class Raster:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
+        """Create raster files from landscape shapefiles with mean suitability values.
+
+        Converts vector landscape shapefiles to raster format by assigning mean suitability
+        scores (computed from survey data) to each landscape polygon. Can create rasters at
+        the landscape aggregate level or per individual respondent (ID). Each landscape service
+        is rasterized separately with its corresponding mean value for the specified energy type.
+
+        Parameters
+        ----------
+        group : str
+            Grouping level - either "landscapes" (aggregate across all respondents) or "id"
+            (create separate rasters for each individual respondent)
+        energy : str
+            Energy type, either "wind" or "pv"
+        ls_to_create : Optional[Union[str, List[str]]], optional
+            Specific landscape service(s) to rasterize - can be a single landscape name or list
+            of names. If None, processes all valid landscape services, by default None
+        id_to_create : Optional[Union[str, List[str]]], optional
+            Specific respondent ID(s) to process when group="id" - can be a single ID or list
+            of IDs. If None, processes all respondent IDs, by default None
+        slice_name : str, optional
+            Data slice to process, typically "landscapes" for landscape service ratings,
+            by default "landscapes"
+        save : bool, optional
+            Whether to save the raster files to disk, by default False
+        plotter : bool, optional
+            Whether to display plots of the created rasters, by default False
+
+        Returns
+        -------
+        Dict[str, Path]
+            Dictionary mapping raster identifiers (landscape_energy or ID_id_landscape_energy)
+            to their output file paths
+        """
         import gc
 
         # preload AOI once when saving to avoid repeated reads
@@ -311,9 +372,11 @@ class Raster:
         id_to_create=None,
         **kwargs,
     ) -> Dict[str, Path]:
-        """
-        Lightweight: return expected dict of raster mean file paths without reading files.
-        Uses same naming convention as raster_mean.
+        """Return output file paths for raster files without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for raster
+        files. Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
         """
         validate_inputs(
             group,
@@ -366,6 +429,36 @@ class Raster:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, np.ndarray]:
+        """Compute mean suitability rasters by averaging across all landscape services.
+
+        Aggregates individual landscape service rasters into composite mean suitability maps
+        for the specified energy type. When group="landscapes", creates a single mean raster
+        averaging all landscape services across all respondents. When group="id", creates
+        separate mean rasters for each individual respondent by averaging their landscape
+        service ratings.
+
+        Parameters
+        ----------
+        group : str
+            Grouping level - either "landscapes" (single aggregate mean across all respondents)
+            or "id" (separate means per individual respondent)
+        energy : str
+            Energy type, either "wind" or "pv"
+        id_to_create : Optional[Union[str, List[str]]], optional
+            Specific respondent ID(s) to process when group="id" - can be a single ID or list
+            of IDs. If None, processes all respondent IDs. Ignored when group="landscapes",
+            by default None
+        save : bool, optional
+            Whether to save the mean raster files to disk, by default False
+        plotter : bool, optional
+            Whether to display plots of the computed mean rasters, by default False
+
+        Returns
+        -------
+        Dict[str, np.ndarray]
+            Dictionary mapping identifiers (energy type or ID_id_energy) to output file paths
+            for the computed mean rasters
+        """
         validate_inputs(
             group,
             ["landscapes", "id"],
@@ -466,9 +559,11 @@ class Raster:
         slice_name: str = "landscapes",
         **kwargs,
     ) -> Dict[str, Path]:
-        """
-        Lightweight: return expected output dict for raster_mean_subset_by_id without reading files.
-        Mirrors the same keys and path-format used by raster_mean_subset_by_id.
+        """Return output file paths for raster files without performing I/O operations.
+
+        Lightweight helper method that determines the expected output file paths for raster
+        files. Used by the pipeline system to resolve dependencies and validate outputs
+        without reading or creating actual files.
         """
         validate_inputs(
             energy,
@@ -543,43 +638,50 @@ class Raster:
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
-        """
-        Compute and optionally save the mean suitability raster for each subset (cluster or user-defined column group)
-        by averaging per-ID raster files.
+        """Compute mean suitability rasters for respondent subsets grouped by clustering or attributes.
+
+        Creates aggregate mean rasters for groups of respondents by averaging their individual
+        per-ID rasters. Subsets can be defined either through hierarchical clustering analysis
+        (data="cluster") or by grouping respondents based on attribute columns like field of work
+        or demographic category (data="columns"). This enables comparison of spatial suitability
+        patterns across different respondent groups.
 
         Parameters
         ----------
         energy : str
-            Energy identifier used in raster filenames and titles (e.g., "wind", "pv").
+            Energy type, either "wind" or "pv"
         data : str
-            Either "cluster" or "columns". Determines how subsets and ID lists are obtained.
+            Subset definition method - either "cluster" (use clustering results to group IDs)
+            or "columns" (group IDs by values in an attribute column)
         column : Optional[str], optional
-            When data == "columns", the column name or identifier used to obtain subset groups via
-            self.main.data.subset_id(column). Ignored when data == "cluster". Default is None.
+            Column name for grouping when data="columns" - either "field" (field of work) or
+            "category" (demographic category). Required when data="columns", ignored when
+            data="cluster", by default None
         linkage : Optional[str], optional
-            Linkage method forwarded to cluster lookup when data == "cluster". Default is "ward".
+            Hierarchical clustering linkage method when data="cluster" (e.g., "ward", "complete",
+            "average"). Ignored when data="columns", by default "ward"
         subset_to_create : Optional[List[str]], optional
-            If provided, restrict processing to this subset list, else process all subsets. Validated against discovered subset keys.
-            Default is None.
+            Specific subset(s) to process - can be a single subset identifier or list. If None,
+            processes all discovered subsets, by default None
         slice_name : str, optional
-            Slice identifier forwarded to cluster lookup when data == "cluster". Default is "landscapes".
+            Data slice identifier for clustering lookup when data="cluster", typically "landscapes",
+            by default "landscapes"
         save : bool, optional
-            If True, write the computed mean raster to disk. Default is False.
+            Whether to save the computed subset mean rasters to disk, by default False
         plotter : bool, optional
-            If True, call quick_plot to display each computed or loaded mean raster. Default is False.
+            Whether to display plots of the subset mean rasters, by default False
 
         Returns
         -------
-        None
+        Dict[str, Path]
+            Dictionary mapping subset identifiers (data_subset_energy) to their output raster paths
 
-        Examples
-        --------
-        Call for cluster means:
-            self.raster_mean_subset_by_id(energy="pv", data="cluster", linkage="ward", plotter=True)
-
-        Call for column-group means and save outputs:
-            self.raster_mean_subset_by_id(energy="wind", data="columns", column="field", save=True)
+        Raises
+        ------
+        ValueError
+            If data="columns" but column parameter is None (column is required for column-based grouping)
         """
+
         validate_inputs(
             energy,
             self.main.energy,
