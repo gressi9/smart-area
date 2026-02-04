@@ -4,7 +4,6 @@ import argparse
 import ast
 
 from config import ingo_config, lauspree_config
-from config.validator import validate_region_config
 from src.main import Main
 
 
@@ -49,16 +48,11 @@ def main():
 
     cfg = REGIONS[args.region]
 
-    # ✅ Validate config before doing anything expensive
-    validate_region_config(cfg)
-
     app = Main(
-        filepaths=cfg.filepaths,
         region=cfg.name,
         short=cfg.short,
         crs=cfg.crs,
         crs_name=cfg.crs_name,
-        outpaths=cfg.outpaths,
     )
 
     # parse params into dict

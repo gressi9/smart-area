@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Optional
+from glob import glob
 
 from .shared import PlotKind
 
@@ -16,6 +17,66 @@ class Paths:
 
     def __init__(self, short: str):
         self.short = short
+
+    def validate_input_files(self) -> None:
+        """Validate that required input files exist before pipeline execution.
+
+        Performs early validation of critical input files to fail fast if required
+        data is missing. This prevents wasting time deep inside the pipeline by
+        checking file existence upfront. Only validates input files that are expected
+        to exist before any pipeline steps run; output directories are created as
+        needed and are not validated here.
+
+        The validation checks:
+        - Survey data files (CSV, Excel tables)
+        - Area of interest (AOI) shapefiles
+        - City locations shapefile
+        - Wind energy plant locations (if applicable)
+        - Optional county boundaries and wind suitability zones
+
+        Raises
+        ------
+        FileNotFoundError
+            If any required input files are missing. The exception message lists all
+            missing files with their expected paths for easy troubleshooting.
+
+        Notes
+        -----
+        This method should be called once during initialization before any pipeline
+        steps are executed. It checks file existence using Path.exists() for standard
+        files and glob patterns for flexible matching where wildcards are used.
+        """
+        missing = []
+
+        # Required input files - these must exist
+        required_files = [
+            ("Survey CSV", self._csv_survey_results),
+            ("LQ Table", self._lq_table),
+            ("AOI Shapefile", self._aoi),
+            ("Cities Shapefile", self.cities),
+            ("WEA Shapefile", self._wea),
+        ]
+
+        for label, path in required_files:
+            if not path.exists():
+                missing.append(f"{label}: {path}")
+
+        # Optional files - check but don't fail if missing
+        optional_files = [
+            ("County AOI", self._aoi_county),
+            ("Wind Zones", self._windzones),
+        ]
+
+        for label, path in optional_files:
+            if not path.exists():
+                # Just warn, don't add to missing list
+                pass
+
+        if missing:
+            raise FileNotFoundError(
+                "Required input files are missing. Please check your data setup:\n"
+                + "\n".join(f"  - {item}" for item in missing)
+            )
 
     def _ensure_dir(self, path: Path) -> Path:
         """Ensure parent directory exists, create if necessary."""

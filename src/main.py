@@ -42,6 +42,9 @@ class Main:
         self.crs_name = crs_name  # Name of the Coordinate Reference System
         self.paths = Paths(self.short)
 
+        # Validate input files early to fail fast
+        self.paths.validate_input_files()
+
         # custom class functions
         self.neg = Negotiation(self)
         self.stats = Statistics(self)
