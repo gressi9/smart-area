@@ -92,11 +92,12 @@ class Plotting:
             "raster_path": None,
             "shape_path": None,
             "cmap": None,
+            "colorbar_orientation": "horizontal",
             "norm": None,
             "ticks": None,
             "tick_labels": None,
             "minor_ticks": None,
-            "label_cmap": "",
+            "label_colorbar": "",
             "label_set": "",
             "title_key": f"title_{mode}",
             "translation_vars": {},
@@ -141,7 +142,7 @@ class Plotting:
             spec["norm"] = Normalize(vmin=0, vmax=100)
             spec["ticks"] = [0, 20, 40, 60, 80, 100]
             spec["tick_labels"] = [str(x) for x in spec["ticks"]]
-            spec["label_cmap"] = translations[language]["map_general"]["colorbar"]
+            spec["label_colorbar"] = translations[language]["map_general"]["colorbar"]
             spec["label_set"] = f"map_{kind}"
 
             if kind == "landscape":
@@ -266,7 +267,7 @@ class Plotting:
             ]
             spec["minor_ticks"] = conf.get("minor_ticks", None)
             spec["label_set"] = f"map_agreement_{agreement}"
-            spec["label_cmap"] = translations[language]["map_general"][
+            spec["label_colorbar"] = translations[language]["map_general"][
                 f"colorbar_{kind}"
             ]
             spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
@@ -283,7 +284,7 @@ class Plotting:
             spec["ticks"] = [1.25, 1.75]
             spec["tick_labels"] = translations[language][f"map_{kind}"]["tick_labels"]
             spec["label_set"] = f"map_{kind}"
-            spec["label_cmap"] = ""
+            spec["label_colorbar"] = ""
             spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
 
         elif kind == "comparison":
@@ -329,26 +330,46 @@ class Plotting:
     def _define_custom_colormap(
         self,
         energy: str,
+        comparison: str,
+        scenario: Optional[str] = None,
     ):
-        # Define the fixed color mapping
-        with rio.open(self.main.paths.comparison_out(energy, None)) as src:
-            encoded_raster = src.read(1)
+        # method_name = f"comparison_out_{comparison}"
+        # method = getattr(self.main.paths, method_name)
+        # # Define the fixed color mapping
+        # with rio.open(method(energy, scenario)) as src:
+        #     encoded_raster = src.read(1)
 
-        unique_values = np.unique(encoded_raster)
-        unique_values = unique_values[
-            unique_values != src.nodata
-        ]  # remove nodata from list
+        # unique_values = np.unique(encoded_raster)
+        # unique_values = unique_values[
+        #     unique_values != src.nodata
+        # ]  # remove nodata from list
 
         # Ensure values are sorted and mapped correctly
-        sorted_values = sorted(unique_values)
+        # sorted_values = sorted(unique_values)
+        sorted_values = [11, 12, 13, 21, 22, 23, 31, 32, 33]
         color_list = [category_colors[val] for val in sorted_values]
         custom_cmap = ListedColormap(color_list)
         # Add one more boundary than the number of unique values
         boundaries = np.append(sorted_values, sorted_values[-1] + 1)
         norm = BoundaryNorm(boundaries, custom_cmap.N, clip=True)
-        ticks = sorted_values
+        # Format double-digit values as "X/Y" strings (e.g., 33 → "3/3")
+        # tick_labels = ["|".join(str(val)) for val in sorted_values]
 
-        return custom_cmap, norm, ticks
+        dict_labels = {
+            11: "EXC - EXC",
+            12: "EXC - RES",
+            13: "EXC - FREE",
+            21: "RES - EXC",
+            22: "RES - RES",
+            23: "RES - FREE",
+            31: "FREE - EXC",
+            32: "FREE - RES",
+            33: "FREE - FREE",
+        }
+
+        tick_labels = [dict_labels[val] for val in sorted_values]
+
+        return custom_cmap, norm, sorted_values, tick_labels
 
     def _plot_raster(
         self,
@@ -375,6 +396,7 @@ class Plotting:
         label: str | Sequence[str],
         cmap,
         norm,
+        orientation: Literal["vertical", "horizontal"] = "horizontal",
         minor_ticks: Optional[Sequence[float | int]] = None,
     ) -> None:
         cmap = cmap
@@ -383,23 +405,67 @@ class Plotting:
         tick_labels = tick_labels
         label = label
 
-        borderpad = -3
-        pad = 10
+        if orientation == "horizontal":
+            width = "100%"
+            height = "2.5%"
+            loc = "lower center"
+            borderpad = -3
+            tick_length_major = 7
+            tick_width_major = 1
+            tick_length_minor = 4
+            tick_width_minor = 1
+
+        if orientation == "vertical":
+            width = "6.5%"
+            height = "60%"
+            loc = "upper left"  # Anchor the upper corner of colorbar to bbox_to_anchor position
+            bbox_to_anchor = (
+                1.10,
+                -0.025,
+                1,
+                1,
+            )  # (x, y, width, height) - x controls horizontal offset, y controls vertical position
+            borderpad = (
+                0  # Not used when bbox_to_anchor is specified, but must be numeric
+            )
+            tick_length_major = 0
+            tick_width_major = 0
+            tick_length_minor = 0
+            tick_width_minor = 0
+
+        pad = 10  # padding od colorbar title
 
         cbax = inset_axes(
             self.ax,
-            width="100%",
-            height="2.5%",
-            loc="lower center",
+            width=width,
+            height=height,
+            loc=loc,
+            bbox_to_anchor=bbox_to_anchor if orientation == "vertical" else None,
+            bbox_transform=self.ax.transAxes if orientation == "vertical" else None,
             borderpad=borderpad,
         )
+
+        # Check if this is categorical data (using BoundaryNorm)
+        is_categorical = isinstance(norm, BoundaryNorm)
+
+        # Only set label parameter for horizontal orientation
+        colorbar_label = label if orientation == "horizontal" else ""
 
         self.cbar = self.fig.colorbar(
             mpl.cm.ScalarMappable(norm=norm, cmap=cmap),  # type: ignore
             cax=cbax,
-            orientation="horizontal",
-            label=label,
+            orientation=orientation,
+            label=colorbar_label,
         )
+        if orientation == "vertical":
+
+            edge_color = "white"
+            edge_linewidth = 7.5
+
+            # Customize edge appearance for categorical colorbars
+            if is_categorical and self.cbar.solids is not None:
+                self.cbar.solids.set_edgecolor(edge_color)
+                self.cbar.solids.set_linewidth(edge_linewidth)
 
         # Manually set the tick positions
         self.cbar.set_ticks(ticks)
@@ -412,24 +478,35 @@ class Plotting:
         cbax.tick_params(
             which="major",
             labelsize=fontsizes_map["colorbar_ticks"],
-            length=7,
-            width=1,
+            length=tick_length_major,
+            width=tick_width_major,
         )
         cbax.tick_params(
             which="minor",
             labelsize=fontsizes_map["colorbar_ticks"],
-            length=4,
-            width=1,
+            length=tick_length_minor,
+            width=tick_width_minor,
         )
 
-        self.cbar.set_label(
-            label, fontsize=fontsizes_map["colorbar_label"], labelpad=pad  # type: ignore
-        )
+        # Set label position based on orientation
+        if orientation == "horizontal":
+            self.cbar.set_label(
+                label, fontsize=fontsizes_map["colorbar_label"], labelpad=pad  # type: ignore
+            )
+        elif orientation == "vertical":
+            # Place label on top for vertical colorbar (left-aligned)
+            cbax.set_title(
+                label, fontsize=fontsizes_map["colorbar_label"], pad=pad, loc="left"  # type: ignore
+            )
 
         # Set the linewidth and color of the colorbar frame
-        for spine in cbax.spines.values():
-            spine.set_linewidth(1)  # Set the desired linewidth here
-            spine.set_edgecolor("black")  # Set the desired edge color here
+        if orientation == "horizontal":
+            for spine in cbax.spines.values():
+                spine.set_linewidth(1)  # Set the desired linewidth here
+                spine.set_edgecolor("black")  # Set the desired edge color here
+        elif orientation == "vertical":
+            for spine in cbax.spines.values():
+                spine.set_visible(False)  # Remove outline for vertical colorbar
 
     def _read_shape(
         self,
