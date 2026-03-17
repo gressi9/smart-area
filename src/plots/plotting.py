@@ -917,7 +917,7 @@ class Plotting:
     def _save_fig(
         self,
         kind: PlotKind,
-        mode: Literal["single", "double"],
+        mode: Literal["single", "double", "triple"] = "single",
         save: bool = False,
         **kwargs,
     ) -> None:
@@ -926,7 +926,7 @@ class Plotting:
                 kind=kind,
                 energy=kwargs.get("energy"),
                 language=kwargs.get("language", "en"),
-                double=(mode == "double"),
+                mode=kwargs.get("mode", "single"),
                 # Pass all optional parameters
                 landscape=kwargs.get("landscape"),
                 category=kwargs.get("category"),
@@ -936,6 +936,7 @@ class Plotting:
                 restriction=kwargs.get("restriction"),
                 level=kwargs.get("level"),
                 agreement=kwargs.get("agreement"),
+                comparison=kwargs.get("comparison"),
                 scenario=kwargs.get("scenario"),
             )
             plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
@@ -944,7 +945,7 @@ class Plotting:
         self,
         *,
         kind: PlotKind,
-        mode: Literal["single", "double"] = "single",
+        mode: Literal["single", "double", "triple"] = "single",
         energy: Optional[str] = None,
         language: str = "en",
         # optional parameters for different kinds of plots
@@ -956,6 +957,7 @@ class Plotting:
         restriction: Optional[str] = None,
         level: Optional[str] = None,
         agreement: Optional[str] = None,
+        comparison: Optional[str] = None,
         # design options
         plot_county: bool = False,
         plot_texc: bool = True,
@@ -963,7 +965,7 @@ class Plotting:
         plot_wea_zones: bool = False,
         simple_ticks: bool = False,
         region_title: bool = True,
-        comparison_legend: bool = True,
+        full_frame: bool = False,
         # scenario selection (optional)
         scenario: Optional[str] = None,
         # save option
@@ -992,13 +994,15 @@ class Plotting:
             (individual respondent), "cluster" (respondent cluster), "mean" (overall mean),
             "restriction" (planning restrictions), "agreement" (stakeholder agreement),
             "match" (planning vs stakeholder match), "comparison" (category comparison).
-        mode : Literal["single", "double"]
+        mode : Literal["single", "double", "triple"]
             Layout mode. "single" creates one subplot for a specified energy type. "double"
             creates two side-by-side subplots for wind and PV comparison with synchronized
-            styling and shared legends.
+            styling and shared legends. "triple" creates three side-by-side subplots showing
+            comparison_full, comparison_match, and comparison_nomatch (only for kind="comparison"),
+            with colorbar and map elements displayed only on the rightmost subplot.
         energy : Optional[str], optional
-            Energy type identifier ("wind" or "pv"). Required when mode="single" to specify
-            which energy type to visualize. Must be None when mode="double" (automatically
+            Energy type identifier ("wind" or "pv"). Required when mode="single" or mode="triple"
+            to specify which energy type to visualize. Must be None when mode="double" (automatically
             uses both energy types from self.main.energy). Default is None.
         language : str, optional
             Language code for labels, titles, and legends. Supported: "en" (English) or
@@ -1080,13 +1084,16 @@ class Plotting:
         Raises
         ------
         ValueError
-            If mode is not "single" or "double".
+            If mode is not "single", "double", or "triple".
         ValueError
-            If mode="single" and energy parameter is None (energy type must be specified
-            for single-subplot mode).
+            If mode="single" or mode="triple" and energy parameter is None (energy type
+            must be specified for these modes).
         ValueError
             If mode="double" and energy parameter is not None (energy type is determined
             automatically for double-subplot mode).
+        ValueError
+            If mode="triple" and kind is not "comparison" (triple mode only supports
+            comparison plots).
         ValueError
             If required parameters for specific plot kinds are missing (e.g., landscape
             parameter missing when kind="landscape", restriction and level parameters
@@ -1101,6 +1108,11 @@ class Plotting:
         For double-subplot mode, the method iterates through both energy types (wind and PV)
         and creates synchronized visualizations with consistent styling. Letter prefixes
         (A, B) are automatically added to subplot titles.
+
+        For triple-subplot mode, the method creates three side-by-side comparison maps showing
+        comparison_full, comparison_match, and comparison_nomatch. The colorbar, legend, north
+        arrow, scalebar, inset map, and CRS annotation are only displayed on the rightmost subplot
+        to avoid redundancy. Letter prefixes (A, B, C) are automatically added to subplot titles.
 
         Cartographic elements are positioned using region-specific logic (self.main.short)
         to avoid overlapping with data features. The inset overview map shows the study
@@ -1124,6 +1136,11 @@ class Plotting:
 
             self.plot(kind="agreement", mode="single", energy="pv",
                       agreement="exc", simple_ticks=True, language="de")
+
+        Create triple comparison plot showing full, match, and nomatch:
+
+            self.plot(kind="comparison", mode="triple", energy="wind",
+                      save=True, language="en")
         """
         start_time = time.perf_counter()
         # Temporarily enable LaTeX rendering for this plot
@@ -1132,36 +1149,60 @@ class Plotting:
         rcParams["font.serif"] = ["DejaVu Sans"]
 
         # Validate mode
-        if mode not in ["single", "double"]:
-            raise ValueError(f"Unknown mode '{mode}'. Choose 'single' or 'double'.")
+        if mode not in ["single", "double", "triple"]:
+            raise ValueError(
+                f"Unknown mode '{mode}'. Choose 'single', 'double', or 'triple'."
+            )
 
         # Validate energy parameter
         if mode == "single" and energy is None:
             raise ValueError("energy parameter is required for mode='single'")
         if mode == "double" and energy is not None:
             raise ValueError("For mode='double', do not specify energy parameter")
+        if mode == "triple":
+            if kind != "comparison":
+                raise ValueError(
+                    "mode='triple' is only supported for kind='comparison'"
+                )
+            if energy is None:
+                raise ValueError("energy parameter is required for mode='triple'")
 
         if mode == "single":
             self.fig, self.ax = self._subplot()
             axes = [self.ax]  # unify handling of axes in loop
             energies = [energy]
+            comparisons_list = [comparison]
             loc = "center"
         elif mode == "double":
             self.fig, axes = plt.subplots(
                 1, 2, figsize=(20, 10), constrained_layout=True
             )
             energies = self.main.energy  # e.g. ['wind', 'pv']
+            comparisons_list = [comparison, comparison]
+            loc = "left"
+        elif mode == "triple":
+            self.fig, axes = plt.subplots(
+                1, 3, figsize=(25, 10), gridspec_kw={"wspace": 0.1}
+            )
+            energies = [energy, energy, energy]  # Same energy for all three
+            comparisons_list = ["full", "match", "nomatch"]
             loc = "left"
         else:
-            raise ValueError("Unknown mode. Choose 'single' or 'double'.")
+            raise ValueError("Unknown mode. Choose 'single', 'double', or 'triple'.")
 
         titles_letter = iter(string.ascii_uppercase)
 
-        for ax, energy in zip(axes, energies):
+        for idx, (ax, energy_iter, comparison_iter) in enumerate(
+            zip(axes, energies, comparisons_list)
+        ):
             self.ax = ax  # Assign the current axis to self.ax for compatibility with existing methods
             self.handles = []  # Reset handles at the start of each subplot
+
+            # Determine if this is the last (rightmost) subplot
+            is_last_subplot = idx == len(axes) - 1
+
             context = dict(
-                energy=energy,
+                energy=energy_iter,
                 mode=mode,
                 language=language,
                 landscape=landscape,
@@ -1172,6 +1213,7 @@ class Plotting:
                 restriction=restriction,
                 level=level,
                 agreement=agreement,
+                comparison=comparison_iter,
                 scenario=scenario,
             )
 
@@ -1194,14 +1236,17 @@ class Plotting:
                         spec["tick_labels"] = translations[language]["map_general"][
                             "colorbar_ticks_high_low"
                         ]
-                    self._colorbar(
-                        ticks=spec["ticks"],
-                        tick_labels=spec["tick_labels"],
-                        label=spec["label_cmap"],
-                        cmap=spec["cmap"],
-                        norm=spec["norm"],
-                        minor_ticks=spec["minor_ticks"],
-                    )
+                    # Only add colorbar on last subplot for triple mode, always for other modes
+                    if mode != "triple" or is_last_subplot:
+                        self._colorbar(
+                            ticks=spec["ticks"],
+                            tick_labels=spec["tick_labels"],
+                            label=spec["label_colorbar"],
+                            cmap=spec["cmap"],
+                            norm=spec["norm"],
+                            orientation=spec["colorbar_orientation"],
+                            minor_ticks=spec["minor_ticks"],
+                        )
             # shape plotting
             if spec["shape_path"]:
                 self._read_shape(shp_path=spec["shape_path"])
@@ -1228,6 +1273,8 @@ class Plotting:
                         "double_title_prefix_energy",
                         **spec["translation_vars"],
                     )  # type: ignore
+            elif mode == "triple":
+                letter_prefix = f"$\\mathbf{{{next(titles_letter)}}}$"
 
             self._set_title(
                 spec=spec,
@@ -1250,15 +1297,34 @@ class Plotting:
             self._plot_cities()
 
             self._xy_labels_ticks()
-            self._north_arrow()
-            self._inset_map()
-            self._scalebar()
-            self._annotate_crs()
-            self._add_legend()
+
+            # Map elements placement for triple mode
+            if mode == "triple":
+                # Inset map and CRS annotation on leftmost subplot
+                if idx == 0:
+                    self._inset_map()
+                    self._annotate_crs()
+                    self._add_legend()
+                # North arrow, scalebar, and legend on rightmost subplot
+                if is_last_subplot:
+                    self._north_arrow()
+                    self._scalebar()
+
+            else:
+                # All elements for single and double modes
+                self._north_arrow()
+                self._inset_map()
+                self._scalebar()
+                self._annotate_crs()
+                self._add_legend()
+
+            # Hide spines for all modes
             self.ax.spines[:].set_visible(False)
 
         if mode == "single":
             plt.tight_layout()
+        elif mode == "triple":
+            plt.tight_layout(pad=0.5, w_pad=0.5)
 
         self._save_fig(kind=kind, save=save, **context)  # type: ignore
 
