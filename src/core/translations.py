@@ -158,7 +158,11 @@ translations: dict = {
         },
         "map_comparison": {
             "title_single": "Categorical comparison of planning law and\nstakeholder perspectives (N = {samplesize})\n for {energy_name} in the {region} region",
-            "colorbar_label": "Compared categories",
+            "colorbar_label": "Compared categories for {energy_name}",
+            "title_double": "Comparison of planning law and stakeholder perspectives (N = {samplesize})\n in the {region} region",
+            "title_triple_full": "Full categorical comparison",
+            "title_triple_match": "Matching categories",
+            "title_triple_nomatch": "Non-matching categories",
         },
         "map_restriction_exc": {
             "title_single": "Exclusion areas for {energy_name} in the {region} region ({level})",
@@ -171,16 +175,6 @@ translations: dict = {
         },
         "map_restriction_merged": {
             "title_single": "Spatial planning corridor for\n{energy_name} in the {region} region"
-        },
-        "annotation_categories": {
-            "text": """Category coding legend:
-            
-            First digit: planning law
-            Second digit: stakeholder perspective
-
-            1 = Exclusion area
-            2 = Restricted area
-            3 = free of restriction"""
         },
         "map": {
             "county": "County boundaries",
@@ -291,7 +285,11 @@ translations: dict = {
         },
         "map_comparison": {
             "title_single": "Kategorieller Vergleich der Akteursperspektiven (N = {samplesize})\nmit dem Planungsrecht für {energy_name}\n in der Region {region}",
-            "colorbar_label": "Verglichene Kategorien",
+            "colorbar_label": "Verglichene Kategorien für {energy_name}",
+            "title_double": "Vergleich der Akteursperspektiven und des Planungsrechts (N = {samplesize})\n in der Region {region}",
+            "title_triple_full": "Vollständiger kategorieller Vergleich\nfür {energy_name} in der Region {region}",
+            "title_triple_match": "Gebiete mit übereinstimmenden Kategorien\nfür {energy_name} in der Region {region}",
+            "title_triple_nomatch": "Gebiete mit nicht übereinstimmenden Kategorien\nfür {energy_name} in der Region {region}",
         },
         "map_restriction_exc": {
             "title_single": "Ausschlussgebiete für {energy_name} in der Region {region} ({level})",
@@ -304,18 +302,6 @@ translations: dict = {
         },
         "map_restriction_merged": {
             "title_single": "Räumlicher Handlungskorridor für {energy_name} in der Region {region}"
-        },
-        "annotation_categories": {
-            "text": """Kategoriekodierung:
-
-            Zweistellige Zahlenkombination:
-            1 = Ausschlussgebiet
-            2 = Restriktionsgebiet
-            3 = Restriktionsfrei
-            
-            Erste Ziffer = Planungsrecht
-            Zweite Ziffer = Akteursperspektive
-            """
         },
         "map_lq": {
             "title_generic": """Region {region}""",

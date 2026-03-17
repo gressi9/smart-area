@@ -1143,12 +1143,7 @@ class Plotting:
                 text_prefix=text_prefix,  # type: ignore
             )
 
-            # add category coding legend for comparison plots
-            if kind == "comparison":
-                if comparison_legend:
-                    self._annotate_categories(language)
-                    self._add_category_coding_legend()
-
+            # Always plot raster data and AOI boundaries on all subplots
             self._plot_aoi(language)
             if plot_county:
                 self._plot_aoi_county(language)
