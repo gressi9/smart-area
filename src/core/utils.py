@@ -159,7 +159,7 @@ def create_raster(
     aoi: gpd.GeoDataFrame,  # The GeoSeries containing the area of interest
     res: int,  # The resolution of the raster
     crs: str,  # The CRS of the raster
-    all_touched: bool = False,  # If True, all pixels touched by geometries will be burned in. If false, only pixels whose center is within the polygon or that are selected by Bresenham’s line algorithm will be burned in.
+    all_touched: bool = True,  # If True, all pixels touched by geometries will be burned in. If false, only pixels whose center is within the polygon or that are selected by Bresenham’s line algorithm will be burned in.
 ) -> np.ndarray:
     """Rasterize vector geometries to a GeoTIFF file within an area of interest.
 
