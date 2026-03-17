@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 from glob import glob
 
 from .shared import PlotKind
@@ -262,7 +262,7 @@ class Paths:
         directory: Path,
         *descriptors: str,
         language: str,
-        double: bool = False,
+        mode: Literal["single", "double", "triple"] = "single",
         scenario: Optional[str] = None,
     ) -> Path:
         """Build standardized map visualization (.png) output file paths with directory creation.
@@ -292,8 +292,10 @@ class Paths:
             Complete map file path with .png extension and all parent directories created
         """
         parts = [self.short, *descriptors, language]
-        if double:
+        if mode == "double" and mode != "triple":
             parts.append("double")
+        if mode == "triple":
+            parts.append("triple")
         filename = self._build_filename(
             *parts,
             scenario=scenario,
@@ -647,14 +649,28 @@ class Paths:
             self._negotiation_raster, energy, "landscapes_classified", scenario=scenario
         )
 
-    def comparison_match_out(self, energy: str, scenario: Optional[str] = None) -> Path:
+    def comparison_match_simple_out(
+        self, energy: str, scenario: Optional[str] = None
+    ) -> Path:
+        return self._output_raster(
+            self._negotiation_raster, energy, "match", scenario=scenario
+        )
+
+    def comparison_out_full(self, energy: str, scenario: Optional[str] = None) -> Path:
+        return self._output_raster(
+            self._negotiation_raster, energy, "comparison_full", scenario=scenario
+        )
+
+    def comparison_out_match(self, energy: str, scenario: Optional[str] = None) -> Path:
         return self._output_raster(
             self._negotiation_raster, energy, "comparison_match", scenario=scenario
         )
 
-    def comparison_out(self, energy: str, scenario: Optional[str] = None) -> Path:
+    def comparison_out_nomatch(
+        self, energy: str, scenario: Optional[str] = None
+    ) -> Path:
         return self._output_raster(
-            self._negotiation_raster, energy, "comparison", scenario=scenario
+            self._negotiation_raster, energy, "comparison_nomatch", scenario=scenario
         )
 
     def comparison_csv_out(self, energy: str, scenario: Optional[str] = None) -> Path:
@@ -782,7 +798,7 @@ class Paths:
         *,
         energy: Optional[str] = None,
         language: str,
-        double: bool = False,
+        mode: Literal["single", "double", "triple"] = "single",
         landscape: Optional[str] = None,
         category: Optional[str] = None,
         field: Optional[str] = None,
@@ -791,6 +807,7 @@ class Paths:
         restriction: Optional[str] = None,
         level: Optional[str] = None,
         agreement: Optional[str] = None,
+        comparison: Optional[str] = None,
         scenario: Optional[str] = None,
     ) -> Path:
         """Build map visualization output paths for all supported map types with kind-based dispatch.
@@ -809,10 +826,13 @@ class Paths:
             Language code for map labels (e.g., "en", "de")
         energy : Optional[str], optional
             Energy type identifier (e.g., "wind", "pv"). Required for most kinds except
-            when double=True with single-parameter kinds, by default None
-        double : bool, optional
-            Whether to create side-by-side comparison map. Affects filename structure for
-            single-parameter kinds, by default False
+            when mode="double" with single-parameter kinds, by default None
+        mode : Literal["single", "double", "triple"], optional
+            Layout mode. "single" creates one subplot for a specified energy type. "double"
+            creates two side-by-side subplots for wind and PV comparison with synchronized
+            styling and shared legends. "triple" creates three side-by-side subplots showing
+            comparison_full, comparison_match, and comparison_nomatch (only for kind="comparison"),
+            with colorbar and map elements displayed only on the rightmost subplot, by default "single"
         landscape : Optional[str], optional
             Landscape name for kind="landscape" maps. Required when kind="landscape",
             by default None
@@ -838,6 +858,9 @@ class Paths:
             appended to agreement maps, by default None
         scenario : Optional[str], optional
             Scenario identifier to append as "_scenario_<value>" suffix, by default None
+        comparison : Optional[str], optional
+            Comparison type for kind="comparison" maps. Required when kind="comparison",
+            by default None
 
         Returns
         -------
@@ -868,6 +891,7 @@ class Paths:
             "restriction": restriction,
             "level": level,
             "agreement": agreement,
+            "comparison": comparison,
         }
 
         # Single-parameter kinds with double/single logic
@@ -883,11 +907,11 @@ class Paths:
             elif kind == "cluster":
                 descriptor = f"cluster{param}"
 
-            parts = [descriptor] if double else [energy, descriptor]
+            parts = [descriptor] if mode == "double" else [energy, descriptor]
 
         # Simple kinds with no required parameters
         elif kind == "mean":
-            parts = ["mean"] if double else [energy, "mean"]
+            parts = ["mean"] if mode == "double" else [energy, "mean"]
         elif kind == "match":
             parts = [energy, "comparison_match"]
         elif kind == "comparison":
@@ -906,15 +930,24 @@ class Paths:
             )
 
         elif kind == "agreement":
+            if agreement is None:
+                raise ValueError("kind='agreement' requires agreement parameter")
             parts = [energy, "agreement"]
             if agreement:
                 parts.append(agreement)
+
+        elif kind == "comparison":
+            if comparison is None:
+                raise ValueError("kind='comparison' requires comparison parameter")
+            parts = [energy, "comparison"]
+            if comparison:
+                parts.append(comparison)
 
         else:
             raise ValueError(f"Unsupported kind='{kind}'")
 
         return self._output_map(
-            directory, *parts, language=language, double=double, scenario=scenario
+            directory, *parts, language=language, mode=mode, scenario=scenario
         )
 
     ### ----- SINGLE LANDSCAPE MAPS ------
