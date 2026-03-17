@@ -126,7 +126,13 @@ class Negotiation:
             how=kw.get("how"),
             scenario=kw.get("scenario"),
         ),
-        deps=["prepare_shape_restriction_numerical"],
+        deps=[
+            "prepare_shape_restriction_numerical",
+            {
+                "name": "raster.raster_mean",
+                "args": {"group": "landscapes"},
+            },
+        ],
     )
     def rasterize_shape_restrictions(
         self,
@@ -138,12 +144,10 @@ class Negotiation:
         """Convert numerically encoded restriction shapefile to raster format.
 
         Pipeline step that rasterizes the numerical restriction shapefile (created by
-        prepare_shape_restriction_numerical) into a regular grid raster. Uses the area
-        of interest (AOI) extent to define the raster bounds and applies a 100-meter
-        resolution. The "status" attribute containing numerical restriction codes is
-        burned into the raster cells. This raster format enables efficient pixel-wise
-        operations, spatial overlays with survey data, and agreement analysis for
-        renewable energy site suitability assessment.
+        prepare_shape_restriction_numerical) into a regular grid raster. Uses the survey
+        raster as a template to ensure perfect pixel alignment for subsequent comparison.
+        The "status" attribute containing numerical restriction codes is burned into the
+        raster cells matching the survey grid exactly.
 
         Parameters
         ----------
@@ -162,12 +166,12 @@ class Negotiation:
         save : bool, optional
             Whether to save the rasterized restriction map to disk as a GeoTIFF. Output
             path is determined by self.main.paths.rasterized_restriction_out(). Creates
-            a 100-meter resolution raster clipped to AOI extent, by default False
+            a raster matching the survey raster grid exactly, by default False
 
         Returns
         -------
         Path
-            Absolute file path where the rasterized restriction map is (or would be) saved
+            Absolute file path where the rasterized restriction map is saved
         """
         # validate inputs
         validate_inputs(
