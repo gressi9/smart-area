@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 
 # import custom utility functions
 from core.utils import (
-    create_raster,
     validate_inputs,
 )
 
@@ -512,11 +511,19 @@ class Negotiation:
 
     @pipeline_step(
         output={
-            "match": lambda self, **kw: self.main.paths.comparison_match_out(
+            "match": lambda self, **kw: self.main.paths.comparison_match_simple_out(
                 energy=kw.get("energy"),
                 scenario=kw.get("scenario"),
             ),
-            "comparison": lambda self, **kw: self.main.paths.comparison_out(
+            "comparison_full": lambda self, **kw: self.main.paths.comparison_out_full(
+                energy=kw.get("energy"),
+                scenario=kw.get("scenario"),
+            ),
+            "comparison_out_match": lambda self, **kw: self.main.paths.comparison_out_match(
+                energy=kw.get("energy"),
+                scenario=kw.get("scenario"),
+            ),
+            "comparison_out_nomatch": lambda self, **kw: self.main.paths.comparison_out_nomatch(
                 energy=kw.get("energy"),
                 scenario=kw.get("scenario"),
             ),
@@ -594,10 +601,18 @@ class Negotiation:
             )
         results = {}
         # output files
-        save_fn_match = self.main.paths.comparison_match_out(energy, scenario)
+        save_fn_match = self.main.paths.comparison_match_simple_out(energy, scenario)
         results["match"] = save_fn_match
-        save_fn_comparison = self.main.paths.comparison_out(energy, scenario)
-        results["comparison"] = save_fn_comparison
+        save_fn_comparison_full = self.main.paths.comparison_out_full(energy, scenario)
+        results["comparison"] = save_fn_comparison_full
+        save_fn_comparison_match = self.main.paths.comparison_out_match(
+            energy, scenario
+        )
+        results["comparison_match"] = save_fn_comparison_match
+        save_fn_comparison_nomatch = self.main.paths.comparison_out_nomatch(
+            energy, scenario
+        )
+        results["comparison_nomatch"] = save_fn_comparison_nomatch
         csv_fn = self.main.paths.comparison_csv_out(energy, scenario)
         results["csv"] = csv_fn
 
@@ -607,34 +622,32 @@ class Negotiation:
         )
         raster_survey_path = self.main.paths.raster_classified_out(energy, scenario)
 
-        # read rasters and metadata
-        with (
-            rio.open(raster_restrictions_path) as src1,
-            rio.open(raster_survey_path) as src2,
-        ):
-            raster1 = src1.read(1)
-            raster2 = src2.read(1)
+        # read rasters (now perfectly aligned since restriction raster uses survey as template)
+        with rio.open(raster_restrictions_path) as src_restr:
+            raster1 = src_restr.read(1)
+            out_meta = src_restr.meta.copy()
+            nodata1 = src_restr.nodata if src_restr.nodata is not None else 0
 
-            # determine nodata values (fallback to 0)
-            nodata1 = src1.nodata if src1.nodata is not None else 0
-            nodata2 = src2.nodata if src2.nodata is not None else 0
+        with rio.open(raster_survey_path) as src_survey:
+            raster2 = src_survey.read(1)
+            nodata2 = src_survey.nodata if src_survey.nodata is not None else 0
 
-            # handle NaN or non-integer nodata values
-            if np.isnan(nodata1) if isinstance(nodata1, float) else False:
-                nodata1 = 0
-            if np.isnan(nodata2) if isinstance(nodata2, float) else False:
-                nodata2 = 0
+        # handle NaN or non-integer nodata values
+        if np.isnan(nodata1) if isinstance(nodata1, float) else False:
+            nodata1 = 0
+        if np.isnan(nodata2) if isinstance(nodata2, float) else False:
+            nodata2 = 0
 
-            # convert to int for uint8 compatibility
-            nodata1_int = int(nodata1) if not np.isnan(nodata1) else 0
-            nodata2_int = int(nodata2) if not np.isnan(nodata2) else 0
+        # convert to int for uint8 compatibility
+        nodata1_int = int(nodata1) if not np.isnan(nodata1) else 0
+        nodata2_int = int(nodata2) if not np.isnan(nodata2) else 0
 
-            # replace NaNs with nodata
-            raster1 = np.where(np.isnan(raster1), nodata1_int, raster1)
-            raster2 = np.where(np.isnan(raster2), nodata2_int, raster2)
+        # replace NaNs with nodata
+        raster1 = np.where(np.isnan(raster1), nodata1_int, raster1).astype(np.uint8)
+        raster2 = np.where(np.isnan(raster2), nodata2_int, raster2)
 
-            out_meta = src1.meta.copy()
-            out_meta.update({"dtype": "uint8", "nodata": nodata1_int})
+        # update metadata for output
+        out_meta.update({"dtype": "uint8", "nodata": nodata1_int})
 
         # shape check
         if raster1.shape != raster2.shape:
@@ -649,19 +662,38 @@ class Negotiation:
             np.where(raster1 == raster2, 2, 1),
         ).astype(np.uint8)
 
-        comparison_raster = np.where(
+        comparison_raster_full = np.where(
             (raster1 == nodata1_int) | (raster2 == nodata2_int),
             nodata1_int,
             (raster1 * 10 + raster2),
         ).astype(np.uint8)
+
+        # Create derived masks for match/nomatch outputs
+        mask_match = (
+            (comparison_raster_full >= 11)
+            & (comparison_raster_full <= 99)
+            & ((comparison_raster_full // 10) == (comparison_raster_full % 10))
+        )
+        comparison_raster_match = np.where(mask_match, comparison_raster_full, np.nan)
+
+        mask_nomatch = ~mask_match
+        comparison_raster_nomatch = np.where(
+            mask_nomatch, comparison_raster_full, np.nan
+        )
 
         # save rasters if requested
         if save:
             with rio.open(save_fn_match, "w", **out_meta) as dest:
                 dest.write(match_raster, 1)
 
-            with rio.open(save_fn_comparison, "w", **out_meta) as dest:
-                dest.write(comparison_raster, 1)
+            with rio.open(save_fn_comparison_full, "w", **out_meta) as dest:
+                dest.write(comparison_raster_full, 1)
+
+            with rio.open(save_fn_comparison_match, "w", **out_meta) as dest:
+                dest.write(comparison_raster_match, 1)
+
+            with rio.open(save_fn_comparison_nomatch, "w", **out_meta) as dest:
+                dest.write(comparison_raster_nomatch, 1)
 
         # build summary table of pairwise counts
         flat_r1 = raster1.ravel()
