@@ -192,23 +192,59 @@ class Negotiation:
             )
         # create file paths
         save_fn = self.main.paths.rasterized_restriction_out(energy, how, scenario)
-        # read shapefiles
-        aoi = gpd.read_file(self.main.paths._aoi)
+
+        # Read survey raster as template to ensure perfect grid alignment
+        survey_raster_path = self.main.paths.raster_mean_out(energy)
+        with rio.open(survey_raster_path) as src_template:
+            template_meta = src_template.meta.copy()
+            template_transform = src_template.transform
+            template_shape = src_template.shape
+
+        # Read shapefile
         shp_path = self.main.paths.shape_restriction_numerical_out(
             energy, how, scenario
         )
         shp = gpd.read_file(shp_path)
-        # save as raster
+
+        # Ensure shapefile is in same CRS as template
+        if shp.crs != template_meta["crs"]:
+            shp = shp.to_crs(template_meta["crs"])
+
+        # Rasterize using template grid
+        from rasterio import features
+
+        raster_array = features.rasterize(
+            ((geom, value) for geom, value in zip(shp.geometry, shp["status"])),
+            out_shape=template_shape,
+            transform=template_transform,
+            fill=0,  # nodata value
+            dtype=rio.uint8,
+            all_touched=True,
+        )
+
+        # # Convert to binary mask for the restriction zones (non-zero = valid)
+        # mask = (raster_array > 0).astype(bool)
+
+        # # Apply closing with a small structuring element (3x3)
+        # struct = np.ones((3, 3), dtype=bool)
+        # closed_mask = binary_closing(mask, structure=struct, iterations=1)
+
+        # # Reassign values only where closed mask is True
+        # raster_array = np.where(closed_mask, raster_array, 0).astype(rio.uint8)
+
+        # Update metadata
+        out_meta = template_meta.copy()
+        out_meta.update(
+            {
+                "dtype": "uint8",
+                "nodata": 0,
+                "count": 1,
+            }
+        )
+
         if save:
-            raster_restriction = create_raster(
-                shp,
-                "status",
-                save_fn,
-                aoi,
-                100,
-                self.main.crs,
-                True,
-            )
+            with rio.open(save_fn, "w", **out_meta) as dest:
+                dest.write(raster_array, 1)
 
         return save_fn
 
