@@ -113,6 +113,7 @@ class Plotting:
         restriction = kwargs.get("restriction")
         level = kwargs.get("level")
         agreement = kwargs.get("agreement")
+        comparison = kwargs.get("comparison")
         scenario = kwargs.get("scenario")
 
         landscape = kwargs.get("landscape")
@@ -273,7 +274,7 @@ class Plotting:
             spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
 
         elif kind == "match":
-            spec["raster_path"] = self.main.paths.comparison_match_out(
+            spec["raster_path"] = self.main.paths.comparison_match_simple_out(
                 energy=energy,
                 scenario=scenario,
             )
@@ -288,21 +289,37 @@ class Plotting:
             spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
 
         elif kind == "comparison":
-            spec["raster_path"] = self.main.paths.comparison_out(
-                energy=energy,
-                scenario=scenario,
+            if comparison is None:
+                raise ValueError(
+                    "comparison parameter is required when kind='comparison'"
+                )
+            path_method_name = f"comparison_out_{comparison}"
+            path_method = getattr(self.main.paths, path_method_name)
+            spec["raster_path"] = path_method(energy, scenario)
+            spec["cmap"], spec["norm"], numeric_ticks, tick_labels = (
+                self._define_custom_colormap()
             )
-            spec["cmap"], spec["norm"], ticks = self._define_custom_colormap(energy)
-            spec["cmap"] = "Paired"
-            spec["tick_labels"] = ticks
-            ticks = np.array(ticks)
+            spec["colorbar_orientation"] = "vertical"
+            spec["tick_labels"] = tick_labels
+            # Calculate midpoints from numeric values for tick positions
+            ticks = np.array(numeric_ticks)
             midpoints = (ticks[:-1] + ticks[1:]) / 2
             midpoints = np.append(midpoints, ticks[-1] + 0.5)
-            ticks = midpoints.tolist()
-            spec["ticks"] = ticks
+            spec["ticks"] = midpoints.tolist()
             spec["label_set"] = f"map_{kind}"
-            spec["label_cmap"] = translations[language][f"map_{kind}"]["colorbar_label"]
+            # spec["label_colorbar"] = translations[language][f"map_{kind}"]["colorbar_label"]
+            spec["label_colorbar"] = translate(
+                translations,
+                language,
+                f"map_{kind}",
+                "colorbar_label",
+                energy_name=translations[language]["energy_name"][energy],
+            )
             spec["translation_vars"] = {"samplesize": self.main.data.samplesize}
+
+            # Update title_key for triple mode to include comparison type
+            if mode == "triple":
+                spec["title_key"] = f"title_triple_{comparison}"
 
         # add base variables for every plot
         energy_name = translations[language]["energy_name"][energy]
