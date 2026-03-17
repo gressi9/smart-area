@@ -18,15 +18,18 @@ cmap_restrictions = {
 }
 
 category_colors = {
-    11: "#ad1007",  # red
-    12: "#ec7741",  # orange
-    13: "#f7ce5d",  # yellow-orange
-    21: "#0b3b79",  # dark blue
-    22: "#349adf",  # medium blue
-    23: "#94e1f8",  # very light blue
-    31: "#048039",  # dark green
-    32: "#5fdd5b",  # medium green
-    33: "#caf0a0",  # lime green
+    # Exclusion areas (1x) - Strong reds/oranges
+    11: "#FC3B09",
+    12: "#FE7C0A",
+    13: "#FFAC12",
+    # Restricted areas (2x) - Warm oranges/yellows
+    21: "#FAD713",
+    22: "#F2FE1E",
+    23: "#B8DC1B",
+    # Free areas (3x) - Greens
+    31: "#7DB810",
+    32: "#3B950E",
+    33: "#007206",
 }
 
 # filepaths for plotting
