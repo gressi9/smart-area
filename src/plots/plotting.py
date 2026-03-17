@@ -344,12 +344,7 @@ class Plotting:
             self.minval = np.nanmin(self.raster).astype(float)
             self.nodata = src.nodata
 
-    def _define_custom_colormap(
-        self,
-        energy: str,
-        comparison: str,
-        scenario: Optional[str] = None,
-    ):
+    def _define_custom_colormap(self):
         # method_name = f"comparison_out_{comparison}"
         # method = getattr(self.main.paths, method_name)
         # # Define the fixed color mapping

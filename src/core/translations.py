@@ -90,7 +90,7 @@ translations: dict = {
         "map_general": {
             "region": "{region} region",
             "county": "County boundaries",
-            "texc": "Technical exclusion",
+            "texc": "Technical exclusions",
             "wind zones": "Designated wind areas",
             "wea": "Wind turbines",
             "colorbar": "mean suitability of landscape",

@@ -649,7 +649,7 @@ class LandscapeServices:
         self,
         save: bool = False,
         plotter: bool = False,
-    ) -> str:
+    ) -> Path:
         """Create unified shapefile combining all landscape quality (LQ) categories.
 
         Final aggregation pipeline step that concatenates all LQ shapefiles (excluding

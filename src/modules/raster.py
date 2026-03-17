@@ -229,12 +229,8 @@ class Raster:
         import gc
 
         # preload AOI once when saving to avoid repeated reads
-        aoi = None
         if save:
-            try:
-                aoi = gpd.read_file(self.main.paths._aoi)
-            except Exception:
-                aoi = None
+            aoi = gpd.read_file(self.main.paths._aoi)
 
         validate_inputs(
             group,
@@ -327,7 +323,7 @@ class Raster:
                         raster = None
                         if save:
                             raster = create_raster(
-                                gdf, "val_mean", save_fn_raster, aoi, 100, self.main.crs  # type: ignore
+                                gdf, "val_mean", save_fn_raster, aoi, 100, self.main.crs
                             )
                         if plotter and raster is not None:
                             quick_plot("raster", raster, plot_title)
