@@ -398,6 +398,9 @@ class Plotting:
             extent=self.bounds,  # use the bounds as extent for image plot
             cmap=cmap,  # apply colormap to raster
             norm=norm,  # apply norm to raster
+            interpolation="nearest",  # set interpolation to nearest for sharp edges
+            # origin="upper",  # set origin to upper to match raster orientation
+            # aspect="equal",  # set aspect to equal to maintain correct spatial proportions
         )
 
     def _colorbar(
