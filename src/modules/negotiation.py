@@ -127,11 +127,7 @@ class Negotiation:
         shp["status"] = shp["status"].map(numerical_dict)  # type: ignore
 
         if save:
-            shp.to_file(
-                save_fn,
-                driver=self.main.paths.vector_driver(save_format),
-                mode="w",
-            )
+            self.main.paths.save_vector(shp, save_fn, file_format=save_format)
 
         return save_fn
 

@@ -128,7 +128,7 @@ class Plotting:
             else:
                 new_path = output_path / f"{shp_name}.geojson"
             shp_file = gpd.read_file(shape_path)
-            shp_file.to_file(new_path, driver="GeoJSON")
+            self.main.paths.save_vector(shp_file, new_path, file_format="geojson")
             return new_path
 
     def selection(

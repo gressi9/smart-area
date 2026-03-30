@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from glob import glob
 
 from .shared import PlotKind
@@ -144,6 +144,34 @@ class Paths:
         raise ValueError(
             f"Unsupported vector file format '{file_format}'. "
             "Allowed values are 'shp' and 'geojson'."
+        )
+
+    def save_vector(
+        self,
+        gdf: Any,
+        output_path: Path,
+        file_format: GeoVectorFormat = "shp",
+    ) -> None:
+        """Save vectors with standardized writer behavior across the project.
+
+        GeoJSON outputs are always written in WGS84 (EPSG:4326).
+        """
+        target_geojson = (
+            file_format == "geojson" or output_path.suffix.lower() == ".geojson"
+        )
+        gdf_to_write = gdf
+
+        if target_geojson:
+            gdf_crs = getattr(gdf, "crs", None)
+            if gdf_crs is not None:
+                gdf_to_write = gdf.to_crs(epsg=4326)
+            else:
+                gdf_to_write = gdf.set_crs(epsg=4326, allow_override=True)
+
+        gdf_to_write.to_file(
+            output_path,
+            driver=self.vector_driver(file_format),
+            mode="w",
         )
 
     def resolve_existing_vector_path(self, path: Path) -> Path:

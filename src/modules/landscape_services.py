@@ -518,11 +518,7 @@ class LandscapeServices:
                 if plotter:
                     quick_plot("shape", shp, title)
                 if save:
-                    shp.to_file(
-                        save_fn,
-                        driver=self.main.paths.vector_driver(save_format),
-                        mode="w",
-                    )
+                    self.main.paths.save_vector(shp, save_fn, file_format=save_format)
                 results[ls] = save_fn
 
         return results
@@ -647,11 +643,7 @@ class LandscapeServices:
                 quick_plot("shape", shp, title)
             save_fn = self.main.paths.lq_out(lq, file_format=save_format)
             if save:
-                shp.to_file(
-                    save_fn,
-                    driver=self.main.paths.vector_driver(save_format),
-                    mode="w",
-                )
+                self.main.paths.save_vector(shp, save_fn, file_format=save_format)
             results[lq] = save_fn
 
         return results
@@ -735,10 +727,6 @@ class LandscapeServices:
         if plotter:
             quick_plot("shape", shp, title)
         if save:
-            shp.to_file(
-                save_fn,
-                driver=self.main.paths.vector_driver(save_format),
-                mode="w",
-            )
+            self.main.paths.save_vector(shp, save_fn, file_format=save_format)
 
         return save_fn

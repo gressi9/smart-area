@@ -170,10 +170,8 @@ class Restrictions:
             if plotter:
                 quick_plot("shape", selected_shp, plot_title)
             if save:
-                selected_shp.to_file(
-                    save_fn,
-                    driver=self.main.paths.vector_driver(save_format),
-                    mode="w",
+                self.main.paths.save_vector(
+                    selected_shp, save_fn, file_format=save_format
                 )
 
             results[restriction] = save_fn
@@ -217,10 +215,8 @@ class Restrictions:
         shp_texc_dissolved["status"] = "technical exclusion"
 
         if save:
-            shp_texc_dissolved.to_file(
-                save_fn,
-                driver=self.main.paths.vector_driver(save_format),
-                mode="w",
+            self.main.paths.save_vector(
+                shp_texc_dissolved, save_fn, file_format=save_format
             )
 
         return save_fn
@@ -366,10 +362,8 @@ class Restrictions:
             if plotter:
                 quick_plot("shape", shp_dissolved, plot_title)
             if save:
-                shp_dissolved[["geometry"]].to_file(
-                    save_fn,
-                    driver=self.main.paths.vector_driver(save_format),
-                    mode="w",
+                self.main.paths.save_vector(
+                    shp_dissolved[["geometry"]], save_fn, file_format=save_format
                 )
 
             results[restriction] = save_fn
@@ -572,11 +566,7 @@ class Restrictions:
             if plotter:
                 quick_plot("shape", overlay, plot_title)
             if save:
-                overlay.to_file(
-                    save_fn,
-                    driver=self.main.paths.vector_driver(save_format),
-                    mode="w",
-                )
+                self.main.paths.save_vector(overlay, save_fn, file_format=save_format)
 
             results[restriction] = save_fn
 
@@ -705,10 +695,8 @@ class Restrictions:
                 ),
             )
         if save:
-            shp_restrictions_merged.to_file(
-                save_fn,
-                driver=self.main.paths.vector_driver(save_format),
-                mode="w",
+            self.main.paths.save_vector(
+                shp_restrictions_merged, save_fn, file_format=save_format
             )
 
         return save_fn
@@ -806,9 +794,12 @@ class Restrictions:
             quick_plot("shape", shp_filtered, "pv free filtered areas")
         if save:
             shp_filtered = shp_filtered.drop(columns=["centroid"])
-            driver = self.main.paths.vector_driver(save_format)
-            centroids_gdf.to_file(save_fn_centroid, driver=driver, mode="w")
-            shp_filtered.to_file(save_fn_filtered, driver=driver, mode="w")
+            self.main.paths.save_vector(
+                centroids_gdf, save_fn_centroid, file_format=save_format
+            )
+            self.main.paths.save_vector(
+                shp_filtered, save_fn_filtered, file_format=save_format
+            )
 
         results = {"centroids": save_fn_centroid, "filtered": save_fn_filtered}
 
