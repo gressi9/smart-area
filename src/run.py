@@ -1,26 +1,26 @@
 # run
 
-# import os
+import os
 
-# os.environ["PROJ_LIB"] = r"C:\OSGeo4W\share\proj"
+os.environ["PROJ_LIB"] = r"C:\OSGeo4W\share\proj"
 
 from main import ingo, lauspree
 
-# ingo.neg.rasterize_shape_restrictions("pv", "1", save=True)
+ingo.ls.create_ls(save=True, save_format="geojson")
 
-for energy in ["pv", "wind"]:
-    ingo.pipeline.run(
-        "raster.raster_mean",
-        # "neg.comparison",
-        # "neg.rasterize_shape_restrictions",
-        group="landscapes",
-        # data="cluster",
-        # column="field",
-        energy=energy,
-        # how="1",
-        save=True,
-        # overwrite=True,
-    )
+# for energy in ["pv", "wind"]:
+#     ingo.pipeline.run(
+#         "raster.raster_mean",
+#         # "neg.comparison",
+#         # "neg.rasterize_shape_restrictions",
+#         group="landscapes",
+#         # data="cluster",
+#         # column="field",
+#         energy=energy,
+#         # how="1",
+#         save=True,
+#         # overwrite=True,
+#     )
 
 # ingo.plot.plot(
 #     kind="comparison",

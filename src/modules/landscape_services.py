@@ -18,6 +18,7 @@ from core.utils import (
 )
 
 from config import scenarios
+from config.paths import GeoVectorFormat
 
 from pipeline import pipeline_step
 
@@ -398,6 +399,7 @@ class LandscapeServices:
     def _create_ls_output(
         self,
         ls_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         **kwargs,
     ) -> Dict[str, str]:
         """Return output file paths for ls shapefiles without performing I/O operations.
@@ -417,7 +419,7 @@ class LandscapeServices:
             for ls in ls_dict.keys():
                 if ls_to_create and ls not in ls_to_create:
                     continue
-                save_fn = self.main.paths.ls_out(ls)
+                save_fn = self.main.paths.ls_out(ls, file_format=save_format)
                 results[ls] = save_fn
         return results
 
@@ -427,6 +429,7 @@ class LandscapeServices:
     def create_ls(
         self,
         ls_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, str]:
@@ -479,7 +482,7 @@ class LandscapeServices:
             for ls, shape_dict in ls_dict.items():
                 if ls_to_create and ls not in ls_to_create:
                     continue
-                save_fn = self.main.paths.ls_out(ls)
+                save_fn = self.main.paths.ls_out(ls, file_format=save_format)
 
                 files = list(shape_dict.values())
                 if not files:
@@ -515,7 +518,11 @@ class LandscapeServices:
                 if plotter:
                     quick_plot("shape", shp, title)
                 if save:
-                    shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+                    shp.to_file(
+                        save_fn,
+                        driver=self.main.paths.vector_driver(save_format),
+                        mode="w",
+                    )
                 results[ls] = save_fn
 
         return results
@@ -523,6 +530,7 @@ class LandscapeServices:
     def _create_lq_output(
         self,
         lq_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         **kwargs,
     ) -> Dict[str, str]:
         """Return output file paths for ls shapefiles without performing I/O operations.
@@ -541,7 +549,7 @@ class LandscapeServices:
         for lq in self.lq_dict.keys():
             if lq_to_create and lq not in lq_to_create:
                 continue
-            save_fn = self.main.paths.lq_out(lq)
+            save_fn = self.main.paths.lq_out(lq, file_format=save_format)
             results[lq] = save_fn
         return results
 
@@ -552,6 +560,7 @@ class LandscapeServices:
     def create_lq(
         self,
         lq_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, str]:
@@ -598,7 +607,8 @@ class LandscapeServices:
             if lq_to_create and lq not in lq_to_create:
                 continue
             lq_dict_paths[lq] = {
-                ls: self.main.paths.ls_out(ls) for ls in ls_dict.keys()
+                ls: self.main.paths.ls_out(ls, file_format=save_format)
+                for ls in ls_dict.keys()
             }
         for lq, ls_dict in lq_dict_paths.items():
             if lq_to_create and lq not in lq_to_create:
@@ -613,11 +623,12 @@ class LandscapeServices:
 
             frames = []
             for fp in files:
-                if not fp or not os.path.exists(fp):  # type: ignore
+                resolved_fp = self.main.paths.resolve_existing_vector_path(fp)
+                if not resolved_fp or not os.path.exists(resolved_fp):  # type: ignore
                     print(f"🛠️ [create_lq]: skipping missing path: {fp}")
                     continue
                 try:
-                    g = gpd.read_file(fp).to_crs(self.main.crs)  # type: ignore
+                    g = gpd.read_file(resolved_fp).to_crs(self.main.crs)  # type: ignore
                 except Exception as e:
                     print(f"🛠️ [create_lq]: failed to read '{fp}': {e}")
                     continue
@@ -634,19 +645,26 @@ class LandscapeServices:
             title = f"{lq} in {self.main.region}"
             if plotter:
                 quick_plot("shape", shp, title)
-            save_fn = self.main.paths.lq_out(lq)
+            save_fn = self.main.paths.lq_out(lq, file_format=save_format)
             if save:
-                shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+                shp.to_file(
+                    save_fn,
+                    driver=self.main.paths.vector_driver(save_format),
+                    mode="w",
+                )
             results[lq] = save_fn
 
         return results
 
     @pipeline_step(
-        output=lambda self, **kw: self.main.paths.lq_full_out(),
+        output=lambda self, **kw: self.main.paths.lq_full_out(
+            file_format=kw.get("save_format", "shp")
+        ),
         deps=["create_lq"],
     )
     def create_full_lq(
         self,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Path:
@@ -684,8 +702,11 @@ class LandscapeServices:
             If no valid GeoDataFrame frames could be loaded from the LQ files. This occurs
             when all file reads fail due to missing files, corrupted data, or read errors
         """
-        save_fn = self.main.paths.lq_full_out()
-        lq_paths = {lq: self.main.paths.lq_out(lq) for lq in self.lq_dict.keys()}
+        save_fn = self.main.paths.lq_full_out(file_format=save_format)
+        lq_paths = {
+            lq: self.main.paths.lq_out(lq, file_format=save_format)
+            for lq in self.lq_dict.keys()
+        }
 
         files = [fp for fp in lq_paths.values() if "EXC" not in fp.name]
         if not files:
@@ -695,8 +716,9 @@ class LandscapeServices:
         print(f"🛠️ [create_full_lq]: 'FULL_LQ' -> {len(files)} files, sample: {sample}")
         frames = []
         for fp in files:
+            resolved_fp = self.main.paths.resolve_existing_vector_path(fp)
             try:
-                g = gpd.read_file(fp).to_crs(self.main.crs)  # type: ignore
+                g = gpd.read_file(resolved_fp).to_crs(self.main.crs)  # type: ignore
             except Exception as e:
                 print(f"🛠️ [create_full_lq]: failed to read '{fp}': {e}")
             frames.append(g)
@@ -713,6 +735,10 @@ class LandscapeServices:
         if plotter:
             quick_plot("shape", shp, title)
         if save:
-            shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+            shp.to_file(
+                save_fn,
+                driver=self.main.paths.vector_driver(save_format),
+                mode="w",
+            )
 
         return save_fn

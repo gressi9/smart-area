@@ -19,6 +19,7 @@ from core.utils import (
 )
 
 from config import scenarios
+from config.paths import GeoVectorFormat
 
 from pipeline import pipeline_step
 
@@ -32,6 +33,7 @@ class Restrictions:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         **kwargs,
     ) -> Dict[str, Path]:
         """Return output file paths for restriction shapefiles without performing I/O operations.
@@ -69,7 +71,11 @@ class Restrictions:
             if res_to_create and restriction not in res_to_create:
                 continue
             save_fn = self.main.paths.restrictions_out(
-                energy, restriction, "base", scenario
+                energy,
+                restriction,
+                "base",
+                scenario,
+                file_format=save_format,
             )
             results[restriction] = save_fn
 
@@ -84,6 +90,7 @@ class Restrictions:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
@@ -142,7 +149,11 @@ class Restrictions:
             if res_to_create and restriction not in res_to_create:
                 continue
             save_fn = self.main.paths.restrictions_out(
-                energy, restriction, "base", scenario
+                energy,
+                restriction,
+                "base",
+                scenario,
+                file_format=save_format,
             )
             plot_title = f"Shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
@@ -150,23 +161,34 @@ class Restrictions:
                 scenario=scenario
             )
             restriction_ac_list = area_codes_restriction[energy][restriction]
-            shp_lq = gpd.read_file(self.main.paths.lq_full_out())
+            shp_lq = gpd.read_file(
+                self.main.paths.resolve_existing_vector_path(
+                    self.main.paths.lq_full_out(file_format=save_format)
+                )
+            )
             selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
             if plotter:
                 quick_plot("shape", selected_shp, plot_title)
             if save:
-                selected_shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+                selected_shp.to_file(
+                    save_fn,
+                    driver=self.main.paths.vector_driver(save_format),
+                    mode="w",
+                )
 
             results[restriction] = save_fn
 
         return results
 
     @pipeline_step(
-        output=lambda self, **kw: self.main.paths.exc_dissolved_out(),
+        output=lambda self, **kw: self.main.paths.exc_dissolved_out(
+            file_format=kw.get("save_format", "shp")
+        ),
         deps=[{"name": "ls.create_lq", "args": {"lq_to_create": "EXC"}}],
     )
     def dissolve_texc(
         self,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
     ) -> Path:
         """Dissolve technical exclusion areas into a single unified geometry.
@@ -185,15 +207,21 @@ class Restrictions:
         Path
             Path to the output dissolved technical exclusion shapefile
         """
-        save_fn = self.main.paths.exc_dissolved_out()
-        shp = self.main.paths._exc_path
+        save_fn = self.main.paths.exc_dissolved_out(file_format=save_format)
+        shp = self.main.paths.resolve_existing_vector_path(
+            self.main.paths.lq_out("EXC", file_format=save_format)
+        )
         shp_texc = gpd.read_file(shp)
         shp_texc_dissolved = shp_texc.dissolve()[["geometry"]]
 
         shp_texc_dissolved["status"] = "technical exclusion"
 
         if save:
-            shp_texc_dissolved.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+            shp_texc_dissolved.to_file(
+                save_fn,
+                driver=self.main.paths.vector_driver(save_format),
+                mode="w",
+            )
 
         return save_fn
 
@@ -202,6 +230,7 @@ class Restrictions:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         **kwargs,
     ) -> Dict[str, Path]:
         """Return output file paths for restriction shapefiles without performing I/O operations.
@@ -239,7 +268,11 @@ class Restrictions:
             if res_to_create and restriction not in res_to_create:
                 continue
             save_fn = self.main.paths.restrictions_out(
-                energy, restriction, "dissolved", scenario
+                energy,
+                restriction,
+                "dissolved",
+                scenario,
+                file_format=save_format,
             )
             results[restriction] = save_fn
 
@@ -254,6 +287,7 @@ class Restrictions:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
@@ -312,20 +346,30 @@ class Restrictions:
             if res_to_create and restriction not in res_to_create:
                 continue
             save_fn = self.main.paths.restrictions_out(
-                energy, restriction, "dissolved", scenario
+                energy,
+                restriction,
+                "dissolved",
+                scenario,
+                file_format=save_format,
             )
             plot_title = f"Dissolved shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
             shp_path = self.main.paths.restrictions_out(
-                energy, restriction, "base", scenario
+                energy,
+                restriction,
+                "base",
+                scenario,
+                file_format=save_format,
             )
-            shp = gpd.read_file(shp_path)
+            shp = gpd.read_file(self.main.paths.resolve_existing_vector_path(shp_path))
             shp_dissolved = shp.dissolve()  # dissolve all geometries into a single one
             if plotter:
                 quick_plot("shape", shp_dissolved, plot_title)
             if save:
                 shp_dissolved[["geometry"]].to_file(
-                    save_fn, driver="ESRI Shapefile", mode="w"
+                    save_fn,
+                    driver=self.main.paths.vector_driver(save_format),
+                    mode="w",
                 )
 
             results[restriction] = save_fn
@@ -337,6 +381,7 @@ class Restrictions:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         **kwargs,
     ) -> Dict[str, Path]:
         """Return output file paths for restriction shapefiles without performing I/O operations.
@@ -373,7 +418,11 @@ class Restrictions:
             if res_to_create and restriction not in res_to_create:
                 continue
             save_fn = self.main.paths.restrictions_out(
-                energy, restriction, "overlay", scenario
+                energy,
+                restriction,
+                "overlay",
+                scenario,
+                file_format=save_format,
             )
             results[restriction] = save_fn
 
@@ -388,6 +437,7 @@ class Restrictions:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
@@ -449,10 +499,17 @@ class Restrictions:
             else self.main.ls.key_list_restrictions
         )
 
-        texc_fp = self.main.paths.exc_dissolved_out()
+        texc_fp = self.main.paths.resolve_existing_vector_path(
+            self.main.paths.exc_dissolved_out(file_format=save_format)
+        )
         texc_shp = gpd.read_file(texc_fp)
 
-        shape_fps = self._dissolve_shp_output(energy, scenario, res_to_create)
+        shape_fps = self._dissolve_shp_output(
+            energy,
+            scenario,
+            res_to_create,
+            save_format=save_format,
+        )
 
         # Determine minimal set of dissolved shapes to load for the requested restrictions
         needed = set()
@@ -476,13 +533,19 @@ class Restrictions:
                 raise FileNotFoundError(
                     f"Expected dissolved shape path for '{k}' not found"
                 )
-            dissolved_shapes[k] = gpd.read_file(fp)
+            dissolved_shapes[k] = gpd.read_file(
+                self.main.paths.resolve_existing_vector_path(fp)
+            )
         results: Dict[str, Path] = {}
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
                 continue
             save_fn = self.main.paths.restrictions_out(
-                energy, restriction, "overlay", scenario
+                energy,
+                restriction,
+                "overlay",
+                scenario,
+                file_format=save_format,
             )
             plot_title = f"Overlayed shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
@@ -509,7 +572,11 @@ class Restrictions:
             if plotter:
                 quick_plot("shape", overlay, plot_title)
             if save:
-                overlay.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+                overlay.to_file(
+                    save_fn,
+                    driver=self.main.paths.vector_driver(save_format),
+                    mode="w",
+                )
 
             results[restriction] = save_fn
 
@@ -519,6 +586,7 @@ class Restrictions:
         self,
         energy: str,
         scenario: Optional[str] = None,
+        save_format: GeoVectorFormat = "shp",
         **kwargs,
     ) -> Path:
         """Return output file paths for restriction shapefiles without performing I/O operations.
@@ -538,7 +606,13 @@ class Restrictions:
                 scenarios,
                 "scenario",
             )
-        save_fn = self.main.paths.restrictions_out(energy, "merged", "merged", scenario)
+        save_fn = self.main.paths.restrictions_out(
+            energy,
+            "merged",
+            "merged",
+            scenario,
+            file_format=save_format,
+        )
         return save_fn
 
     @pipeline_step(
@@ -549,6 +623,7 @@ class Restrictions:
         self,
         energy: str,
         scenario: Optional[str] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Path:
@@ -587,7 +662,13 @@ class Restrictions:
                 scenarios,
                 "scenario",
             )
-        save_fn = self.main.paths.restrictions_out(energy, "merged", "merged", scenario)
+        save_fn = self.main.paths.restrictions_out(
+            energy,
+            "merged",
+            "merged",
+            scenario,
+            file_format=save_format,
+        )
         plot_title = (
             f"Restriction map for {energy} in {self.main.region} (scenario: {scenario})"
         )
@@ -598,12 +679,13 @@ class Restrictions:
         overlays = self._overlay_shapes_restriction_output(
             energy,
             scenario,
+            save_format=save_format,
         )
 
         shp_list = []
         for restriction in restrictions_list:
             shape_fp = overlays[restriction]
-            shp = gpd.read_file(shape_fp)
+            shp = gpd.read_file(self.main.paths.resolve_existing_vector_path(shape_fp))
             shp["status"] = restriction
             shp_list.append(shp)
         # Ensure the merged object is a GeoDataFrame, not a Series
@@ -616,20 +698,30 @@ class Restrictions:
                 shp_restrictions_merged,
                 plot_title,
                 color_shape=True,
-                texc_file=f"{self.main.outpaths['lq']}EXC.shp",
+                texc_file=str(
+                    self.main.paths.resolve_existing_vector_path(
+                        self.main.paths.lq_out("EXC", file_format=save_format)
+                    )
+                ),
             )
         if save:
-            shp_restrictions_merged.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+            shp_restrictions_merged.to_file(
+                save_fn,
+                driver=self.main.paths.vector_driver(save_format),
+                mode="w",
+            )
 
         return save_fn
 
     @pipeline_step(
         output={
             "centroids": lambda self, **kw: self.main.paths.pv_centroids_points_out(
-                scenario=kw.get("scenario")
+                scenario=kw.get("scenario"),
+                file_format=kw.get("save_format", "shp"),
             ),
             "filtered": lambda self, **kw: self.main.paths.pv_centroids_filtered_out(
-                scenario=kw.get("scenario")
+                scenario=kw.get("scenario"),
+                file_format=kw.get("save_format", "shp"),
             ),
         },
         deps=[
@@ -645,6 +737,7 @@ class Restrictions:
     def create_pv_centroids(
         self,
         scenario: Optional[str] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
         plotter: bool = False,
     ) -> Dict[str, Path]:
@@ -679,12 +772,21 @@ class Restrictions:
                 "scenario",
             )
 
-        save_fn_centroid = self.main.paths.pv_centroids_points_out(scenario)
-        save_fn_filtered = self.main.paths.pv_centroids_filtered_out(scenario)
+        save_fn_centroid = self.main.paths.pv_centroids_points_out(
+            scenario,
+            file_format=save_format,
+        )
+        save_fn_filtered = self.main.paths.pv_centroids_filtered_out(
+            scenario,
+            file_format=save_format,
+        )
 
         # load shapefile
-        shape_fp = self.main.paths._pv_free_overlay(scenario)
-        shp = gpd.read_file(shape_fp)
+        shape_fp = self.main.paths._pv_free_overlay(
+            scenario,
+            file_format=save_format,
+        )
+        shp = gpd.read_file(self.main.paths.resolve_existing_vector_path(shape_fp))
         # explode shapefile to get unique polygons again
         shp_exploded = shp.explode(index_parts=False).reset_index(drop=True)
         shp_exploded["area"] = shp_exploded.geometry.area
@@ -704,8 +806,9 @@ class Restrictions:
             quick_plot("shape", shp_filtered, "pv free filtered areas")
         if save:
             shp_filtered = shp_filtered.drop(columns=["centroid"])
-            centroids_gdf.to_file(save_fn_centroid, driver="ESRI Shapefile", mode="w")
-            shp_filtered.to_file(save_fn_filtered, driver="ESRI Shapefile", mode="w")
+            driver = self.main.paths.vector_driver(save_format)
+            centroids_gdf.to_file(save_fn_centroid, driver=driver, mode="w")
+            shp_filtered.to_file(save_fn_filtered, driver=driver, mode="w")
 
         results = {"centroids": save_fn_centroid, "filtered": save_fn_filtered}
 

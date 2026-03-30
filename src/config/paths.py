@@ -4,6 +4,8 @@ from glob import glob
 
 from .shared import PlotKind
 
+GeoVectorFormat = Literal["shp", "geojson"]
+
 ROOT = Path("C:/SmartArea/python")
 
 
@@ -124,6 +126,48 @@ class Paths:
             return ""
         return f"_{suffix}_{value}"
 
+    def _vector_extension(self, file_format: GeoVectorFormat = "shp") -> str:
+        if file_format == "shp":
+            return ".shp"
+        if file_format == "geojson":
+            return ".geojson"
+        raise ValueError(
+            f"Unsupported vector file format '{file_format}'. "
+            "Allowed values are 'shp' and 'geojson'."
+        )
+
+    def vector_driver(self, file_format: GeoVectorFormat = "shp") -> str:
+        if file_format == "shp":
+            return "ESRI Shapefile"
+        if file_format == "geojson":
+            return "GeoJSON"
+        raise ValueError(
+            f"Unsupported vector file format '{file_format}'. "
+            "Allowed values are 'shp' and 'geojson'."
+        )
+
+    def resolve_existing_vector_path(self, path: Path) -> Path:
+        """Resolve vector input path with fallback across supported vector formats.
+
+        Returns the given path if it exists. If it does not exist and has a supported
+        vector suffix (.shp or .geojson), tries the alternate suffix and returns that
+        path if present. Otherwise returns the original path unchanged.
+        """
+        if path.exists():
+            return path
+
+        suffix = path.suffix.lower()
+        if suffix == ".shp":
+            fallback = path.with_suffix(".geojson")
+            if fallback.exists():
+                return fallback
+        elif suffix == ".geojson":
+            fallback = path.with_suffix(".shp")
+            if fallback.exists():
+                return fallback
+
+        return path
+
     def _get_gis_source_path(self, category: str) -> Path:
         return self.GIS_SOURCE / self.short / category
 
@@ -228,6 +272,7 @@ class Paths:
         energy: str,
         *descriptors: str,
         scenario: Optional[str] = None,
+        file_format: GeoVectorFormat = "shp",
     ) -> Path:
         """Build standardized shapefile (.shp) output file paths with directory creation.
 
@@ -253,7 +298,11 @@ class Paths:
             Complete shapefile path with .shp extension and all parent directories created
         """
         filename = self._build_filename(
-            self.short, energy, *descriptors, scenario=scenario, extension=".shp"
+            self.short,
+            energy,
+            *descriptors,
+            scenario=scenario,
+            extension=self._vector_extension(file_format),
         )
         return self._output_path(directory, filename)
 
@@ -348,9 +397,16 @@ class Paths:
 
     # ---------- DERIVED / CONTEXT-SPECIFIC FILES ----------
 
-    def _pv_free_overlay(self, scenario: Optional[str] = None) -> Path:
+    def _pv_free_overlay(
+        self,
+        scenario: Optional[str] = None,
+        file_format: GeoVectorFormat = "shp",
+    ) -> Path:
         filename = self._build_filename(
-            self.short, "pv_free_overlay", scenario=scenario, extension=".shp"
+            self.short,
+            "pv_free_overlay",
+            scenario=scenario,
+            extension=self._vector_extension(file_format),
         )
         return self._output_path(self._restriction_shapes, filename)
 
@@ -459,14 +515,20 @@ class Paths:
     # ---------- BASE OUTPUT FILEPATHS ----------
     ## ------ LANDSCAPE SERVICES ------
 
-    def ls_out(self, ls: str) -> Path:
-        return self._ensure_dir(self._ls_dir / f"{ls}.shp")
+    def ls_out(self, ls: str, file_format: GeoVectorFormat = "shp") -> Path:
+        return self._ensure_dir(
+            self._ls_dir / f"{ls}{self._vector_extension(file_format)}"
+        )
 
-    def lq_out(self, lq: str) -> Path:
-        return self._ensure_dir(self._lq_dir / f"{lq}.shp")
+    def lq_out(self, lq: str, file_format: GeoVectorFormat = "shp") -> Path:
+        return self._ensure_dir(
+            self._lq_dir / f"{lq}{self._vector_extension(file_format)}"
+        )
 
-    def lq_full_out(self) -> Path:
-        return self._ensure_dir(self._landscape_services / "LQ.shp")
+    def lq_full_out(self, file_format: GeoVectorFormat = "shp") -> Path:
+        return self._ensure_dir(
+            self._landscape_services / f"LQ{self._vector_extension(file_format)}"
+        )
 
     ## ------ RASTER PROCESSING ------
 
@@ -545,6 +607,7 @@ class Paths:
         restriction: str,
         level: str,
         scenario: Optional[str] = None,
+        file_format: GeoVectorFormat = "shp",
     ) -> Path:
         """Build output paths for restriction zone shapefiles with hierarchical naming.
 
@@ -580,29 +643,54 @@ class Paths:
         """
         if restriction == "merged":
             return self._output_shape(
-                self._restriction_shapes, energy, "restrictions", scenario=scenario
+                self._restriction_shapes,
+                energy,
+                "restrictions",
+                scenario=scenario,
+                file_format=file_format,
             )
         else:
             if level == "merged":
                 raise ValueError("level='merged' is only valid if restriction='merged'")
             return self._output_shape(
-                self._restriction_shapes, energy, restriction, level, scenario=scenario
+                self._restriction_shapes,
+                energy,
+                restriction,
+                level,
+                scenario=scenario,
+                file_format=file_format,
             )
 
-    def exc_dissolved_out(self) -> Path:
-        return self._ensure_dir(self._restriction_shapes / "EXC_dissolved.shp")
-
-    def pv_centroids_points_out(self, scenario: Optional[str] = None) -> Path:
-        return self._output_shape(
-            self._pv_centroids, "pv", "centroid_point", scenario=scenario
+    def exc_dissolved_out(self, file_format: GeoVectorFormat = "shp") -> Path:
+        return self._ensure_dir(
+            self._restriction_shapes
+            / f"EXC_dissolved{self._vector_extension(file_format)}"
         )
 
-    def pv_centroids_filtered_out(self, scenario: Optional[str] = None) -> Path:
+    def pv_centroids_points_out(
+        self,
+        scenario: Optional[str] = None,
+        file_format: GeoVectorFormat = "shp",
+    ) -> Path:
+        return self._output_shape(
+            self._pv_centroids,
+            "pv",
+            "centroid_point",
+            scenario=scenario,
+            file_format=file_format,
+        )
+
+    def pv_centroids_filtered_out(
+        self,
+        scenario: Optional[str] = None,
+        file_format: GeoVectorFormat = "shp",
+    ) -> Path:
         return self._output_shape(
             self._pv_centroids,
             "pv",
             "free_filtered_centroids_polygon",
             scenario=scenario,
+            file_format=file_format,
         )
 
     def mean_per_landscape_excel_out(self) -> Path:
@@ -613,7 +701,11 @@ class Paths:
     ## ------ NEGOTIATION PROCESSING ------
 
     def shape_restriction_numerical_out(
-        self, energy: str, how: str, scenario: Optional[str]
+        self,
+        energy: str,
+        how: str,
+        scenario: Optional[str],
+        file_format: GeoVectorFormat = "shp",
     ) -> Path:
         return self._output_shape(
             self._negotiation_shapes,
@@ -621,6 +713,7 @@ class Paths:
             "restriction_numerical",
             how,
             scenario=scenario,
+            file_format=file_format,
         )
 
     def rasterized_restriction_out(

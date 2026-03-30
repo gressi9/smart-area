@@ -19,6 +19,7 @@ from core.utils import (
 )
 
 from config import scenarios
+from config.paths import GeoVectorFormat
 
 from pipeline import pipeline_step
 
@@ -32,6 +33,7 @@ class Negotiation:
             energy=kw.get("energy"),
             how=kw.get("how"),
             scenario=kw.get("scenario"),
+            file_format=kw.get("save_format", "shp"),
         ),
         deps=["res.merge_full_restriction_map"],
     )
@@ -40,6 +42,7 @@ class Negotiation:
         energy: str,
         how: Literal["100", "1"],
         scenario: Optional[str] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
     ) -> Path:
         """Convert restriction shapefile status categories to numerical values.
@@ -91,13 +94,22 @@ class Negotiation:
                 "scenario",
             )
 
-        save_fn = self.main.paths.shape_restriction_numerical_out(energy, how, scenario)
+        save_fn = self.main.paths.shape_restriction_numerical_out(
+            energy,
+            how,
+            scenario,
+            file_format=save_format,
+        )
         # create file paths
         shp_path = self.main.paths.restrictions_out(
-            energy, "merged", "merged", scenario
+            energy,
+            "merged",
+            "merged",
+            scenario,
+            file_format=save_format,
         )
         # read shapefile
-        shp = gpd.read_file(shp_path)
+        shp = gpd.read_file(self.main.paths.resolve_existing_vector_path(shp_path))
         # map status to numerical values
         if how == "100":
             numerical_dict = {
@@ -115,7 +127,11 @@ class Negotiation:
         shp["status"] = shp["status"].map(numerical_dict)  # type: ignore
 
         if save:
-            shp.to_file(save_fn, driver="ESRI Shapefile", mode="w")
+            shp.to_file(
+                save_fn,
+                driver=self.main.paths.vector_driver(save_format),
+                mode="w",
+            )
 
         return save_fn
 
@@ -138,6 +154,7 @@ class Negotiation:
         energy: str,
         how: str,
         scenario: Optional[str] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
     ) -> Path:
         """Convert numerically encoded restriction shapefile to raster format.
@@ -201,9 +218,12 @@ class Negotiation:
 
         # Read shapefile
         shp_path = self.main.paths.shape_restriction_numerical_out(
-            energy, how, scenario
+            energy,
+            how,
+            scenario,
+            file_format=save_format,
         )
-        shp = gpd.read_file(shp_path)
+        shp = gpd.read_file(self.main.paths.resolve_existing_vector_path(shp_path))
 
         # Ensure shapefile is in same CRS as template
         if shp.crs != template_meta["crs"]:
@@ -252,6 +272,7 @@ class Negotiation:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[str] = None,
+        save_format: GeoVectorFormat = "shp",
         **kwargs,
     ) -> Path:
         validate_inputs(
@@ -298,6 +319,7 @@ class Negotiation:
         energy: str,
         scenario: Optional[str] = None,
         res_to_create: Optional[str] = None,
+        save_format: GeoVectorFormat = "shp",
         save: bool = False,
     ) -> Path:
         """Compute agreement map combining survey preferences with restriction zones.
@@ -362,10 +384,16 @@ class Negotiation:
             # agreement for a single restriction (clip the mean raster by shape)
             raster_path = self.main.paths.raster_mean_out(energy)
             shape_path = self.main.paths.restrictions_out(
-                energy, res_to_create, "overlay", scenario
+                energy,
+                res_to_create,
+                "overlay",
+                scenario,
+                file_format=save_format,
             )
 
-            shp = gpd.read_file(shape_path)
+            shp = gpd.read_file(
+                self.main.paths.resolve_existing_vector_path(shape_path)
+            )
 
             with rio.open(raster_path) as src:
                 shapes = [mapping(geom) for geom in shp.geometry]
