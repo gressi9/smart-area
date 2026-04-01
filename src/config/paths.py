@@ -689,12 +689,6 @@ class Paths:
                 file_format=file_format,
             )
 
-    def exc_dissolved_out(self, file_format: GeoVectorFormat = "shp") -> Path:
-        return self._ensure_dir(
-            self._restriction_shapes
-            / f"EXC_dissolved{self._vector_extension(file_format)}"
-        )
-
     def pv_centroids_points_out(
         self,
         scenario: Optional[str] = None,
