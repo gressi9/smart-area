@@ -28,88 +28,6 @@ class Restrictions:
     def __init__(self, main: "Main"):
         self.main = main
 
-    def _load_texc_mask(
-        self,
-        save_format: GeoVectorFormat,
-    ) -> gpd.GeoDataFrame:
-        """Load technical exclusion mask for overlay subtraction."""
-
-        texc_source_fp = self.main.paths.resolve_existing_vector_path(
-            self.main.paths.lq_out("EXC", file_format=save_format)
-        )
-        texc_source = gpd.read_file(texc_source_fp)
-        return texc_source.dissolve()[["geometry"]]
-
-    def _compute_overlay_layers(
-        self,
-        energy: str,
-        scenario: Optional[str],
-        restrictions_list: List[str],
-        save_format: GeoVectorFormat,
-    ) -> Dict[str, gpd.GeoDataFrame]:
-        """Compute overlayed restriction layers in memory."""
-        texc_shp = self._load_texc_mask(save_format)
-
-        needed: set[str] = set()
-        for restriction in restrictions_list:
-            if restriction == "exc":
-                needed.update(["exc"])
-            elif restriction == "res":
-                needed.update(["res", "exc"])
-            elif restriction == "free":
-                needed.update(["free", "res", "exc"])
-            else:
-                raise ValueError(f"Invalid restriction value: {restriction}")
-
-        needed_list = [r for r in self.main.ls.key_list_restrictions if r in needed]
-
-        base_shape_fps = self._select_restrictions_shape_output(
-            energy,
-            scenario,
-            needed_list,
-            save_format=save_format,
-        )
-
-        base_shapes: Dict[str, gpd.GeoDataFrame] = {}
-        for restriction in needed_list:
-            base_fp = base_shape_fps[restriction]
-            base_shapes[restriction] = gpd.read_file(
-                self.main.paths.resolve_existing_vector_path(base_fp)
-            )
-
-        dissolved_shapes = {
-            key: value.dissolve()[["geometry"]] for key, value in base_shapes.items()
-        }
-
-        overlay_results: Dict[str, gpd.GeoDataFrame] = {}
-        for restriction in restrictions_list:
-            overlay = base_shapes[restriction].copy()
-
-            if restriction == "exc":
-                subtraction_layers = [texc_shp]
-            elif restriction == "res":
-                subtraction_layers = [dissolved_shapes["exc"], texc_shp]
-            elif restriction == "free":
-                subtraction_layers = [
-                    dissolved_shapes["res"],
-                    dissolved_shapes["exc"],
-                    texc_shp,
-                ]
-            else:
-                raise ValueError(f"Invalid restriction value: {restriction}")
-
-            for layer in subtraction_layers:
-                if overlay.crs is not None and overlay.crs != layer.crs:
-                    layer = layer.to_crs(overlay.crs)
-                overlay = overlay.overlay(layer, how="difference")
-
-            overlay = overlay[
-                ~overlay.geometry.is_empty & overlay.geometry.notnull()
-            ].copy()
-            overlay_results[restriction] = overlay
-
-        return overlay_results
-
     def _select_restrictions_shape_output(
         self,
         energy: str,
@@ -163,7 +81,12 @@ class Restrictions:
         return results
 
     @pipeline_step(
-        output=lambda self, **kw: self._select_restrictions_shape_output(**kw),
+        output=lambda self, **kw: self._select_restrictions_shape_output(
+            energy=kw.get("energy"),
+            scenario=kw.get("scenario"),
+            res_to_create=kw.get("res_to_create"),
+            save_format=kw.get("save_format", "shp"),
+        ),
         deps=["ls.create_full_lq"],
     )
     def select_restrictions_shape(
@@ -259,153 +182,87 @@ class Restrictions:
 
         return results
 
-    def _dissolve_shp_output(
+    def _load_texc_mask(
+        self,
+        save_format: GeoVectorFormat,
+    ) -> gpd.GeoDataFrame:
+        """Load technical exclusion mask for overlay subtraction."""
+
+        texc_source_fp = self.main.paths.resolve_existing_vector_path(
+            self.main.paths.lq_out("EXC", file_format=save_format)
+        )
+        texc_source = gpd.read_file(texc_source_fp)
+        return texc_source.dissolve()[["geometry"]]
+
+    def _compute_overlay_layers(
         self,
         energy: str,
-        scenario: Optional[str] = None,
-        res_to_create: Optional[Union[str, List[str]]] = None,
-        save_format: GeoVectorFormat = "shp",
-    ) -> Dict[str, Path]:
-        """Return output file paths for restriction shapefiles without performing I/O operations.
+        scenario: Optional[str],
+        restrictions_list: List[str],
+        save_format: GeoVectorFormat,
+    ) -> Dict[str, gpd.GeoDataFrame]:
+        """Compute overlayed restriction layers in memory."""
+        texc_shp = self._load_texc_mask(save_format)
 
-        Lightweight helper method that determines the expected output file paths for dissolved restriction
-        shapefiles. Used by the pipeline system to resolve dependencies and validate outputs
-        without reading or creating actual files.
-        """
-        validate_inputs(
-            energy,
-            self.main.energy,
-            "energy",
-        )
-        if scenario:
-            validate_inputs(
-                scenario,
-                scenarios,
-                "scenario",
-            )
-        if res_to_create:
-            validate_inputs(
-                res_to_create,
-                self.main.ls.key_list_restrictions,
-                "res_to_create",
-            )
-
-        restrictions_list = (
-            convert_string_to_list(res_to_create)
-            if res_to_create
-            else self.main.ls.key_list_restrictions
-        )
-
-        results: Dict[str, Path] = {}
+        needed: set[str] = set()
         for restriction in restrictions_list:
-            if res_to_create and restriction not in res_to_create:
-                continue
-            save_fn = self.main.paths.restrictions_out(
-                energy,
-                restriction,
-                "dissolved",
-                scenario,
-                file_format=save_format,
-            )
-            results[restriction] = save_fn
+            if restriction == "exc":
+                needed.update(["exc"])
+            elif restriction == "res":
+                needed.update(["res", "exc"])
+            elif restriction == "free":
+                needed.update(["free", "res", "exc"])
+            else:
+                raise ValueError(f"Invalid restriction value: {restriction}")
 
-        return results
+        needed_list = [r for r in self.main.ls.key_list_restrictions if r in needed]
 
-    @pipeline_step(
-        output=lambda self, **kw: self._dissolve_shp_output(**kw),
-        deps=["select_restrictions_shape"],
-    )
-    def dissolve_shp(
-        self,
-        energy: str,
-        scenario: Optional[str] = None,
-        res_to_create: Optional[Union[str, List[str]]] = None,
-        save_format: GeoVectorFormat = "shp",
-        save: bool = False,
-        plotter: bool = False,
-    ) -> Dict[str, Path]:
-        """Dissolve restriction area shapefiles into unified geometries for each restriction type.
-
-        Reads base restriction shapefiles (exclusion, restricted, or free areas) and merges
-        all individual geometries within each restriction type into single continuous polygons.
-        This simplifies the geometries for efficient spatial operations and creates cleaner
-        map boundaries.
-
-        Parameters
-        ----------
-        energy : str
-            Energy type, either "wind" or "pv"
-        scenario : Optional[str], optional
-            Scenario name for different restriction configurations (e.g., spatial planning
-            scenarios), by default None
-        res_to_create : Optional[Union[str, List[str]]], optional
-            Specific restriction(s) to dissolve - can be a single restriction name or list of
-            names (e.g., "exc", "res", "free"). If None, dissolves all restrictions, by default None
-        save : bool, optional
-            Whether to save the dissolved shapefiles to disk, by default False
-        plotter : bool, optional
-            Whether to display plots of the dissolved restriction areas, by default False
-
-        Returns
-        -------
-        Dict[str, Path]
-            Dictionary mapping restriction names (keys) to their dissolved shapefile paths (values)
-        """
-        validate_inputs(
+        base_shape_fps = self._select_restrictions_shape_output(
             energy,
-            self.main.energy,
-            "energy",
-        )
-        if scenario:
-            validate_inputs(
-                scenario,
-                scenarios,
-                "scenario",
-            )
-        if res_to_create:
-            validate_inputs(
-                res_to_create,
-                self.main.ls.key_list_restrictions,
-                "res_to_create",
-            )
-        restrictions_list = (
-            convert_string_to_list(res_to_create)
-            if res_to_create
-            else self.main.ls.key_list_restrictions
+            scenario,
+            needed_list,
+            save_format=save_format,
         )
 
-        results: Dict[str, Path] = {}
+        base_shapes: Dict[str, gpd.GeoDataFrame] = {}
+        for restriction in needed_list:
+            base_fp = base_shape_fps[restriction]
+            base_shapes[restriction] = gpd.read_file(
+                self.main.paths.resolve_existing_vector_path(base_fp)
+            )
+
+        dissolved_shapes = {
+            key: value.dissolve()[["geometry"]] for key, value in base_shapes.items()
+        }
+
+        overlay_results: Dict[str, gpd.GeoDataFrame] = {}
         for restriction in restrictions_list:
-            if res_to_create and restriction not in res_to_create:
-                continue
-            save_fn = self.main.paths.restrictions_out(
-                energy,
-                restriction,
-                "dissolved",
-                scenario,
-                file_format=save_format,
-            )
-            plot_title = f"Dissolved shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
+            overlay = base_shapes[restriction].copy()
 
-            shp_path = self.main.paths.restrictions_out(
-                energy,
-                restriction,
-                "base",
-                scenario,
-                file_format=save_format,
-            )
-            shp = gpd.read_file(self.main.paths.resolve_existing_vector_path(shp_path))
-            shp_dissolved = shp.dissolve()  # dissolve all geometries into a single one
-            if plotter:
-                quick_plot("shape", shp_dissolved, plot_title)
-            if save:
-                self.main.paths.save_vector(
-                    shp_dissolved[["geometry"]], save_fn, file_format=save_format
-                )
+            if restriction == "exc":
+                subtraction_layers = [texc_shp]
+            elif restriction == "res":
+                subtraction_layers = [dissolved_shapes["exc"], texc_shp]
+            elif restriction == "free":
+                subtraction_layers = [
+                    dissolved_shapes["res"],
+                    dissolved_shapes["exc"],
+                    texc_shp,
+                ]
+            else:
+                raise ValueError(f"Invalid restriction value: {restriction}")
 
-            results[restriction] = save_fn
+            for layer in subtraction_layers:
+                if overlay.crs is not None and overlay.crs != layer.crs:
+                    layer = layer.to_crs(overlay.crs)
+                overlay = overlay.overlay(layer, how="difference")
 
-        return results
+            overlay = overlay[
+                ~overlay.geometry.is_empty & overlay.geometry.notnull()
+            ].copy()
+            overlay_results[restriction] = overlay
+
+        return overlay_results
 
     def _overlay_shapes_restriction_output(
         self,
@@ -459,8 +316,13 @@ class Restrictions:
         return results
 
     @pipeline_step(
-        output=lambda self, **kw: self._overlay_shapes_restriction_output(**kw),
-        deps=["dissolve_shp", "dissolve_texc"],
+        output=lambda self, **kw: self._overlay_shapes_restriction_output(
+            energy=kw.get("energy"),
+            scenario=kw.get("scenario"),
+            res_to_create=kw.get("res_to_create"),
+            save_format=kw.get("save_format", "shp"),
+        ),
+        deps=["select_restrictions_shape"],
     )
     def overlay_shapes_restriction(
         self,
