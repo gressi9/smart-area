@@ -6,21 +6,30 @@ os.environ["PROJ_LIB"] = r"C:\OSGeo4W\share\proj"
 
 from main import ingo, lauspree
 
-ingo.ls.create_ls(save=True, save_format="geojson")
+# ingo.res.overlay_shapes_restriction(
+#     "wind", res_to_create="free", save_format="geojson", save=True
+# )
+
+ingo.res.merge_full_restriction_map("pv", save_format="geojson", save=True)
 
 # for energy in ["pv", "wind"]:
-#     ingo.pipeline.run(
-#         "raster.raster_mean",
-#         # "neg.comparison",
-#         # "neg.rasterize_shape_restrictions",
-#         group="landscapes",
-#         # data="cluster",
-#         # column="field",
-#         energy=energy,
-#         # how="1",
-#         save=True,
-#         # overwrite=True,
-#     )
+# ingo.pipeline.run(
+#     # "res.overlay_shapes_restriction",
+#     # "res.create_pv_centroids",
+#     "res.merge_full_restriction_map",
+#     # "neg.comparison",
+#     # "neg.rasterize_shape_restrictions",
+#     # group="landscapes",
+#     # data="cluster",
+#     # column="field",
+#     energy="pv",
+#     # res_to_create="free",
+#     # how="1",
+#     save=True,
+#     save_format="geojson",
+#     overwrite=True,
+#     cascade=False,
+# )
 
 # ingo.plot.plot(
 #     kind="comparison",

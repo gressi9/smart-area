@@ -2,11 +2,9 @@
 
 from pathlib import Path
 import geopandas as gpd
-from shapely.geometry import box, MultiPolygon
-
-from typing import Any, Dict, List, TYPE_CHECKING, Optional, Union, cast
-
 import pandas as pd
+
+from typing import Dict, List, TYPE_CHECKING, Optional, Union
 
 if TYPE_CHECKING:
     from main import Main
@@ -30,118 +28,15 @@ class Restrictions:
         self.main = main
         self._overlay_cache: Dict[tuple[str, str], gpd.GeoDataFrame] = {}
 
-    def _make_valid_geometries(self, gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-        """Repair invalid geometries while preserving all non-geometry attributes."""
-        repaired = gdf.copy()
-        geometries = list(repaired.geometry)
-        has_invalid = False
-        for geom in geometries:
-            if geom is not None and hasattr(geom, "is_valid") and not geom.is_valid:
-                has_invalid = True
-                break
-
-        if has_invalid:
-            try:
-                from shapely import make_valid as shapely_make_valid
-            except ImportError:
-                from shapely.validation import make_valid as shapely_make_valid
-
-            fixed_geometries = []
-            for geom in geometries:
-                if geom is None:
-                    fixed_geometries.append(None)
-                elif hasattr(geom, "is_valid") and not geom.is_valid:
-                    fixed_geometries.append(shapely_make_valid(cast(Any, geom)))
-                else:
-                    fixed_geometries.append(geom)
-
-            repaired = repaired.set_geometry(
-                gpd.GeoSeries(
-                    cast(Any, fixed_geometries),
-                    index=repaired.index,
-                    crs=repaired.crs,
-                )
-            )
-
-        repaired = repaired[
-            ~repaired.geometry.is_empty & repaired.geometry.notnull()
-        ].copy()
-        return repaired
-
-    def _prefilter_by_bounds(
-        self, source: gpd.GeoDataFrame, mask: gpd.GeoDataFrame
-    ) -> gpd.GeoDataFrame:
-        """Return only mask geometries intersecting source bounds to reduce overlay load."""
-        if source.empty or mask.empty:
-            return mask
-
-        minx, miny, maxx, maxy = source.total_bounds
-        if minx >= maxx or miny >= maxy:
-            return mask
-
-        bbox = box(minx, miny, maxx, maxy)
-        hit_idx = mask.sindex.query(bbox, predicate="intersects")
-        if len(hit_idx) == 0:
-            return mask.iloc[0:0].copy()
-        return mask.iloc[hit_idx].copy()
-
-    def _to_polygonal_geometry(self, geom):
-        """Convert geometry to polygonal geometry or return None if not polygonal."""
-        if geom is None or geom.is_empty:
-            return None
-
-        geom_type = geom.geom_type
-        if geom_type in ("Polygon", "MultiPolygon"):
-            return geom
-
-        if geom_type == "GeometryCollection":
-            polys = []
-            for part in geom.geoms:
-                if part.is_empty:
-                    continue
-                if part.geom_type == "Polygon":
-                    polys.append(part)
-                elif part.geom_type == "MultiPolygon":
-                    polys.extend(list(part.geoms))
-
-            if not polys:
-                return None
-            if len(polys) == 1:
-                return polys[0]
-            return MultiPolygon(polys)
-
-        return None
-
-    def _ensure_polygonal_gdf(self, gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-        """Keep only polygonal geometries to match shapefile POLYGON layer constraints."""
-        polygonal = gdf.copy()
-        polygonal = polygonal.set_geometry(
-            gpd.GeoSeries(
-                cast(
-                    Any,
-                    [self._to_polygonal_geometry(geom) for geom in polygonal.geometry],
-                ),
-                index=polygonal.index,
-                crs=polygonal.crs,
-            )
-        )
-        polygonal = polygonal[
-            polygonal.geometry.notnull() & ~polygonal.geometry.is_empty
-        ].copy()
-        return polygonal
-
-    def _get_cached_clean_layer(
-        self, cache_key: tuple[str, str], loader
-    ) -> gpd.GeoDataFrame:
-        """Load, clean, cache, and return a GeoDataFrame copy for overlay use."""
+    def _get_cached_layer(self, cache_key: tuple[str, str], loader) -> gpd.GeoDataFrame:
+        """Load, cache, and return a GeoDataFrame copy for overlay use."""
         cached = self._overlay_cache.get(cache_key)
         if cached is not None:
             return cached.copy()
 
         layer = loader()
-        cleaned = self._ensure_polygonal_gdf(self._make_valid_geometries(layer))
-        self._overlay_cache[cache_key] = cleaned
-        return cleaned.copy()
+        self._overlay_cache[cache_key] = layer
+        return layer.copy()
 
     def _select_restrictions_shape_output(
         self,
@@ -273,7 +168,6 @@ class Restrictions:
                 self.main.paths.lq_full_out(file_format=save_format)
             )
         )
-        shp_lq = self._make_valid_geometries(shp_lq)
 
         for restriction in restrictions_list:
             if res_to_create and restriction not in res_to_create:
@@ -305,7 +199,6 @@ class Restrictions:
         save_format: GeoVectorFormat,
     ) -> gpd.GeoDataFrame:
         """Load technical exclusion mask for overlay subtraction."""
-
         texc_source_fp = self.main.paths.resolve_existing_vector_path(
             self.main.paths.lq_out("EXC", file_format=save_format)
         )
@@ -314,7 +207,7 @@ class Restrictions:
         def _load_texc() -> gpd.GeoDataFrame:
             return gpd.read_file(texc_source_fp)
 
-        texc_source = self._get_cached_clean_layer(cache_key, _load_texc)
+        texc_source = self._get_cached_layer(cache_key, _load_texc)
         return texc_source.dissolve()[["geometry"]]
 
     def _compute_overlay_layers(
@@ -324,7 +217,7 @@ class Restrictions:
         restrictions_list: List[str],
         save_format: GeoVectorFormat,
     ) -> Dict[str, gpd.GeoDataFrame]:
-        """Compute overlayed restriction layers in memory."""
+        """Compute overlayed restriction layers using geopandas.overlay with make_valid."""
         texc_shp = self._load_texc_mask(save_format)
 
         needed: set[str] = set()
@@ -356,7 +249,7 @@ class Restrictions:
             def _load_base_shape() -> gpd.GeoDataFrame:
                 return gpd.read_file(resolved_base_fp)
 
-            base_shapes[restriction] = self._get_cached_clean_layer(
+            base_shapes[restriction] = self._get_cached_layer(
                 cache_key,
                 _load_base_shape,
             )
@@ -383,29 +276,10 @@ class Restrictions:
             for layer in subtraction_layers:
                 if overlay.crs is not None and overlay.crs != layer.crs:
                     layer = layer.to_crs(overlay.crs)
-                layer = self._prefilter_by_bounds(overlay, layer)
-                if layer.empty:
-                    continue
-
-                # Union mask once, then apply vectorized difference to preserve attributes.
-                try:
-                    mask_geometry = layer.geometry.union_all()
-                except AttributeError:
-                    mask_geometry = layer.unary_union
-
-                if mask_geometry is None or mask_geometry.is_empty:
-                    continue
-
-                overlay = overlay.set_geometry(
-                    overlay.geometry.difference(mask_geometry)
-                )
-                overlay = self._ensure_polygonal_gdf(overlay)
                 if overlay.empty:
                     break
+                overlay = gpd.overlay(overlay, layer, how="difference", make_valid=True)
 
-            overlay = overlay[
-                ~overlay.geometry.is_empty & overlay.geometry.notnull()
-            ].copy()
             overlay_results[restriction] = overlay
 
         return overlay_results
@@ -664,14 +538,21 @@ class Restrictions:
         )
 
         shp_list = []
+        merged_crs = None
         for restriction in restrictions_list:
             shape_fp = overlays[restriction]
             shp = gpd.read_file(self.main.paths.resolve_existing_vector_path(shape_fp))
+            if merged_crs is None:
+                merged_crs = shp.crs
+            elif shp.crs is not None and shp.crs != merged_crs:
+                shp = shp.to_crs(merged_crs)
+            elif shp.crs is None and merged_crs is not None:
+                shp = shp.set_crs(merged_crs, allow_override=True)
             shp["status"] = restriction
             shp_list.append(shp)
         # Ensure the merged object is a GeoDataFrame, not a Series
         shp_restrictions_merged = gpd.GeoDataFrame(
-            pd.concat(shp_list), geometry="geometry", crs=self.main.crs
+            pd.concat(shp_list, ignore_index=True), geometry="geometry", crs=merged_crs
         )
         if plotter:
             quick_plot(
