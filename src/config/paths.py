@@ -1,8 +1,8 @@
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, List
 from glob import glob
 
-from .shared import PlotKind
+from .shared import PlotKind, SCENARIO_DISTANCE_OVERRIDES
 
 GeoVectorFormat = Literal["shp", "geojson"]
 
@@ -422,6 +422,34 @@ class Paths:
 
     def _scenario_table(self, scenario: str) -> Path:
         return self.DATA_SOURCE / f"LQ_{self.short}_scenario_{scenario}.xlsx"
+
+    def get_scenario_distance_files(
+        self,
+        scenario: Optional[str],
+    ) -> Optional[List[str]]:
+        """Get list of available distance settlement shapefiles for region+scenario.
+
+        Returns the list of shapefile names available as distance-buffered alternatives
+        for the specified region and scenario. These may be used in place of default
+        area code shapefiles when the area code appears in the restriction's area code
+        list.
+
+        Parameters
+        ----------
+        scenario : Optional[str]
+            Scenario name, or None for default (no distance files)
+
+        Returns
+        -------
+        Optional[List[str]]
+            List of shapefile names if region+scenario has distance files, None otherwise
+        """
+        if scenario is None:
+            return None
+        region_overrides = SCENARIO_DISTANCE_OVERRIDES.get(self.short)
+        if not region_overrides:
+            return None
+        return region_overrides.get(scenario)
 
     # ---------- DERIVED / CONTEXT-SPECIFIC FILES ----------
 

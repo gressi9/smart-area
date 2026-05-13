@@ -181,8 +181,64 @@ class Restrictions:
             )
             plot_title = f"Shape for {energy} {restriction} in {self.main.region} (scenario: {scenario})"
 
+            # Get table-based area codes for this restriction (table is source of truth)
             restriction_ac_list = area_codes_restriction[energy][restriction]
-            selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
+
+            # Check if scenario has distance settlement shapefiles available
+            distance_files = self.main.paths.get_scenario_distance_files(scenario=scenario)
+            
+            if distance_files:
+                # Build mapping of area code to distance shapefile name
+                # Pattern: SELQ_<area_code>_..._<distance>.shp
+                distance_by_ac = {}
+                for fname in distance_files:
+                    # Extract area code from filename (e.g., SELQ_2410_... -> 2410)
+                    parts = fname.split("_")
+                    if len(parts) >= 2 and parts[0] == "SELQ" and parts[1].isdigit():
+                        area_code = int(parts[1])
+                        distance_by_ac[area_code] = fname
+                
+                # Load area codes from table, substituting distance files where available
+                frames = []
+                for ac in restriction_ac_list:
+                    if ac in distance_by_ac:
+                        # Use distance file for this area code
+                        distance_path = self.main.paths._shapes / distance_by_ac[ac]
+                        resolved_path = self.main.paths.resolve_existing_vector_path(
+                            distance_path
+                        )
+                        if not resolved_path.exists():
+                            raise FileNotFoundError(
+                                f"Distance shapefile not found: {distance_path}"
+                            )
+                        try:
+                            dist_gdf = gpd.read_file(resolved_path)
+                            if dist_gdf.crs is not None and dist_gdf.crs != self.main.crs:
+                                dist_gdf = dist_gdf.to_crs(self.main.crs)
+                            frames.append(dist_gdf)
+                        except Exception as e:
+                            print(
+                                f"Warning: Failed to read distance shapefile {distance_path}: {e}"
+                            )
+                    else:
+                        # No distance file for this area code, use default
+                        ac_shp = shp_lq[shp_lq["AREA_CODE"] == ac]
+                        if not ac_shp.empty:
+                            frames.append(ac_shp)
+                
+                if frames:
+                    selected_shp = pd.concat(frames, ignore_index=True)
+                    selected_shp = gpd.GeoDataFrame(
+                        selected_shp, geometry="geometry", crs=self.main.crs
+                    )
+                else:
+                    raise ValueError(
+                        f"No valid shapefiles loaded for {restriction}"
+                    )
+            else:
+                # No distance files for this scenario; use standard table-based selection
+                selected_shp = shp_lq[shp_lq["AREA_CODE"].isin(restriction_ac_list)]
+
             if plotter:
                 quick_plot("shape", selected_shp, plot_title)
             if save:
