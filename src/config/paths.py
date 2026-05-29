@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional, List
 from glob import glob
 
-from .shared import PlotKind, SCENARIO_DISTANCE_OVERRIDES
+from .shared import PlotKind, SCENARIO_DISTANCE_OVERRIDES, STANDARD_DISTANCE_FILES
 
 GeoVectorFormat = Literal["shp", "geojson"]
 
@@ -450,6 +450,22 @@ class Paths:
         if not region_overrides:
             return None
         return region_overrides.get(scenario)
+
+    def get_region_distance_files(self) -> Optional[List[str]]:
+        """Get all scenario-specific distance shapefiles defined for this region."""
+        region_overrides = SCENARIO_DISTANCE_OVERRIDES.get(self.short)
+        if not region_overrides:
+            return None
+
+        distance_files: List[str] = []
+        for shapefile_names in region_overrides.values():
+            distance_files.extend(shapefile_names)
+
+        return distance_files or None
+
+    def get_standard_distance_files(self) -> Optional[List[str]]:
+        """Get the standard distance shapefiles defined for this region."""
+        return STANDARD_DISTANCE_FILES.get(self.short)
 
     # ---------- DERIVED / CONTEXT-SPECIFIC FILES ----------
 

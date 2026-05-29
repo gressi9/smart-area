@@ -348,6 +348,7 @@ class LandscapeServices:
     def _create_lq_dict(
         self,
         printer: bool = False,
+        include_scenario_distance_files: bool = False,
     ) -> Dict[str, Dict[str, Dict[int, Path]]]:
         """Build hierarchical dictionary mapping LQ → LS → Area Code → Shapefile paths.
 
@@ -371,26 +372,59 @@ class LandscapeServices:
             For example: {"ALQ": {"RTL": {1110: Path("...1110.shp"), 1112: Path("...1112.shp")},
             "AGR": {2234: Path("...2234.shp")}}, ...}
         """
-        lq_dict = {
-            lq: {
-                ls: {
-                    ac: shp
-                    for ac in self.valid_ac
-                    if ac
-                    in self.lq_df.loc[self.lq_df["LS_TEXT"] == ls, "AREA_CODE"]
-                    .unique()  # type: ignore
-                    .tolist()
-                    for shp in self.shapes_list
-                    if str(ac) in shp.name
-                }
-                for ls in self.valid_ls
-                if ls
-                in self.lq_df.loc[self.lq_df["LQ_TEXT"] == lq, "LS_TEXT"]
-                .unique()  # type: ignore
-                .tolist()
-            }
-            for lq in self.valid_lq
+        standard_distance_files = {
+            name.lower()
+            for name in self.main.paths.get_standard_distance_files() or []
         }
+        scenario_distance_files = {
+            name.lower()
+            for name in self.main.paths.get_region_distance_files() or []
+        }
+
+        def select_shape_for_ac(ac: int) -> Optional[Path]:
+            matching_shapes = [shp for shp in self.shapes_list if str(ac) in shp.name]
+            if not matching_shapes:
+                return None
+
+            for shp in matching_shapes:
+                if shp.name.lower() in standard_distance_files:
+                    return shp
+
+            if include_scenario_distance_files:
+                for shp in matching_shapes:
+                    if shp.name.lower() in scenario_distance_files:
+                        return shp
+
+            for shp in matching_shapes:
+                if shp.name.lower() not in scenario_distance_files:
+                    return shp
+
+            return matching_shapes[0]
+
+        lq_dict: Dict[str, Dict[str, Dict[int, Path]]] = {}
+        for lq in self.valid_lq:
+            lq_dict[lq] = {}
+            valid_ls_for_lq = self.lq_df.loc[
+                self.lq_df["LQ_TEXT"] == lq, "LS_TEXT"
+            ].unique().tolist()
+            for ls in self.valid_ls:
+                if ls not in valid_ls_for_lq:
+                    continue
+
+                valid_ac_for_ls = self.lq_df.loc[
+                    self.lq_df["LS_TEXT"] == ls, "AREA_CODE"
+                ].unique().tolist()
+                ac_dict: Dict[int, Path] = {}
+                for ac in self.valid_ac:
+                    if ac not in valid_ac_for_ls:
+                        continue
+
+                    shp = select_shape_for_ac(ac)
+                    if shp is not None:
+                        ac_dict[ac] = shp
+
+                lq_dict[lq][ls] = ac_dict
+
         if printer:
             print(f"LQ Dictionary for region {self.main.region}:\n{lq_dict}\n")
 

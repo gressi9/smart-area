@@ -26,6 +26,17 @@ scenarios: List[str] = [
 #         "SELQ_2413_wohnbauf_io_800.shp",
 #     ],
 # },
+STANDARD_DISTANCE_FILES: Dict[str, List[str]] = {
+    "ingo": [
+        "SELQ_2410_wohnbauf_io_800.shp",
+        "SELQ_2412_fbfp_800.shp",
+        "SELQ_2413_fgn_io_800.shp",
+    ],
+    "lauspree": [
+        "SELQ_2410_sie_1000m.shp",
+    ],
+}
+
 SCENARIO_DISTANCE_OVERRIDES: Dict[str, Dict[str, List[str]]] = {
     "ingo": {
         "distance-400": [
