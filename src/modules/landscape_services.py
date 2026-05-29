@@ -373,12 +373,10 @@ class LandscapeServices:
             "AGR": {2234: Path("...2234.shp")}}, ...}
         """
         standard_distance_files = {
-            name.lower()
-            for name in self.main.paths.get_standard_distance_files() or []
+            name.lower() for name in self.main.paths.get_standard_distance_files() or []
         }
         scenario_distance_files = {
-            name.lower()
-            for name in self.main.paths.get_region_distance_files() or []
+            name.lower() for name in self.main.paths.get_region_distance_files() or []
         }
 
         def select_shape_for_ac(ac: int) -> Optional[Path]:
@@ -404,16 +402,18 @@ class LandscapeServices:
         lq_dict: Dict[str, Dict[str, Dict[int, Path]]] = {}
         for lq in self.valid_lq:
             lq_dict[lq] = {}
-            valid_ls_for_lq = self.lq_df.loc[
-                self.lq_df["LQ_TEXT"] == lq, "LS_TEXT"
-            ].unique().tolist()
+            valid_ls_for_lq = (
+                self.lq_df.loc[self.lq_df["LQ_TEXT"] == lq, "LS_TEXT"].unique().tolist()  # type: ignore
+            )
             for ls in self.valid_ls:
                 if ls not in valid_ls_for_lq:
                     continue
 
-                valid_ac_for_ls = self.lq_df.loc[
-                    self.lq_df["LS_TEXT"] == ls, "AREA_CODE"
-                ].unique().tolist()
+                valid_ac_for_ls = (
+                    self.lq_df.loc[self.lq_df["LS_TEXT"] == ls, "AREA_CODE"]
+                    .unique()  # type: ignore
+                    .tolist()
+                )
                 ac_dict: Dict[int, Path] = {}
                 for ac in self.valid_ac:
                     if ac not in valid_ac_for_ls:
