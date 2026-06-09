@@ -1,7 +1,10 @@
 # plotting_constants.py
 
+from pathlib import Path
 from typing import Dict, Optional, Tuple, Union
 import matplotlib.colors as mcolors
+
+from config.paths import ROOT
 
 # resolution for plots
 dpi: int = 1200
@@ -33,8 +36,8 @@ category_colors = {
 }
 
 # filepaths for plotting
-fp_north_arrow: str = "X:/SmartArea/python/gis_source/north_arrow.png"
-fp_shape_ger: str = "X:/SmartArea/python/gis_source/ger.shp"
+fp_north_arrow: Path = ROOT / "gis_source/north_arrow.png"
+fp_shape_ger: Path = ROOT / "gis_source/ger.shp"
 
 # fontsizes
 fontsizes_cluster: Dict[str, int] = {
