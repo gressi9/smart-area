@@ -5,7 +5,6 @@ from typing import Any, Dict, List, TYPE_CHECKING, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
-
 if TYPE_CHECKING:
     from main import Main
 
@@ -75,6 +74,7 @@ class Data:
         column: str,
         index_column: Optional[str] = None,
         printer: bool = False,
+        save: bool = False,
     ) -> pd.Series:
         """Compute value counts for a specified column in the survey DataFrame.
 
@@ -129,6 +129,8 @@ class Data:
             print(
                 f"Value count for column '{column}' in region {self.main.region}:\n{count}"
             )
+        if save:
+            count.to_excel(self.main.paths._count_table_out(column))
         return count
 
     def slice_data(

@@ -840,6 +840,11 @@ class Paths:
 
     ## ----- STATISTICS OUTPUTS ------
 
+    def _count_table_out(self, column: str) -> Path:
+        return self._output_path(
+            self._excel, f"{self.short}_{column}_value_counts.xlsx"
+        )
+
     def mann_whitney_u_out(self, energy: str, input_data) -> Path:
         parts = (
             ["MWU", energy, input_data]

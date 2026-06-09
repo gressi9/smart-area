@@ -49,10 +49,22 @@ from main import ingo, lauspree
 #         scenario=scenario,
 #     )
 
-lauspree.pipeline.run(
-    "ls.create_full_lq",
-    overwrite=True,
-    cascade=True,
-    save=True,
-    save_format="shp",
-)
+# ingo.pipeline.run(
+#     "ls.create_full_lq",
+#     overwrite=True,
+#     cascade=True,
+#     save=True,
+#     save_format="shp",
+# )
+
+# lauspree.neg.comparison("pv", None, True)
+# for energy in ["wind", "pv"]:
+#     ingo.pipeline.run(
+#         "neg.comparison",
+#         energy=energy,
+#         save=True,
+#         overwrite=True,
+#         cascade=False,
+#     )
+
+ingo.data.get_count("field", printer=True, save=True)
