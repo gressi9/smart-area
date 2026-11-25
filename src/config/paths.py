@@ -1092,6 +1092,10 @@ class Paths:
                 if restriction == "merged"
                 else [energy, restriction, level]
             )
+            if mode != "single":
+                parts.remove(
+                    energy
+                )  # Remove energy for double/triple mode to avoid redundancy in file name
 
         elif kind == "agreement":
             if agreement is None:

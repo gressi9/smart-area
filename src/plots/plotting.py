@@ -331,6 +331,11 @@ class Plotting:
 
         spec["translation_vars"].update(base_vars)
 
+        if mode == "double":
+            double_title = translations[language][spec["label_set"]].get("title_double")
+            if double_title is None:
+                spec["title_key"] = "title_single"
+
         return spec
 
     def _read_raster(
@@ -901,7 +906,7 @@ class Plotting:
         if letter_prefix:
             full_title += f"{letter_prefix} "
         if text_prefix:
-            full_title += f"{text_prefix}\n"
+            full_title += f"{text_prefix}"
         full_title += title  # type: ignore
 
         self.ax.set_title(
@@ -924,7 +929,7 @@ class Plotting:
                 kind=kind,
                 energy=kwargs.get("energy"),
                 language=kwargs.get("language", "en"),
-                mode=kwargs.get("mode", "single"),
+                mode=mode,
                 # Pass all optional parameters
                 landscape=kwargs.get("landscape"),
                 category=kwargs.get("category"),
@@ -937,6 +942,7 @@ class Plotting:
                 comparison=kwargs.get("comparison"),
                 scenario=kwargs.get("scenario"),
             )
+            print(f"Saving plot to {save_fn}")
             plt.savefig(save_fn, dpi=dpi, bbox_inches="tight")
 
     def plot(
@@ -1324,7 +1330,8 @@ class Plotting:
         elif mode == "triple":
             plt.tight_layout(pad=0.5, w_pad=0.5)
 
-        self._save_fig(kind=kind, save=save, **context)  # type: ignore
+        save_context = {key: value for key, value in context.items() if key != "mode"}
+        self._save_fig(kind=kind, mode=mode, save=save, **save_context)  # type: ignore
 
         plt.show()
 

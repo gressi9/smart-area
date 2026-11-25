@@ -114,11 +114,11 @@ translations: dict = {
         },
         "map_mean": {
             "title_single": "Stakeholder perspectives (N = {samplesize}) on the suitability\nof landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
-            "title_double": "",
+            "title_double": " (N = {samplesize})",
         },
         "map_landscape": {
             "title_single": "Stakeholder perspectives (N = {samplesize})\non the suitability of landscape '{landscape_name}' for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
-            "title_double": "\nLandscape: {landscape_name}",
+            "title_double": "\n{landscape_name}",
         },
         "map_id_nr": {
             "title_single": "Stakeholder perspective (ID {id_nr})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
@@ -126,11 +126,11 @@ translations: dict = {
         },
         "map_field": {
             "title_single": "Perspective of '{field_name}' (n = {n_field})\non the suitability of landscapes for {energy_name}\nin the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
-            "title_double": "\nField: {field_name} (n={n_field})",
+            "title_double": "\n{field_name} (n={n_field})",
         },
         "map_category": {
             "title_single": "Perspective of {category_name} (n = {n_category})\non the suitability of landscapes for {energy_name}\nin the {region} region \n(min = {minval:0.2f}, max = {maxval:0.2f})",
-            "title_double": "\nCategory: {category_name} (n={n_category})",
+            "title_double": "\n{category_name} (n={n_category})",
         },
         "map_cluster": {
             "title_single": "Perspective of cluster {cluster_name} (n = {n_cluster})\non the suitability of landscapes for {energy_name}\n in the {region} region\n(min = {minval:0.2f}, max = {maxval:0.2f})",
@@ -174,7 +174,8 @@ translations: dict = {
             "title_single": "Potentially free areas for {energy_name} in the {region} region ({level})",
         },
         "map_restriction_merged": {
-            "title_single": "Spatial planning corridor for\n{energy_name} in the {region} region"
+            "title_single": "Spatial planning corridor for\n{energy_name} in the {region} region",
+            "title_double": "",
         },
         "map": {
             "county": "County boundaries",
@@ -240,12 +241,12 @@ translations: dict = {
         },
         "map_mean": {
             "title_single": "Akteursperspektiven (N = {samplesize})\nzur Eignung von Landschaften für {energy_name}\n in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
-            "title_double": "",
+            "title_double": " (N = {samplesize})",
         },
         "map_landscape": {
             "title_single": "Akteursperspektiven (N = {samplesize}) zur Eignung von Landschaft '{landscape_name}' für {energy_name} in der Region {region}",
             "" + "\n(min = {minval:0.2f}, max = {maxval:0.2f})"
-            "title_double": "\nLandschaft: {landscape_name}",
+            "title_double": "\n{landscape_name}",
         },
         "map_id_nr": {
             "title_single": "Akteursperspektive (ID {id_nr})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
@@ -253,11 +254,11 @@ translations: dict = {
         },
         "map_field": {
             "title_single": "Perspektive der Gruppe '{field_name}' (n = {n_field})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
-            "title_double": "\nFeld: {field_name} (n={n_field})",
+            "title_double": "\n{field_name} (n={n_field})",
         },
         "map_category": {
             "title_single": "Perspektive der Gruppe '{category_name}' (n = {n_category})\nzur Eignung von Landschaften für {energy_name} in der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
-            "title_double": "\nKategorie: {category_name} (n={n_category})",
+            "title_double": "\n{category_name} (n={n_category})",
         },
         "map_cluster": {
             "title_single": "Perspektive des Cluster {cluster_name} (n = {n_cluster})\nzur Eignung von Landschaften für {energy_name}\nin der Region {region}\n(min = {minval:0.2f}, max = {maxval:0.2f})",
@@ -301,7 +302,8 @@ translations: dict = {
             "title_single": "Potenziell restriktionsfreie Gebiete für {energy_name} in der Region {region} ({level})",
         },
         "map_restriction_merged": {
-            "title_single": "Räumlicher Handlungskorridor für {energy_name} in der Region {region}"
+            "title_single": "Räumlicher Handlungskorridor für {energy_name} in der Region {region}",
+            "title_double": "",
         },
         "map_lq": {
             "title_generic": """Region {region}""",
