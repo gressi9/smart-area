@@ -162,7 +162,7 @@ class Plotting:
                     raise ValueError(
                         "category parameter is required when kind='category'"
                     )
-                n_category = self.main.data_analysis.get_count(f"{kind}")[category]  # type: ignore
+                n_category = self.main.data.get_count(f"{kind}")[category]  # type: ignore
                 category_name = translations_columns[language][f"{kind}"][category]
                 spec["translation_vars"] = {
                     "category_name": (

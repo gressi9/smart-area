@@ -220,7 +220,7 @@ translations: dict = {
             "texc": "Technischer Ausschluss",
             "wind zones": "Windenergieeignungsgebiete",
             "wea": "Windenergieanlagen",
-            "colorbar": "Präferenzwert der Landschaft",
+            "colorbar": "mittlerer Eignungswert der Landschaft",
             "colorbar_ticks_high_low": ["Niedrig", "Hoch"],
             "colorbar_agreement": "Grad der Übereinstimmung",
             "landscape": "Landschaft",
