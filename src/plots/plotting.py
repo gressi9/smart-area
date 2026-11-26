@@ -8,6 +8,7 @@ import numpy as np
 import matplotlib as mpl
 import matplotlib.patches as mpatches
 import geopandas as gpd
+import pandas as pd
 from matplotlib import pyplot as plt
 import rasterio as rio
 import seaborn as sns
@@ -348,6 +349,109 @@ class Plotting:
             self.maxval = np.nanmax(self.raster).astype(float)
             self.minval = np.nanmin(self.raster).astype(float)
             self.nodata = src.nodata
+
+    def get_raster_min_max(
+        self,
+        *,
+        kind: PlotKind,
+        mode: Literal["single", "double", "triple"] = "single",
+        energy: Optional[str] = None,
+        language: str = "en",
+        landscape: Optional[str] = None,
+        category: Optional[str] = None,
+        field: Optional[str] = None,
+        id_nr: Optional[str] = None,
+        cluster: Optional[str] = None,
+        restriction: Optional[str] = None,
+        level: Optional[str] = None,
+        agreement: Optional[str] = None,
+        comparison: Optional[str] = None,
+        scenario: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """Read min/max values for the raster(s) selected by a plot configuration.
+
+        Accepts the plot type and data-selection arguments used by `plot`, but does
+        not create or display a figure. Double and triple modes return one row per
+        subplot.
+
+        Parameters
+        ----------
+        kind, mode, energy, language, and data-selection arguments
+            Use the same values as for `plot`. Visual-only options are not needed.
+
+        Returns
+        -------
+        pd.DataFrame
+            One row per raster with its plot context, raster path, `minval`, and
+            `maxval`.
+
+        Raises
+        ------
+        ValueError
+            If the plot mode is invalid, required plot arguments are missing, or the
+            selected plot kind does not use a raster.
+        """
+        if mode not in ["single", "double", "triple"]:
+            raise ValueError(
+                f"Unknown mode '{mode}'. Choose 'single', 'double', or 'triple'."
+            )
+        if mode == "single":
+            if energy is None:
+                raise ValueError("energy parameter is required for mode='single'")
+            energies = [energy]
+            comparisons = [comparison]
+        elif mode == "double":
+            if energy is not None:
+                raise ValueError("For mode='double', do not specify energy parameter")
+            energies = self.main.energy
+            comparisons = [comparison] * len(energies)
+        else:
+            if kind != "comparison":
+                raise ValueError(
+                    "mode='triple' is only supported for kind='comparison'"
+                )
+            if energy is None:
+                raise ValueError("energy parameter is required for mode='triple'")
+            energies = [energy, energy, energy]
+            comparisons = ["full", "match", "nomatch"]
+
+        raster_ranges = []
+        for energy_iter, comparison_iter in zip(energies, comparisons):
+            context = {
+                "energy": energy_iter,
+                "mode": mode,
+                "language": language,
+                "landscape": landscape,
+                "category": category,
+                "field": field,
+                "id_nr": id_nr,
+                "cluster": cluster,
+                "restriction": restriction,
+                "level": level,
+                "agreement": agreement,
+                "comparison": comparison_iter,
+                "scenario": scenario,
+            }
+            spec = self._resolve_plot_spec(kind, **context)
+            raster_path = spec["raster_path"]
+            if not raster_path:
+                raise ValueError(f"kind='{kind}' does not use a raster.")
+
+            with rio.open(raster_path) as src:
+                raster = src.read(1)
+            raster_ranges.append(
+                {
+                    "region": self.main.region,
+                    "kind": kind,
+                    "mode": mode,
+                    "energy": energy_iter,
+                    "comparison": comparison_iter,
+                    "minval": round(float(np.nanmin(raster)), 2),
+                    "maxval": round(float(np.nanmax(raster)), 2),
+                }
+            )
+
+        return pd.DataFrame.from_records(raster_ranges)
 
     def _define_custom_colormap(self):
         # method_name = f"comparison_out_{comparison}"
