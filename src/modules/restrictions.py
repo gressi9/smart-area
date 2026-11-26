@@ -1,10 +1,14 @@
 # modules/restrictions.py
 
 from pathlib import Path
+import time
+from typing import Dict, List, TYPE_CHECKING, Optional, Union
+
 import geopandas as gpd
 import pandas as pd
-
-from typing import Dict, List, TYPE_CHECKING, Optional, Union
+from pyproj import CRS
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
 if TYPE_CHECKING:
     from main import Main
@@ -495,6 +499,134 @@ class Restrictions:
             results[restriction] = save_fn
 
         return results
+
+    def calculate_overlay_areas(
+        self,
+        energy: str,
+        scenario: Optional[str] = None,
+        res_to_create: Optional[Union[str, List[str]]] = None,
+        save_format: GeoVectorFormat = "shp",
+    ) -> pd.DataFrame:
+        """Calculate unique areas for saved overlay files and their AOI coverage.
+
+        Polygon overlaps within each file are dissolved before measuring, so shared
+        regions are counted once. The technical exclusion mask (EXC) is included, and
+        the "total" row is a union across it and all selected restriction files. Files
+        are assumed to lie inside the AOI, so percentages use each union area directly.
+
+        Parameters
+        ----------
+        energy : str
+            Energy type, either "wind" or "pv".
+        scenario : Optional[str], optional
+            Scenario used to select overlay files, by default None.
+        res_to_create : Optional[Union[str, List[str]]], optional
+            Restriction type(s) to measure. If None, measures all restriction types.
+            The corresponding overlay files must already exist.
+        save_format : GeoVectorFormat, optional
+            Vector format used to locate the overlay and AOI files, by default "shp".
+
+        Returns
+        -------
+        pd.DataFrame
+            Table indexed by layer, with `area_km2` and `aoi_percent` columns.
+            The `technical_exclusion` row represents EXC.shp; the "total" row is
+            the unique union of EXC and all selected restriction geometries.
+
+        Raises
+        ------
+        FileNotFoundError
+            If an overlay file, EXC file, or the AOI file does not exist.
+        ValueError
+            If a source file has no CRS, the configured area CRS is not projected,
+            or the AOI has no measurable area.
+        """
+        start_time = time.perf_counter()
+        overlay_paths = self._overlay_shapes_restriction_output(
+            energy=energy,
+            scenario=scenario,
+            res_to_create=res_to_create,
+            save_format=save_format,
+        )
+
+        area_crs = CRS.from_user_input(self.main.crs)
+        if not area_crs.is_projected:
+            raise ValueError(
+                f"Area calculations require a projected CRS, got {area_crs}."
+            )
+        axis_info = area_crs.axis_info
+        if not axis_info or axis_info[0].unit_conversion_factor is None:
+            raise ValueError(f"Could not determine linear units for CRS {area_crs}.")
+        unit_to_meters = axis_info[0].unit_conversion_factor
+
+        aoi_path = self.main.paths.resolve_existing_vector_path(self.main.paths._aoi)
+        if not aoi_path.is_file():
+            raise FileNotFoundError(f"AOI file not found: {aoi_path}")
+        aoi = gpd.read_file(aoi_path)
+        if aoi.crs is None:
+            raise ValueError(f"AOI file has no CRS: {aoi_path}")
+
+        aoi_geometry = unary_union(aoi.to_crs(area_crs).geometry.dropna().tolist())
+        aoi_area = aoi_geometry.area
+        if aoi_area <= 0:
+            raise ValueError(f"AOI has no measurable area: {aoi_path}")
+
+        def area_km2(geometry: BaseGeometry) -> float:
+            return geometry.area * unit_to_meters**2 / 1_000_000
+
+        def summarize_area(geometry: BaseGeometry) -> Dict[str, float]:
+            return {
+                "area_km2": area_km2(geometry),
+                "aoi_percent": geometry.area / aoi_area * 100,
+            }
+
+        texc_path = self.main.paths.resolve_existing_vector_path(
+            self.main.paths.lq_out("EXC", file_format=save_format)
+        )
+        if not texc_path.is_file():
+            raise FileNotFoundError(f"Technical exclusion file not found: {texc_path}")
+        texc = gpd.read_file(texc_path)
+        if texc.crs is None:
+            raise ValueError(f"Technical exclusion file has no CRS: {texc_path}")
+        texc_geometry = unary_union(texc.to_crs(area_crs).geometry.dropna().tolist())
+
+        result_rows: Dict[str, Dict[str, float]] = {}
+        overlay_geometries: List[BaseGeometry] = [texc_geometry]
+        result_rows["technical_exclusion"] = summarize_area(texc_geometry)
+
+        for restriction, overlay_path in overlay_paths.items():
+            resolved_path = self.main.paths.resolve_existing_vector_path(overlay_path)
+            if not resolved_path.is_file():
+                raise FileNotFoundError(
+                    f"Overlay restriction file not found: {resolved_path}. "
+                    "Create it with overlay_shapes_restriction(save=True) first."
+                )
+            overlay = gpd.read_file(resolved_path)
+            if overlay.crs is None:
+                raise ValueError(
+                    f"Overlay restriction file has no CRS: {resolved_path}"
+                )
+
+            overlay_geometry = unary_union(
+                overlay.to_crs(area_crs).geometry.dropna().tolist()
+            )
+            overlay_geometries.append(overlay_geometry)
+            result_rows[restriction] = summarize_area(overlay_geometry)
+
+        total_geometry = unary_union(overlay_geometries)
+        result_rows["total"] = summarize_area(total_geometry)
+
+        result = pd.DataFrame.from_dict(result_rows, orient="index").rename_axis(
+            "restriction"
+        )
+        elapsed_time = time.perf_counter() - start_time
+        scenario_label = f", scenario={scenario}" if scenario else ""
+        print(f"Overlay area results for {self.main.region}, {energy}{scenario_label}:")
+        print(result.to_string())
+        print(
+            f"Overlay area calculation for {energy} in {self.main.region} completed in {elapsed_time:.2f} seconds."
+        )
+        return result
 
     def _merge_full_restriction_output(
         self,
