@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 from shapely.geometry import mapping
 from rasterio.mask import mask
-from collections import Counter
 from typing import Dict, TYPE_CHECKING, Literal, Optional
 
 if TYPE_CHECKING:
@@ -578,9 +577,10 @@ class Negotiation:
         preference raster (1=low, 2=medium, 3=high) and the numerical restriction raster
         (1=exc, 2=res, 3=free). Generates three outputs: (a) match raster indicating where
         values agree (2) or disagree (1), (b) encoded comparison raster combining both
-        values as restriction*10 + survey for detailed contingency analysis, and (c) CSV
-        summary table with pairwise value counts. Used to quantify alignment between
-        public landscape preferences and regulatory restrictions for renewable energy siting.
+        values as restriction*10 + survey for detailed contingency analysis, and (c) a
+        3x3 CSV summary matrix with restriction categories as rows and survey categories
+        as columns. Used to quantify alignment between public landscape preferences and
+        regulatory restrictions for renewable energy siting.
 
         Parameters
         ----------
@@ -595,8 +595,9 @@ class Negotiation:
         save : bool, optional
             Whether to save the comparison outputs to disk. Creates three files: match
             raster (uint8, values 0/1/2), comparison raster (uint8, encoded pairs), and
-            CSV summary table with pairwise value counts. Paths determined by
-            self.main.paths.comparison_*_out() methods, by default False
+            3x3 CSV summary matrix with restriction categories as rows and survey
+            categories as columns. Paths determined by self.main.paths.comparison_*_out()
+            methods, by default False
 
         Returns
         -------
@@ -604,7 +605,7 @@ class Negotiation:
             Dictionary with three keys mapping output types to file paths:
             - "match": Path to match raster (1=disagree, 2=agree, 0=nodata)
             - "comparison": Path to encoded comparison raster (restriction*10 + survey)
-            - "csv": Path to CSV summary table with Restriction_Value, Survey_Value, Count columns
+            - "csv": Path to 3x3 CSV summary matrix
 
         Raises
         ------
@@ -719,39 +720,25 @@ class Negotiation:
             with rio.open(save_fn_comparison_nomatch, "w", **out_meta) as dest:
                 dest.write(comparison_raster_nomatch, 1)
 
-        # build summary table of pairwise counts
+        # Build a 3x3 matrix of restriction-by-survey category counts.
         flat_r1 = raster1.ravel()
         flat_r2 = raster2.ravel()
         valid_mask = (
             (flat_r1 != nodata1_int)
             & (flat_r2 != nodata2_int)
-            & ~((flat_r1 == 0) & (flat_r2 == 0))
+            & np.isin(flat_r1, [1, 2, 3])
+            & np.isin(flat_r2, [1, 2, 3])
         )
-        pairs = Counter(zip(flat_r1[valid_mask], flat_r2[valid_mask]))
-
-        summary_df = pd.DataFrame(list(pairs.items()), columns=["Value Pair", "Count"])
-        if not summary_df.empty:
-            summary_df[["Restriction_Value", "Survey_Value"]] = pd.DataFrame(
-                summary_df["Value Pair"].tolist(), index=summary_df.index
-            )
-            summary_df = summary_df.drop(columns=["Value Pair"])
-            summary_df = summary_df.dropna()
-            # convert to int where possible
-            summary_df = summary_df.astype(
-                {"Restriction_Value": int, "Survey_Value": int}
-            )
-            summary_df = summary_df[summary_df["Restriction_Value"] != 0].reset_index(
-                drop=True
-            )
-            summary_df.sort_values(
-                by=["Restriction_Value", "Survey_Value"], inplace=True
-            )
-        else:
-            summary_df = pd.DataFrame(
-                columns=["Restriction_Value", "Survey_Value", "Count"]
-            )
+        summary_df = pd.crosstab(
+            flat_r1[valid_mask],
+            flat_r2[valid_mask],
+        ).reindex(index=[1, 2, 3], columns=[1, 2, 3], fill_value=0)
+        summary_df.index = ["Exclusion", "Restriction", "Free"]
+        summary_df.columns = ["Low", "Medium", "High"]
+        summary_df.index.name = "Restriction category"
+        summary_df.columns.name = "Survey category"
         print(summary_df)
         if save:
-            summary_df.to_csv(csv_fn, index=False)
+            summary_df.to_csv(csv_fn, index=True)
 
         return results
