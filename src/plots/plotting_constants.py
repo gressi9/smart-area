@@ -21,18 +21,20 @@ cmap_restrictions = {
 }
 
 category_colors = {
-    # Exclusion areas (1x) - Strong reds/oranges
-    11: "#FC3B09",
-    12: "#FE7C0A",
-    13: "#FFAC12",
-    # Restricted areas (2x) - Warm oranges/yellows
-    21: "#FAD713",
-    22: "#F2FE1E",
-    23: "#B8DC1B",
-    # Free areas (3x) - Greens
-    31: "#7DB810",
-    32: "#3B950E",
-    33: "#007206",
+    # Übereinstimmung (Diagonale, höchste Sättigung)
+    11: "#B2182B",
+    22: "#FFCC00",
+    33: "#026128",
+    # Akteure optimistischer als das Planungsrecht
+    # (je größer die Divergenz, desto dunkler das Grün)
+    12: "#C7E9C0",
+    23: "#74C476",
+    13: "#41AB5D",
+    # Akteure zurückhaltender als das Planungsrecht
+    # (je größer die Divergenz, desto dunkler das Orange)
+    32: "#FEE6CE",
+    21: "#FDAE61",
+    31: "#D94801",
 }
 
 # filepaths for plotting
@@ -67,6 +69,14 @@ fontsizes_lq_plots: Dict[str, int] = {
     "scalebar": 16,
     "crs_annotate": 6,
     "city_labels": 15,
+}
+
+fontsizes_comparison_legend: Dict[str, int] = {
+    "title": 20,
+    "axes": 18,
+    "categories": 16,
+    "counts": 12,
+    "notes": 11,
 }
 
 

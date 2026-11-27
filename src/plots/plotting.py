@@ -48,6 +48,7 @@ from plots.plotting_constants import (
     fp_shape_ger,
     fontsizes_map,
     wind_zone_color,
+    fontsizes_comparison_legend,
 )
 
 
@@ -989,6 +990,187 @@ class Plotting:
             borderpad=1,
         )
 
+    def _add_comparison_matrix_legend(
+        self,
+        language: str,
+        handles: Sequence[mpatches.Patch | mlines.Line2D],
+        comparison_counts: np.ndarray,
+        map_axes: Sequence[Axes],
+    ) -> None:
+        category_codes = [3, 2, 1]
+        matrix_translations = translations[language]["map_comparison"]
+        category_labels = matrix_translations["matrix_categories"]
+
+        cell_colours = [
+            [
+                category_colors[planning * 10 + stakeholder]
+                for stakeholder in category_codes
+            ]
+            for planning in category_codes
+        ]
+        legend_ax = self.fig.add_axes([0.69, 0.27, 0.15, 0.61])
+        legend_ax.set_axis_off()
+        table_bbox = [0.30, 0.24, 0.70, 0.55]
+        cell_text = [[""] * 3 for _ in range(3)]
+        table_colours = [["white"] * 3 for _ in range(3)]
+        table = legend_ax.table(
+            cellText=cell_text,
+            cellColours=table_colours,
+            cellLoc="center",
+            bbox=table_bbox,
+        )
+        table.auto_set_font_size(False)
+        table.set_zorder(10)
+        for cell in table.get_celld().values():
+            cell.set_edgecolor("none")
+            cell.set_linewidth(0)
+
+        fill_scale = np.sqrt(0.33)
+        cell_width = table_bbox[2] / 3
+        cell_height = table_bbox[3] / 3
+        cell_inset_x = cell_width * (1 - fill_scale) / 2
+        cell_inset_y = cell_height * (1 - fill_scale) / 2
+        for row, (label, colours) in enumerate(zip(category_labels, cell_colours)):
+            restriction_code = category_codes[row]
+            row_y = table_bbox[1] + (2 - row + 0.5) * cell_height
+            legend_ax.text(
+                table_bbox[0] - 0.025,
+                row_y,
+                label,
+                transform=legend_ax.transAxes,
+                ha="center",
+                va="center",
+                rotation=90,
+                fontsize=fontsizes_comparison_legend["categories"],
+                zorder=12,
+            )
+            for column, colour in enumerate(colours):
+                x = table_bbox[0] + column * cell_width + cell_inset_x
+                y = table_bbox[1] + (2 - row) * cell_height + cell_inset_y
+                legend_ax.add_patch(
+                    mpatches.Rectangle(
+                        (x, y),
+                        cell_width * fill_scale,
+                        cell_height * fill_scale,
+                        transform=legend_ax.transAxes,
+                        facecolor=colour,
+                        edgecolor="none",
+                        linewidth=0,
+                        zorder=11,
+                    )
+                )
+                survey_code = category_codes[column]
+                count_y = table_bbox[1] + (2 - row) * cell_height + cell_inset_y / 2
+                legend_ax.text(
+                    table_bbox[0] + (column + 0.5) * cell_width,
+                    count_y,
+                    f"{comparison_counts[restriction_code - 1, survey_code - 1]:,}",
+                    transform=legend_ax.transAxes,
+                    ha="center",
+                    va="center",
+                    fontsize=fontsizes_comparison_legend["counts"],
+                    color="black",
+                    zorder=12,
+                )
+        for column, label in enumerate(category_labels):
+            column_x = table_bbox[0] + (column + 0.5) * cell_width
+            legend_ax.text(
+                column_x,
+                table_bbox[1] + table_bbox[3] + 0.02,
+                label,
+                transform=legend_ax.transAxes,
+                ha="center",
+                va="bottom",
+                fontsize=fontsizes_comparison_legend["categories"],
+                zorder=12,
+            )
+
+        legend_ax.text(
+            0.14,
+            0.97,
+            matrix_translations["matrix_title"],
+            transform=legend_ax.transAxes,
+            ha="left",
+            va="bottom",
+            fontsize=fontsizes_comparison_legend["title"],
+            zorder=12,
+        )
+        legend_ax.text(
+            table_bbox[0] + table_bbox[2] / 2,
+            0.87,
+            matrix_translations["matrix_column_header"],
+            transform=legend_ax.transAxes,
+            ha="center",
+            va="bottom",
+            fontsize=fontsizes_comparison_legend["axes"],
+            zorder=12,
+        )
+        legend_ax.text(
+            0.16,
+            table_bbox[1] + table_bbox[3] / 2,
+            matrix_translations["matrix_row_header"],
+            transform=legend_ax.transAxes,
+            ha="center",
+            va="center",
+            rotation=90,
+            fontsize=fontsizes_comparison_legend["axes"],
+            zorder=12,
+        )
+        legend_ax.text(
+            0.14,
+            0.12,
+            translations[language]["map"]["legend"],
+            transform=legend_ax.transAxes,
+            ha="left",
+            va="bottom",
+            fontsize=fontsizes_comparison_legend["title"],
+            zorder=12,
+        )
+        legend_ax.legend(
+            handles=handles,
+            loc="upper left",
+            bbox_to_anchor=(
+                0.14,
+                0.10,
+            ),
+            frameon=False,
+            fontsize=fontsizes_map["legend"],
+            borderaxespad=0,
+            ncol=1,
+        )
+        legend_position = legend_ax.get_position()
+        self.fig.canvas.draw()
+        renderer = self.fig.canvas.get_renderer()
+        map_bottom = min(ax.get_window_extent(renderer).y0 for ax in map_axes)
+        map_bottom_y = self.fig.transFigure.inverted().transform((0, map_bottom))[1]
+        notation_box = self.fig.text(
+            legend_position.x0 + 0.14 * legend_position.width,
+            map_bottom_y,
+            "\n".join(matrix_translations["matrix_notes"]),
+            transform=self.fig.transFigure,
+            ha="left",
+            va="bottom",
+            fontsize=fontsizes_comparison_legend["notes"],
+            bbox={
+                "boxstyle": "square,pad=0.35",
+                "facecolor": "white",
+                "edgecolor": "none",
+                "linewidth": 0,
+            },
+            zorder=20,
+        )
+        self.fig.canvas.draw()
+        renderer = self.fig.canvas.get_renderer()
+        notation_bbox = notation_box.get_bbox_patch().get_window_extent(renderer)
+        # Align the padded box itself, not just the text baseline, with the map edge.
+        anchor_display = self.fig.transFigure.transform(notation_box.get_position())
+        aligned_position = self.fig.transFigure.inverted().transform(
+            (anchor_display[0], anchor_display[1] + map_bottom - notation_bbox.y0)
+        )
+        notation_box.set_position(aligned_position)
+        # _save_fig uses a tight bounding box; include the note to prevent regional cropping.
+        notation_box.set_in_layout(True)
+
     def _set_title(
         self,
         *,
@@ -1073,6 +1255,7 @@ class Plotting:
         plot_wea_zones: bool = False,
         simple_ticks: bool = False,
         region_title: bool = True,
+        comparison_legend: bool = True,
         full_frame: bool = False,
         # scenario selection (optional)
         scenario: Optional[str] = None,
@@ -1175,10 +1358,11 @@ class Plotting:
             as prefix (e.g., "Region Name - Wind"). If False, uses energy type as prefix
             (e.g., "Wind Energy - Region Name"). Ignored for mode="single". Default is True.
         comparison_legend : bool, optional
-            For kind="comparison" only: if True, adds category coding legend explaining the
-            meaning of two-digit category codes (first digit: planning law perspective,
-            second digit: stakeholder perspective; 1=exclusion, 2=restricted, 3=free).
-            Ignored for other plot kinds. Default is True.
+            For mode="triple" comparison plots: if True, displays a 3x3 category matrix
+            with restriction categories as rows, survey categories as columns, and pixel
+            counts in each cell, replacing the categorical colorbar. If False, keeps the
+            colorbar instead.
+            Ignored for other modes. Default is True.
         scenario : Optional[str], optional
             Scenario identifier for selecting alternative planning scenarios. Used to load
             scenario-specific raster or vector data files. If None, uses default/baseline
@@ -1289,8 +1473,10 @@ class Plotting:
             comparisons_list = [comparison, comparison]
             loc = "left"
         elif mode == "triple":
+            figsize = (32, 10) if comparison_legend else (25, 10)
+            subplot_wspace = 0.08 if self.main.short == "lauspree" else 0.04
             self.fig, axes = plt.subplots(
-                1, 3, figsize=(25, 10), gridspec_kw={"wspace": 0.1}
+                1, 3, figsize=figsize, gridspec_kw={"wspace": subplot_wspace}
             )
             energies = [energy, energy, energy]  # Same energy for all three
             comparisons_list = ["full", "match", "nomatch"]
@@ -1299,6 +1485,8 @@ class Plotting:
             raise ValueError("Unknown mode. Choose 'single', 'double', or 'triple'.")
 
         titles_letter = iter(string.ascii_uppercase)
+        comparison_legend_handles: list[mpatches.Patch | mlines.Line2D] = []
+        comparison_matrix_counts: Optional[np.ndarray] = None
 
         for idx, (ax, energy_iter, comparison_iter) in enumerate(
             zip(axes, energies, comparisons_list)
@@ -1329,6 +1517,22 @@ class Plotting:
             # raster plotting
             if spec["raster_path"]:
                 self._read_raster(raster_path=spec["raster_path"])
+                if (
+                    mode == "triple"
+                    and comparison_legend
+                    and comparison_iter == "full"
+                ):
+                    encoded_counts = np.bincount(self.raster.ravel(), minlength=100)
+                    comparison_matrix_counts = np.array(
+                        [
+                            [
+                                encoded_counts[restriction_code * 10 + survey_code]
+                                for survey_code in (1, 2, 3)
+                            ]
+                            for restriction_code in (1, 2, 3)
+                        ],
+                        dtype=np.int64,
+                    )
                 # update translation vars with minval and maxval
                 spec["translation_vars"].update(
                     {
@@ -1345,7 +1549,7 @@ class Plotting:
                             "colorbar_ticks_high_low"
                         ]
                     # Only add colorbar on last subplot for triple mode, always for other modes
-                    if mode != "triple" or is_last_subplot:
+                    if mode != "triple" or (is_last_subplot and not comparison_legend):
                         self._colorbar(
                             ticks=spec["ticks"],
                             tick_labels=spec["tick_labels"],
@@ -1412,7 +1616,10 @@ class Plotting:
                 if idx == 0:
                     self._inset_map()
                     self._annotate_crs()
-                    self._add_legend()
+                    if comparison_legend:
+                        comparison_legend_handles = self.handles.copy()
+                    else:
+                        self._add_legend()
                 # North arrow, scalebar, and legend on rightmost subplot
                 if is_last_subplot:
                     self._north_arrow()
@@ -1432,7 +1639,28 @@ class Plotting:
         if mode == "single":
             plt.tight_layout()
         elif mode == "triple":
-            plt.tight_layout(pad=0.5, w_pad=0.5)
+            if comparison_legend:
+                self.fig.subplots_adjust(
+                    left=0.04,
+                    right=0.69,
+                    top=0.88,
+                    bottom=0.11,
+                    wspace=subplot_wspace,
+                )
+                if comparison_matrix_counts is None:
+                    raise RuntimeError(
+                        "Could not derive the comparison matrix counts from the full raster."
+                    )
+                self._add_comparison_matrix_legend(
+                    language,
+                    comparison_legend_handles,
+                    comparison_matrix_counts,
+                    list(axes),
+                )
+            else:
+                plt.tight_layout(pad=0.5, w_pad=0.5)
+                if self.main.short == "lauspree":
+                    self.fig.subplots_adjust(wspace=subplot_wspace)
 
         save_context = {key: value for key, value in context.items() if key != "mode"}
         self._save_fig(kind=kind, mode=mode, save=save, **save_context)  # type: ignore
