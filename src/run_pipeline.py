@@ -4,7 +4,6 @@ import argparse
 import ast
 
 from config import ingo_config, lauspree_config
-from src.main import Main
 
 
 REGIONS = {
@@ -46,6 +45,8 @@ def main():
 
     args = parser.parse_args()
 
+    from main import Main
+
     cfg = REGIONS[args.region]
 
     app = Main(
@@ -76,6 +77,7 @@ def main():
         args.step,
         overwrite=args.overwrite,
         cascade=args.cascade,
+        **step_kwargs,
     )
 
 

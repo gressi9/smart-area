@@ -67,4 +67,41 @@ from main import ingo, lauspree
 #         cascade=False,
 #     )
 
-ingo.data.get_count("field", printer=True, save=True)
+# ingo.data.get_count("field", printer=True, save=True)
+
+# ingo.plot.plot(
+#     kind="field",
+#     field="Natur- und Artenschutz",
+#     mode="double",
+#     language="de",
+#     simple_ticks=True,
+#     region_title=False,
+#     save=True,
+# )
+
+# ingo.data.get_count("field", "field", printer=True, save=False)
+# ingo.plot.plot(
+#     kind="mean",
+#     mode="double",
+#     language="de",
+#     # restriction="merged",
+#     # level="merged",
+#     save=True,
+#     region_title=True,
+# )
+
+# for energy in ["wind", "pv"]:
+#     ingo.res.calculate_overlay_areas(energy=energy)
+
+# for energy in ["wind", "pv"]:
+#     lauspree.res.calculate_overlay_areas(energy=energy)
+
+# ingo.plot.get_raster_min_max(
+#     kind="mean",
+#     mode="double",
+#     language="de",
+# )
+
+lauspree.plot.plot(
+    kind="comparison", mode="triple", save=True, language="de", energy="pv"
+)
