@@ -1,93 +1,169 @@
 # Smart Area
 
+Smart Area ist ein Python-Projekt zur räumlichen Aufbereitung und Auswertung von
+Befragungs- und Geodaten im Kontext der Landschaftsplanung für Windenergie und
+Photovoltaik. Die Verarbeitung ist als Pipeline organisiert und unterstützt aktuell
+die Regionen Ingolstadt und Lausitz-Spreewald.
 
+> **Hinweis zum Anwendungsbereich:** Das Programm verarbeitet Präferenzwerte,
+> Landschaftsqualitäten und räumliche Restriktionen. Die erzeugten Karten und
+> Vergleiche sind Analyseergebnisse; sie ersetzen weder eine rechtliche Prüfung
+> noch eine fachliche Einzelfallbewertung.
 
-## Getting started
+## Funktionen
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- Bereinigung und Umformung von Befragungsdaten sowie Kennzahlen nach Landschaft
+  und Energieträger.
+- Aggregation von Flächen zu Landschaftsservices (LS) und Landschaftsqualitäten
+  (LQ).
+- Rasterisierung von Präferenzwerten und Berechnung von Mittelwerten, auch für
+  Teilgruppen.
+- Auswahl und Überlagerung von Restriktionsflächen sowie Erstellung
+  zusammengeführter Restriktionskarten.
+- Räumlicher Vergleich klassifizierter Präferenzraster mit Restriktionsrastern.
+- Statistische Auswertungen, darunter Korrelations- und nichtparametrische Tests,
+  sowie Clusteranalysen.
+- Erzeugung von Karten, Tabellen und Geodaten als Analyseausgaben.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Methodischer Überblick
 
-## Add your files
+Der Code bildet mehrere Schritte einer räumlichen Analyse ab:
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+1. **Daten vorbereiten:** Befragungsdaten und Zuordnungen zu Landschaften werden
+   eingelesen, bereinigt und in auswertbare Tabellen überführt.
+2. **Landschaftseinheiten aufbauen:** Flächen werden zunächst zu LS und anschließend
+   zu LQ aggregiert.
+3. **Präferenzen räumlich abbilden:** Befragungswerte werden in Raster überführt und
+   beispielsweise nach Landschaft oder Energieträger zusammengefasst.
+4. **Restriktionen verarbeiten:** Restriktionsflächen werden ausgewählt,
+   überlagert und für den Vergleich mit Präferenzdaten aufbereitet.
+5. **Ergebnisse vergleichen und auswerten:** Das Projekt stellt Präferenz- und
+   Restriktionsklassen räumlich gegenüber und ergänzt die räumlichen Analysen um
+   statistische Tests, Cluster und Karten.
 
+Eine konkrete Implementierung ist nicht automatisch eine wissenschaftliche
+Begründung. Insbesondere sollten Forschungsfrage, Erhebungsdesign, Quellen und
+Aktualität der Geodaten, Klassengrenzen, Gewichtungen, Testvoraussetzungen sowie
+die Interpretation und Grenzen der Ergebnisse in einer begleitenden
+Methodendokumentation belegt werden.
+
+## Regionen und Koordinatenbezugssysteme
+
+| Region            | Kurzname   | Koordinatenbezugssystem |
+| ----------------- | ---------- | ----------------------- |
+| Ingolstadt        | `ingo`     | EPSG:25832              |
+| Lausitz-Spreewald | `lauspree` | EPSG:25833              |
+
+Die verfügbaren Energieträger sind `wind` und `pv`. Weitere Szenarien und
+regionsspezifische Eingaben sind in [`src/config/shared.py`](src/config/shared.py)
+konfiguriert.
+
+## Voraussetzungen und Installation
+
+- Windows (die Datenwurzel ist derzeit fest auf `C:\SmartArea\python` eingestellt)
+- Python 3.10 oder höher
+- Geodaten und Befragungsdateien in der unten beschriebenen Verzeichnisstruktur
+
+Das Projekt nennt Kernabhängigkeiten in [`pyproject.toml`](pyproject.toml).
+Darüber hinaus importiert der Quellcode weitere Bibliotheken, darunter Rasterio,
+PyProj, Shapely, SciPy, scikit-learn, Seaborn, Statsmodels, `statannotations`,
+`matplotlib-scalebar`, GeoPy, `keyboard` und `openpyxl`. Diese Zusatzabhängigkeiten
+sind in den Projektabhängigkeiten aufgeführt.
+
+Ein virtuelles Environment lässt sich in PowerShell beispielsweise so anlegen:
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e .
 ```
-cd existing_repo
-git remote add origin https://git.rz.uni-augsburg.de/augustan/smart-area.git
-git branch -M main
-git push -uf origin main
+
+Die Installation stellt auch den Befehl `pipeline` bereit. Die Abhängigkeiten
+sind noch nicht mit Versionsgrenzen festgeschrieben; für exakt reproduzierbare
+Umgebungen sollte zusätzlich eine getestete Lockdatei erstellt werden.
+
+## Eingabedaten und Verzeichnisse
+
+Die Pfade werden in [`src/config/paths.py`](src/config/paths.py) verwaltet. Die
+aktuelle Datenwurzel ist `C:\SmartArea\python`; sie ist nicht relativ zum
+Repository. Mindestens folgende Dateien werden beim Erzeugen einer Region geprüft:
+
+```text
+C:\SmartArea\python\
+├── data_source\
+│   ├── ingo_complete.csv
+│   ├── LQ_ingo.xlsx
+│   ├── lauspree_complete.csv
+│   └── LQ_lauspree.xlsx
+└── gis_source\
+    ├── aoi.shp
+    ├── cities.shp
+    └── wea.shp
 ```
 
-## Integrate with your tools
+Shapefiles benötigen außerdem ihre zugehörigen Begleitdateien. Je nach Analyse
+werden weitere Vektor-, Tabellen- und Szenariodateien erwartet. Maßgeblich sind
+die regionsspezifischen Pfade und Validierungen in
+[`src/config/paths.py`](src/config/paths.py). Fehlende Eingaben führen bereits
+beim Initialisieren der Region zu einem Fehler.
 
-- [ ] [Set up project integrations](https://git.rz.uni-augsburg.de/augustan/smart-area/-/settings/integrations)
+## Ausführen
 
-## Collaborate with your team
+Die Kommandozeile bietet eine Möglichkeit, einen Pipeline-Schritt auszuführen.
+Beispiel für die Erstellung der Landschaftsqualitäten in Ingolstadt:
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+```text
+pipeline --region ingo --step ls.create_full_lq --set save=True --set save_format=geojson
+```
 
-## Test and Deploy
+`--region` wählt `ingo` oder `lauspree`; `--step` benennt den auszuführenden
+Schritt. `--set KEY=VALUE` kann wiederholt werden, um Schrittparameter zu
+übergeben. Werte werden als Python-Literale interpretiert, wenn möglich. Der
+Beispielschritt führt seine registrierten Abhängigkeiten automatisch aus und
+speichert die Ergebnisse im GeoJSON-Format. Voraussetzung sind die erforderlichen
+Eingabedaten und installierten Abhängigkeiten.
 
-Use the built-in continuous integration in GitLab.
+Die Pipeline unterstützt außerdem `overwrite` zum Erzwingen einer erneuten
+Berechnung und `cascade`, um das Überschreiben auf Abhängigkeiten auszuweiten.
+Diese Optionen können als `--overwrite` und `--cascade` angegeben werden.
+Weitere mögliche Pipeline-Schritte und ihre Abhängigkeiten sind in
+[`src/main.py`](src/main.py), [`src/pipeline/decorators.py`](src/pipeline/decorators.py)
+und den jeweiligen Modulen dokumentiert.
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+Die CLI-Hilfe ist mit `pipeline --help` verfügbar. Zum Anzeigen der Hilfe werden
+keine Eingabedaten benötigt. Bei der Ausführung eines Schritts initialisiert
+`main.py` derzeit jedoch beide Regionen und prüft die Pflichtdateien beider
+Regionen. Daher müssen diese Eingaben auch dann vorhanden sein, wenn nur eine
+Region verarbeitet wird.
 
-***
+## Ergebnisse
 
-# Editing this README
+Ausgaben werden unterhalb der konfigurierten Datenwurzel abgelegt, insbesondere
+in `gis_export`, `data_export` und `plots`. Das Projekt erzeugt je nach
+Pipeline-Schritt unter anderem Vektor- und Rasterdaten, Tabellen und
+Visualisierungen. Die konkreten Pfade und Dateinamen werden zentral in
+[`src/config/paths.py`](src/config/paths.py) festgelegt.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Für eine nachvollziehbare Auswertung sollten mindestens Region, Energieträger,
+Szenario, verwendete Eingabedaten, Koordinatenbezugssystem, relevante Parameter
+und Projektversion zusammen mit den Ergebnissen festgehalten werden.
 
-## Suggestions for a good README
+## Projektstruktur
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+| Pfad            | Inhalt                                                                     |
+| --------------- | -------------------------------------------------------------------------- |
+| `src/config/`   | Regionen, gemeinsame Einstellungen und Datenpfade                          |
+| `src/modules/`  | Daten-, Statistik-, Cluster-, Raster-, Restriktions- und Landschaftsmodule |
+| `src/pipeline/` | Pipeline-Ausführung, Abhängigkeiten und Protokollierung                    |
+| `src/plots/`    | Karten- und Plotfunktionen                                                 |
+| `src/core/`     | Hilfsfunktionen, Übersetzungen und Befragungszuordnungen                   |
 
-## Name
-Choose a self-explaining name for your project.
+## Mitwirken und Lizenz
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+Beiträge sollten die Herkunft und Lizenz neu eingebundener Daten und Methoden
+respektieren und die Dokumentation der betroffenen Verarbeitungsschritte
+aktualisieren. Eine Test- und Beitragsanleitung ist im Repository derzeit nicht
+hinterlegt.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Dieses Projekt steht unter der MIT-Lizenz. Siehe [`LICENSE`](LICENSE).

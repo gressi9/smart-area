@@ -13,15 +13,29 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = [
-    "pandas",
-    "numpy",
-    "geopandas",
     "matplotlib",
+    "matplotlib-scalebar",
+    "geopandas",
+    "geopy",
+    "keyboard",
+    "numpy",
+    "openpyxl",
+    "pandas",
+    "pyproj",
+    "rasterio",
+    "scikit-learn",
+    "scipy",
+    "seaborn",
+    "shapely",
+    "statannotations",
+    "statsmodels",
 ]
 
 [project.scripts]
-# CLI entry point: pipeline command will call run_pipeline:main
 pipeline = "run_pipeline:main"
+
+[tool.setuptools]
+py-modules = ["main", "run_pipeline"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
