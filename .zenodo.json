@@ -1,0 +1,15 @@
+{
+  "upload_type": "software",
+  "title": "SmartArea: Spatial pipeline for actor-based land suitability analysis of renewable energy deployment",
+  "description": "Processing pipeline for the SmartArea research project. It combines actor-based landscape valuations from stakeholder surveys with the formal planning restrictions for wind energy and open-field photovoltaics and maps negotiation spaces between both perspectives for two German planning regions. It supports regional analyses, raster-based preference mapping, spatial restriction comparisons, statistical analysis, clustering, and map and data exports. The software requires separately provided input data; see the repository README for setup and data requirements.",
+  "creators": [
+    {
+      "name": "Lukas Greßhake",
+      "affiliation": "University of Augsburg",
+      "orcid": "0009-0002-9704-3105"
+    }
+  ],
+  "keywords": ["renewable energy", "energy transition", "spatial planning", "landscape services", "GIS", "participation"],
+  "license": "CC-BY-4.0",
+  "version": "0.1.0"
+}

@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "SmartArea: Spatial pipeline for actor-based land suitability analysis of renewable energy deployment"
+type: software
+authors:
+  - family-names: "Greßhake"
+    given-names: "Lukas"
+    affiliation: "University of Augsburg"
+    orcid: "https://orcid.org/0009-0002-9704-3105"
+version: "0.1.0"
+keywords:
+  - renewable energy
+  - spatial planning
+  - landscape services
+license: CC-BY-4.0
+repository-code: "https://github.com/gressi9/smart-area"
